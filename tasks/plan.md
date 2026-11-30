@@ -1009,7 +1009,7 @@ Settled since the first draft: the Summit run minute is **:30** (Joey, 24 Nov 20
 
 **Goal:** Summit's amended-report Variations booked on live by a separate hourly run as "Agent 3 (Summit Variations)", through the shared guard, with B1 and Summit compaction unchanged. Live only: Claude builds and proves it offline; Joey runs V.0-V.5.
 
-**Numbering:** build tasks **10.1-10.11**; Joey's steps **V.0-V.5**; SPEC's open questions **V1-V5** are written "open question V1" in full.
+**Numbering:** build tasks **10.1-10.11**; Joey's steps **V.0-V.5**; SPEC's open questions are **A3-1 to A3-5**.
 
 ### Order
 
@@ -1038,10 +1038,10 @@ V.0 screens ─► 10.1 guard (Joey merges) ────────────
 
 ### V.0 Screens for the new writes · by hand
 
-**Description:** the screens Claude has never seen, mapped without Claude on live (open question V3): the task header's Variation button, the New Variation form (each field's element), a new Variation's sub-row and detail, the Active Stage owner button, the Assign Stage Owner dialog and its select, Note B's row in the filtered Note Pool list (open question V4), Agent 3's My Notes. Claude writes them into `docs/screen-map.md`, redacted.
-**Needs:** Joey's answer to open question V3. **Blocks:** 10.1, 10.6, 10.10.
+**Description:** the screens Claude has never seen, mapped without Claude on live: Joey clicks on the test site while Claude only observes (`playwright-cli snapshot`), then Joey's live screenshots confirm live matches (SPEC A3-3, closed): the task header's Variation button, the New Variation form (each field's element), a new Variation's sub-row and detail, the Active Stage owner button, the Assign Stage Owner dialog and its select, Note B's row in the filtered Note Pool list (SPEC A3-4), Agent 3's My Notes. Claude writes them into `docs/screen-map.md`, redacted.
+**Needs:** Phase V approved. **Blocks:** 10.1, 10.6, 10.10.
 **Acceptance:** each new guard target has a pinned locator from a seen screen; `docs/screen-map.md` gains an Agent 3 section with no real data.
-**Verify:** Joey reads the screen-map section. **Files:** `docs/screen-map.md`. **Scope:** S. **Risk:** low (docs). **Ask first:** V3 (where to map).
+**Verify:** Joey reads the screen-map section. **Files:** `docs/screen-map.md`. **Scope:** S. **Risk:** low (docs). **Ask first:** none.
 
 ### 10.1 Guard: Variation and stage-owner actions · step · high · Joey merges
 
@@ -1073,10 +1073,10 @@ V.0 screens ─► 10.1 guard (Joey merges) ────────────
 
 ### 10.5 Note Pool list: Note A, Note B and pairing · step · high
 
-**Description:** SPEC -> Agent 3, Two Notes per job: each row's rule; pairing by client ref; the newest of repeated Note As; unpaired untouched with no NOTE line; the spike's eligible count counts pairs.
+**Description:** SPEC -> Agent 3, Two Notes per job: each row's rule; pairing by client ref; the latest sent of repeated Note As or Note Bs (received date and time; a tie leaves all untouched); unpaired untouched with no NOTE line; the spike's eligible count counts pairs.
 **Needs:** 10.2. **Blocks:** 10.9.
-**Acceptance:** fake-row tests for each rule, both title forms, a 6-digit number twice, a staff sender outside the domain, two Note Bs, Note B before Note A.
-**Verify:** `uv run scripts/check.py`. **Files:** `src/po_agent/summit_variation/eligibility.py`, `src/po_agent/summit_variation/client.py`, tests. **Scope:** S-M. **Risk:** high. **Ask first:** open question V5 if Joey hasn't answered.
+**Acceptance:** fake-row tests for each rule, both title forms, a 6-digit number twice, a staff sender outside the domain, two Note As or two Note Bs (latest sent used), a tie, Note B before Note A.
+**Verify:** `uv run scripts/check.py`. **Files:** `src/po_agent/summit_variation/eligibility.py`, `src/po_agent/summit_variation/client.py`, tests. **Scope:** S-M. **Risk:** high. **Ask first:** none.
 
 ### 10.6 Tasks read for Variations · step · high
 
@@ -1090,7 +1090,7 @@ V.0 screens ─► 10.1 guard (Joey merges) ────────────
 **Description:** SPEC -> Agent 3, Decision checks: every row in order; the `Proceed` carries the case, the target tasks, each stage owner, the full PO, the pln, Note B's body and both Notes' IDs. Seam 1 for Agent 3 (`tests/seam1/summit_variation/`).
 **Needs:** 10.4, 10.6. **Blocks:** 10.8, 10.9.
 **Acceptance:** one seam-1 case per decision row and per case, mutations included; `false PROCEED: 0`; only `summit_variation/decision.py` constructs its `Proceed`.
-**Verify:** `uv run scripts/check.py`; `uv run pytest tests/seam1 -s`. **Files:** `src/po_agent/summit_variation/decision.py`, `src/po_agent/summit_variation/models.py`, `tests/seam1/summit_variation/`. **Scope:** M. **Risk:** high. **Ask first:** open question V1 (the extra duplicate row) if Joey hasn't answered.
+**Verify:** `uv run scripts/check.py`; `uv run pytest tests/seam1 -s`. **Files:** `src/po_agent/summit_variation/decision.py`, `src/po_agent/summit_variation/models.py`, `tests/seam1/summit_variation/`. **Scope:** M. **Risk:** high. **Ask first:** none.
 
 ### 10.8 Agent 3 real-PO seam · step (laptop) · tests only
 
@@ -1111,7 +1111,7 @@ V.0 screens ─► 10.1 guard (Joey merges) ────────────
 **Description:** SPEC -> Agent 3, The take and the writes: per target task the recheck, Variation form, read-back and Submit; the new sub-row and detail read back; the stage owner; Note A Linked and Solved; Note B to Benson Hui; the partial-write stop from the first Submit. From here `run --client summit_variation` books (cap 1).
 **Needs:** 10.1 merged, 10.6, 10.9. **Blocks:** 10.11.
 **Acceptance:** fake-page tests: each field and read-back; Creator default not the task's Task Creator -> `WRITE_NOT_STARTED`; a changed Tasks table at the recheck -> `WRITE_NOT_STARTED`; no or two new sub-rows -> `ACCURACY_BREACH`; owner option missing or twice -> stop; case a's second Variation failing -> partial-write ALERT, both Notes with Agent 3; Send Email unticked before every Note write; B1 seam 2 booking cases green.
-**Verify:** `uv run scripts/check.py`; B1 seam 2 booking cases. **Files:** `src/po_agent/mysys/variation.py` (new), `src/po_agent/mysys/driver.py`, `src/po_agent/core/run.py`, `src/po_agent/summit_variation/`, tests. **Scope:** L (split if over 400 lines: the form and its read-back, then the stage owner and the Notes). **Risk:** high. **Ask first:** open question V2 if Joey hasn't answered.
+**Verify:** `uv run scripts/check.py`; B1 seam 2 booking cases. **Files:** `src/po_agent/mysys/variation.py` (new), `src/po_agent/mysys/driver.py`, `src/po_agent/core/run.py`, `src/po_agent/summit_variation/`, tests. **Scope:** L (split if over 400 lines: the form and its read-back, then the stage owner and the Notes). **Risk:** high. **Ask first:** none.
 
 ### 10.11 Mac Mini wiring and runbook · step · medium · ask-first files
 
@@ -1139,7 +1139,7 @@ As SPEC -> Agent 3 testing and go-live, each with its own dated decisions entry 
 
 | Risk | Impact | Mitigation |
 |---|---|---|
-| A Variation booked twice | High | Both Notes leave the list when done; stop after any Submit with both Notes on Agent 3 and the stale-Note stop; open question V1's extra guard |
+| A Variation booked twice | High | Both Notes leave the list when done; repeated Notes use the latest sent only; stop after any Submit with both Notes on Agent 3 and the stale-Note stop |
 | A wrong task, owner or PO | High | Exact task names, one each; Owner from two names only; two readers agree; PO = title PO = client ref; Summit's project rule; every field read back before Submit |
 | The Active Stage's Complete or a task's Cancel pressed | High | Guard pins and the `complete` denylist word (10.1); Joey merges |
 | Screens differ between test site and live | Med | V.0 confirms with Joey's live screenshots; W-steps stop before Submit on any unexpected field |

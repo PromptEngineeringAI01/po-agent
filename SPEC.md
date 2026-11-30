@@ -747,8 +747,8 @@ Each job comes as **two Notes**, usually within 30 minutes of each other (Joey),
 
 - **Note Pool filters:** Summit compaction's (Source = `support@prompteng.com.au`, Unlocked, Status Pending, each read back); page 1 only, a second page is `ALERT MORE_PAGES`.
 - **Both rows:** Project cell `---`; Assignee `---` (Joey: "from now on, the admin will leave it and not assign it to anyone"; no first-run-of-the-day exception: a Note a person has picked up is untouched).
-- **Pairing:** a job is a Note A and a Note B whose client ref equals Note A's PO before its first `/` (Joey: "ok"). Several Note As with the same PO: the **newest** (highest Note ID) is the job's, the older ones are left untouched (Joey: "book the second one only, leave the first one"; open question V5). A Note A or Note B with no partner, or two Note Bs for one client ref, is untouched, with no NOTE line: the next hour looks again. Pairing reads the list only, so an unpaired Note costs no click.
-- Order newest first by Note A's Note ID.
+- **Pairing:** a job is a Note A and a Note B whose client ref equals Note A's PO before its first `/` (Joey: "ok"). Several Note As with the same PO, or several Note Bs with the same client ref: the **latest sent** (the Note's received date and time: the list's date column if V.0 shows one, else the Note window's "Received:", read-only) is the job's, the older ones are left untouched (Joey: "book the second one only, leave the first one"; "book the latest note, skip first one"; "note sent date and time should be latest"). Two with the same latest date and time: all untouched. A Note A or Note B with no partner is untouched, with no NOTE line: the next hour looks again. Pairing reads the list only, so an unpaired Note costs no click.
+- Order: latest sent Note A first.
 
 **Agent 2 is unchanged except one line:** its agent accounts (never taken, even by the 07:30 run) gain `Agent 3 (Summit Variations)`. Agent 2 still opens every Note A (it has Summit's title shape) and leaves it `NOT_COMPACTION`, untouched.
 
@@ -790,7 +790,7 @@ In this order. Any failure leaves **both** Notes untouched and prints one NOTE l
 | Variation button | each target task's header shows a **Variation** button (Joey: a missing one "will not happen") | `NO_VARIATION_BUTTON` (new) |
 | Stage owner | case a: the Site Classification task's Owner is `Punit Kerai` or `Lalji Valani` (Joey: "it will only be those 2 people. 100%"); its Variation's stage goes to that Owner | `OWNER_UNKNOWN` (new) |
 
-The extra duplicate guard is **open** (V1): no PO-number duplicate check, because one PO can carry several Variation requests (Joey: "the po number can be the same even it's different variation request"). What stops a job being booked twice: both Notes leave the list once done (Note A Solved, Note B on Benson Hui); a run that stops after a Submit leaves both Notes with Agent 3, and the stale-Note stop holds every later Agent 3 run until a person moves them.
+No duplicate check against MySys (Joey, asked for an extra guard on the same PO and the same Note text: "book the latest note, skip first one"): no PO-number duplicate check, because one PO can carry several Variation requests (Joey: "the po number can be the same even it's different variation request"). What stops a job being booked twice: both Notes leave the list once done (Note A Solved, Note B on Benson Hui); a run that stops after a Submit leaves both Notes with Agent 3, and the stale-Note stop holds every later Agent 3 run until a person moves them.
 
 ### The take and the writes
 
@@ -805,7 +805,7 @@ On PROCEED in `run`:
   - **Note:** Note B's body.
   - Every field read back before **Submit**; any mismatch is `WRITE_NOT_STARTED` before the first Submit.
 - **V2, read back the Variation:** after Submit, the Tasks table holds exactly one new Variation sub-row under that task (a task number not there at the peek), Lodged By Agent 3, Task Creator as read; its detail shows the PO Number, the Note (whitespace-collapsed) and the PDF in Client Documents (Summit's `-`/`_` file-name rule). Else `ACCURACY_BREACH`.
-- **V3, the stage owner:** open the new Variation; under Active Stage, its owner button (the middle one: the date button and **Complete** are never pressed); in "Assign Stage Owner for Stage", **Assign Stage to** = the option whose name before ` (` is exactly the owner (Site Classification: the task's Owner; Residential Analysis: `Benson Hui`), exactly one option; Pool, Attach client file and Note left as they are (open question V2); Submit; read back the Active Stage owner.
+- **V3, the stage owner:** open the new Variation; under Active Stage, its owner button (the middle one: the date button and **Complete** are never pressed); in "Assign Stage Owner for Stage", **Assign Stage to** = the option whose name before ` (` is exactly the owner (Site Classification: the task's Owner; Residential Analysis: `Benson Hui`), exactly one option; Pool, Attach client file and Note left as they are (Joey: "ok"); Submit; read back the Active Stage owner.
 - **V4, Note A:** Send Email unticked; Link to the pln; **Solved** (B1's W4 and W5 read-backs, Solved by Agent 3).
 - **V5, Note B:** Send Email unticked; user list `Benson Hui`, pool list `--Select Pool--`; Assign; read back "Assignee:" Benson Hui and the new "User Assigned" log line. Nothing else (Joey: "just close it").
 
@@ -835,10 +835,10 @@ As Summit real data: committed may be the task names, the staff user names (`Ben
 
 ### Agent 3 testing and go-live
 
-- **Offline (Claude, CI):** fakes for both Notes, a pair, an unpaired Note, two Note As with one PO, a case-a and a case-b project; tests prove nothing is written before PROCEED (guard history read-only for an untouched job), decide-only writes nothing, the take refuses a changed assignee, the return before the first Submit, the stop after it, each field and read-back of V1-V5, and B1's and Summit's runs unchanged.
+- **Offline (Claude, CI):** fakes for both Notes, a pair, an unpaired Note, two Note As with one PO and two Note Bs with one client ref (the latest sent used), a case-a and a case-b project; tests prove nothing is written before PROCEED (guard history read-only for an untouched job), decide-only writes nothing, the take refuses a changed assignee, the return before the first Submit, the stop after it, each field and read-back of V1-V5, and B1's and Summit's runs unchanged.
 - **Seam 1** (`tests/seam1/summit_variation/`): fake Note A cases, one per decision row and per case, mutations included. **Zero false PROCEED.**
 - **Real-PO seam** (laptop): Joey's 4 samples (3 case b, 1 case a) with `cases.toml` (the Note B side from his screenshots, the project side copied by hand), `false PROCEED: 0`.
-- **Screens to map first (V.0):** the Variation button, the New Variation form, the new Variation's sub-row and detail, the Active Stage owner button and the Assign Stage Owner dialog (open question V3), Note B's row in the filtered Note Pool list (V4), Agent 3's My Notes.
+- **Screens to map first (V.0):** the Variation button, the New Variation form, the new Variation's sub-row and detail, the Active Stage owner button and the Assign Stage Owner dialog, Note B's row in the filtered Note Pool list (open question A3-4), Agent 3's My Notes. Mapped as Joey agreed ("ok"): Joey clicks on the test site while Claude only observes (`playwright-cli snapshot`, CLAUDE.md Must never #1), then Joey's live screenshots confirm live matches.
 - **Live steps (Joey, Mac Mini, each with its dated decisions entry):** V.1 Agent 3's secrets and pre-flight; V.2 the kill-switch PR and `spike live summit_variation` (at least one pair seen when Joey knows one is waiting); V.3 `decide-only`, Joey reads every NOTE line, one peeked Note's log unchanged; V.4 `run`, cap 1, watched, each write checked in MySys; V.5 the launchd job and Healthchecks check loaded, the first hourly run watched; the cap raised only by its own PR.
 
 ### Out of scope (phase 1)
@@ -849,11 +849,11 @@ As Summit real data: committed may be the task names, the staff user names (`Ben
 
 ### Open questions (Agent 3)
 
-- **V1** Extra duplicate guard: skip when the target task already has a Variation with the same PO **and** a Note equal to Note B's body (recommended: yes; it can only skip, never write). Asked 30 Nov 2026, not answered yet.
-- **V2** The Assign Stage Owner dialog's Pool, Attach client file and Note left as they are (recommended). Not answered yet.
-- **V3** How the new screens get mapped without Claude on live: recommended, Joey clicks on the test site while Claude only observes (`playwright-cli snapshot`, CLAUDE.md Must never #1), plus Joey's live screenshots to confirm they match; alternative, Joey saves each live screen's HTML into `private/summit_variation/screens/`.
-- **V4** Note B's Source column text in the filtered list (expected: the staff sender's bare address) and that Note B lists under Source `support@prompteng.com.au` + Unlocked; the spike shows it (V.2).
-- **V5** "The second one" read as the newest Note A by Note ID; confirm.
+- **A3-1** Closed (Joey, 30 Nov 2026): no extra duplicate guard against MySys; repeated Notes use the latest sent ("book the latest note, skip first one").
+- **A3-2** Closed (Joey, 30 Nov 2026, "ok"): the Assign Stage Owner dialog's Pool, Attach client file and Note are left as they are.
+- **A3-3** Closed (Joey, 30 Nov 2026, "ok"): the new screens are mapped on the test site, Joey clicking and Claude only observing, then confirmed by Joey's live screenshots (V.0).
+- **A3-4** Note B's Source column text in the filtered list (expected: the staff sender's bare address) and that Note B lists under Source `support@prompteng.com.au` + Unlocked; the spike shows it (V.2).
+- **A3-5** Closed (Joey, 30 Nov 2026): "the second one" is the latest sent ("note sent date and time should be latest"), not the highest Note ID.
 
 ## Open Questions
 
