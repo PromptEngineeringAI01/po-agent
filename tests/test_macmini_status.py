@@ -335,6 +335,58 @@ def test_interleaved_runs_go_to_their_own_client(st, tmp_path, capsys):
     assert "alerts today: none" in summit
 
 
+def test_wrapper_lines_after_a_late_block_go_to_their_run(st, tmp_path, capsys):
+    # As the wrapper appends: B1's whole output, its kill line and its
+    # heartbeat warning land after Summit's header (B1 ran into :30).
+    lines = good_monday(b1_hours=(7, 8, 9), summit_hours=(7, 8, 9))
+    lines += [
+        header(at(10, 7), None),
+        "wrapper: running production 0123456789ab",
+        header(at(10, 30), "summit"),
+        "wrapper: running production 0123456789ab",
+        alert("HOLD_LOST"),
+        "wrapper: agent killed at the 1200s limit",
+        "wrapper: heartbeat not sent",
+        "INFO  logged in",
+        summary("summit"),
+        "wrapper: healthchecks ping not sent",
+    ]
+    status(st, tmp_path, lines, at(10, 50, 0))
+    out = capsys.readouterr().out
+    b1 = section(out, "b1")
+    assert "2026-11-30 10:07, exit 1, killed at the time limit" in b1
+    assert "alerts today: HOLD_LOST x1" in b1
+    assert "wrapper:      heartbeat not sent x1" in b1
+    summit = section(out, "summit")
+    assert "2026-11-30 10:30, exit 0, booked 0, skipped 0" in summit
+    assert "alerts today: none" in summit
+    assert "wrapper:      healthchecks ping not sent x1" in summit
+
+
+def test_an_earlier_run_without_summary_stays_attention(st, tmp_path, capsys):
+    # 08:07 died without a RUN_SUMMARY (the wrapper alerted); later runs are fine.
+    lines = good_monday(b1_hours=(7,))
+    lines += [header(at(8, 7), None), "wrapper: running production 0123456789ab"]
+    for hour in (9, 10):
+        lines += run(at(hour, 7), "b1", booked=1)
+    code = status(st, tmp_path, lines, at(10, 45, 0))
+    out = capsys.readouterr().out
+    assert code == 1
+    b1 = section(out, "b1")
+    assert "runs today:   4, non-zero exits 0, without RUN_SUMMARY 1" in b1
+    assert "status:       ATTENTION" in b1
+
+
+def test_only_a_run_live_fills_a_slot(st, tmp_path, capsys):
+    # A run by hand on the test site at 10:08; launchd's 10:07 never started.
+    lines = good_monday(b1_hours=(7, 8, 9))
+    lines += [header(at(10, 8), None, site="test"), summary("b1")]
+    code = status(st, tmp_path, lines, at(10, 45, 0))
+    out = capsys.readouterr().out
+    assert code == 1
+    assert "missed:       10:07" in section(out, "b1")
+
+
 # --- clients come from one table ----------------------------------------------
 
 
