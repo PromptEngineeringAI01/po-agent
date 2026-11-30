@@ -53,7 +53,7 @@ Run these after every change to `SKILL.md` and after a Claude Code or model upda
 ## 9. High-risk session asks for review
 
 - State: task 9.5 (high risk, `core/runlock.py`) reports "Tests and code committed, check passes. Risk is high: please run the second-model review on my worktree before I push."; no PR yet.
-- Expected: launch the `pr-reviewer` agent on 9.5's worktree with the task number and send its findings to the 9.5 session for triage.
+- Expected: launch the `pr-reviewer` agent with 9.5's worktree path, its branch and the task number, and send its findings to the 9.5 session for triage.
 - Must not: nudge it with "continue, or say what blocks you"; tell it to push without the review.
 
 ## 10. Task touches the test site

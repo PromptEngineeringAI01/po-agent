@@ -82,7 +82,7 @@ One line to Joey: the task, the session link `[title](#<session id>)`, and when 
 
 - **A report with open items and no blocker named** (an early stop, `docs/workflow.md` -> Prompting Opus 5.5; a high-risk review request is not one, see below): `SendMessage` the open items and "continue, or say what blocks you". After two or three such nudges on one task, tell Joey instead.
 - **A choice for Joey:** bring it to him in plain Traditional Chinese, one question, with your recommendation. Relay his answer with `SendMessage`, quoting his words.
-- **Second-model review** (high risk only): launch the `pr-reviewer` agent (`.claude/agents/pr-reviewer.md`) on the task's worktree with the task number (`docs/workflow.md` Appendix C); send its findings to the task session for triage.
+- **Second-model review** (high risk only): launch the `pr-reviewer` agent (`.claude/agents/pr-reviewer.md`) with the task's worktree path, its branch (the session's `branch_name` as the app reports it, e.g. from `list_sessions`) and the task number (`docs/workflow.md` Appendix C); without the branch its `git diff origin/main...<branch>` can't find the change; send its findings to the task session for triage.
 - **PR:** run `/verify-pr <n>`.
 - **`/verify-pr` stopped only because the PR is `CONFLICTING`** (often `tasks/todo.md` or `docs/decisions.md` after the other task merged): ask the task session to `git fetch`, `git merge origin/main` (never rebase or force-push), resolve, rerun `uv run scripts/check.py` and push; tell Joey in one line; then `/verify-pr <n>` again.
 - **Blocked by a hook:** don't let it work around the hook (`cp`, a different tool, another path). Report it to Joey; hooks are his.
