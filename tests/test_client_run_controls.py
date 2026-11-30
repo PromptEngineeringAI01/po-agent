@@ -357,7 +357,7 @@ def test_summit_logs_in_as_agent_2_with_its_own_pair():
 
 def test_b1_keeps_agent_1_and_its_pair():
     assert run.account(live_config(), None) == (
-        "Agent 1 (MySys Only)",
+        "Agent 1 (B1 Homes)",
         "mysys_live_username",
         "mysys_live_password",
     )

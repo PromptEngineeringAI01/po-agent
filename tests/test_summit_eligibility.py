@@ -34,7 +34,7 @@ from po_agent.summit.client import SummitClient
 AT_0759_PERTH = datetime(2026, 11, 24, 23, 59, 59, tzinfo=UTC)
 AT_0800_PERTH = datetime(2026, 11, 25, 0, 0, 0, tzinfo=UTC)
 AT_1000_PERTH = datetime(2026, 11, 25, 2, 0, 0, tzinfo=UTC)
-AGENT_1 = "Agent 1 (MySys Only)"  # config/live.toml's agent
+AGENT_1 = "Agent 1 (B1 Homes)"  # config/live.toml's agent (renamed on live, 30 Nov 2026)
 PERSON = "Fake Admin"
 
 
