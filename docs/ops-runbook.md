@@ -1,6 +1,6 @@
 # Ops runbook - PO Agent on the Mac Mini (live and test site)
 
-**Version:** 1.2 · 27 Nov 2026 (1.2: Summit live since 27 Nov 2026 at one Note per run; which Notes the 07:30 run may take from a colleague; nobody assigns a Note to Agent 2 by hand; decisions, 27 Nov 2026, Summit go-live waiver. 1.1: Summit Home's run beside B1's, task 9.15: its job, alerts, Healthchecks check, Agent 2's Keychain items, giving a Summit Note back by hand, stopping Summit alone; decisions, 26 Nov 2026, Summit on the Mac Mini) · **Owner:** Joey Wu · **For:** the backup admin (go-live gate 4) and Joey · **Spec:** `SPEC.md` → Commands (exit codes), Code style (run output), Production (Safe trace); `docs/macmini-setup.md` sections 8-11
+**Version:** 1.3 · 30 Nov 2026 (1.3: the read-only status command, section 2a. 1.2: Summit live since 27 Nov 2026 at one Note per run; which Notes the 07:30 run may take from a colleague; nobody assigns a Note to Agent 2 by hand; decisions, 27 Nov 2026, Summit go-live waiver. 1.1: Summit Home's run beside B1's, task 9.15: its job, alerts, Healthchecks check, Agent 2's Keychain items, giving a Summit Note back by hand, stopping Summit alone; decisions, 26 Nov 2026, Summit on the Mac Mini) · **Owner:** Joey Wu · **For:** the backup admin (go-live gate 4) and Joey · **Spec:** `SPEC.md` → Commands (exit codes), Code style (run output), Production (Safe trace); `docs/macmini-setup.md` sections 8-11
 
 What to do when the agent raises an alert. Written so the backup admin can follow it without Joey. From go-live the Mac Mini runs **live MySys** only (`run live`; decisions, 10 Nov 2026, live profile). The steps are the same on both sites; where the sites differ, both are named.
 
@@ -56,9 +56,41 @@ ALERT PARTIAL_WRITE {"note_id": "<note_id>", "step": "W3", "detail": "task not h
 **First steps for any alert:**
 
 1. Read the issue body. Find each `ALERT` kind or `wrapper:` line in section 4.
-2. If you need more, on the Mac Mini as `poagent`, in Terminal: `tail -50 ~/Library/Logs/po-agent/runs.log`. Each run starts with a line `=== <time> macmini-run.sh <mode> <site> ===` and ends with `RUN_SUMMARY {...}`.
+2. If you need more, on the Mac Mini as `poagent`, in Terminal: the status command (section 2a) for every client at a glance, then `tail -50 ~/Library/Logs/po-agent/runs.log`. Each run starts with a line `=== <time> macmini-run.sh <mode> <site> ===` and ends with `RUN_SUMMARY {...}`.
 3. For the agent's steps in that run: `grep <run_id> ~/Library/Logs/po-agent/trace/<YYYY-MM-DD>.jsonl` (the Perth date of the run). It holds only Note IDs, steps, check names, outcomes and times.
 4. Do what the entry says. Leave the alert issue open for Joey's triage (plan task 7.6), and add a comment saying what you did, using only the run_id and steps (on the test site Note IDs and plns too). The one exception: close `po-agent heartbeat missed` yourself once runs are back.
+
+## 2a. Is it doing its job? (status, any time)
+
+One read-only command answers this for every client at once, without waiting for an alert. On the Mac Mini as `poagent`, in Terminal:
+
+```zsh
+cd ~/po-agent && uv run --no-sync scripts/macmini_status.py; echo "exit $?"
+```
+
+The checkout runs the `production` tag, so this works once the tag includes the command (30 Nov 2026 or later). Until then, run `main`'s copy without changing the checkout (it reads the `origin/main` the wrapper fetched last; no fetch, no file written):
+
+```zsh
+cd ~/po-agent/scripts && git show origin/main:scripts/macmini_status.py | ../.venv/bin/python - ; echo "exit $?"
+```
+
+It only reads: `runs.log`, the job plists in `~/Library/LaunchAgents` (the repo's `scripts/` copy if one is missing) and `launchctl print` for each job. No MySys, no network, no GitHub. It prints, per client (`b1`, `summit`):
+
+| Line | Means |
+|---|---|
+| `launchd job:` | `loaded`, `NOT loaded` (load it: 3.2) or `unknown` (`launchctl` couldn't tell) |
+| `last run:` | the newest run in `runs.log`: its start, exit code and `booked` / `skipped` / `partial` from its `RUN_SUMMARY`; or `setup failed (<step>)`, `killed at the time limit`, `not run (enabled = false on main)`, `running since <time>` (a run still going, up to 30 minutes; a first run after a tag move can take longer to set up, so a `no RUN_SUMMARY` that clears within minutes is that), `no RUN_SUMMARY` |
+| `slots today:` / `missed:` | today's scheduled starts from the plist that are due (10 minutes past each), how many have a `run live` in `runs.log` starting within 10 minutes of them (a run by hand on the test site, or a spike, doesn't count), and the ones that don't |
+| `runs today:` | today's runs, how many ended with a non-zero exit, and how many ended without a `RUN_SUMMARY` (a crash: the wrapper opened an alert issue with its exit code) |
+| `alerts today:` | today's `ALERT` kinds with counts (kind only: find each in section 4) |
+| `notes today:` | today's `NOTE` outcomes with counts: `booked`, and `skipped` or `untouched` with the reason (Summit's peek outcomes are `untouched`, which `RUN_SUMMARY`'s counts leave out). Outcome and reason only, never the Note |
+| `repeated:` | a skip or untouched reason found in every agent run today (2 or more runs): most likely the same Notes coming back each hour, which only a person can clear: **needs a person**. Find them with `grep '"reason": "<REASON>"' ~/Library/Logs/po-agent/runs.log \| tail`, then book by hand (3.6) or hand back (3.4, 3.4a) |
+| `wrapper:` | today's `wrapper:` warnings (`alert issue not opened`, `heartbeat not sent`, `healthchecks ping not sent`, `healthchecks ping not configured`: section 4, Other `wrapper:` lines) |
+| `status:` | `OK`, or `ATTENTION -` and the reasons |
+
+The last line is `overall: OK` (exit 0) or `overall: ATTENTION (<clients>)` (exit 1). An ATTENTION stays for the rest of the day once a run alerted or failed, even after you dealt with it; tomorrow starts clean. It never prints a Note ID, PO number or detail: for those, `runs.log` and the trace as in section 2. A missed slot with the job loaded: see "`poagent` logged out, or an admin session left on" and "Missed heartbeat" in section 4.
+
+A new client is one row in the command's client table (`scripts/macmini_status.py`, `CLIENTS`) plus its plist.
 
 ## 3. Common tasks
 
