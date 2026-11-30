@@ -36,7 +36,7 @@ If it can't complete a PO safely, it sends the note back to the pool for a perso
 - **MySys** (third-party, browser only): Note Pool, Projects, Create New Task, Hold, Link to Project, Solved.
   - Live site: `prompt.mysys.com.au`
   - Test site: `test-prompt.mysys.com.au`
-- **Agent account:** "Agent 1 (MySys Only)". It can't delete anything, and it has every permission the workflow needs.
+- **Agent account:** "Agent 1 (B1 Homes)" on live (renamed from "Agent 1 (MySys Only)" on 30 Nov 2026; the test site keeps "Agent 1 (MySys Only)"). It can't delete anything, and it has every permission the workflow needs.
 
 ## Constraints
 
