@@ -1,6 +1,6 @@
 # MySys screen map (test site)
 
-**Version:** 1.11 · 27 Nov 2026 (1.11: row 30, the agent presses the Assignee block's `unlinkUser` Unlink to return a taken `---` Note, guard action `unlink_assignee`; Joey saw no email from his test press (decisions, 27 Nov 2026, Summit `---` return by the Assignee Unlink); 1.10: row 26, live's Source select loads its options only when opened (decisions, 27 Nov 2026, Source options load on open); 1.9: row 15b, the pool return's log line can read "Unassigned from <agent> to" with an empty target (decisions, 26 Nov 2026, pool return log line); 1.8: row 32's Creator note, the creator table now says Alison Wells (decisions, 26 Nov 2026, Summit names from MySys); 1.7: Live: Summit S.0, rows 30-34, Joey's by-hand look for SPEC open questions S3-S6 and the Creator select (decisions, 26 Nov 2026, S.0 live findings); 1.6: row 02, a live Summit email Note's window, from Joey's 25 Nov 2026 live screenshots (task 9.12); 1.5: row 01's live Subject/Note and Source cells for email Notes, from Joey's 23 Nov 2026 live screenshot (task 9.11 review); 1.4: the Documents upload block after an upload (row 09) and where its PDF lands (row 19): the agent uploads to Documents, not PO Documents (decisions, 12 Nov 2026, upload to Documents); 1.3: slice M0b.2, rows 19, 20, 23 and 24, the label anchors for every weak Create New Task field and the Hold confirm button, the upload saved only by Submit; open items 2, 4, 5, 8 and 10 closed (decisions, 3 Nov 2026); 1.2: slice M0b.1, rows 25–28, 15b and the row-26 anchors; rows 21–22 not mapped and row 23 moved to M0b.2 (decisions, 25 Oct 2026); 1.1: corrections from the captures: one Creator field, the Note body is one line, the Note Pool joins title and body and sorts newest first; denylist note; open items moved to `SPEC.md` → MySys screen rules and slice M0b) · **Source:** the Stage 3A walkthrough (`docs/workflow.md`), rows 01–16, captured with Playwright CLI on 16 Oct 2026, slice M0b.1 (rows 15b, 25–28) on 25 Oct 2026, and slice M0b.2 (rows 19, 20, 23, 24) on 3 Nov 2026 (snapshots and screenshots in `private/captures/test/`, laptop only). No live captures yet (Stage 3B is view-only and optional for the MVP).
+**Version:** 1.12 · 30 Nov 2026 (1.12: Agent 3 V.0, rows 35-39: the Tasks table's Variation button and sub-rows, the New Variation form, a Variation's detail, Active Stage and the Assign Stage Owner dialog, proposed guard targets for 10.1 and nine flags; test site and live read-only (decisions, 30 Nov 2026, V.0 live read-only screens); 1.11: row 30, the agent presses the Assignee block's `unlinkUser` Unlink to return a taken `---` Note, guard action `unlink_assignee`; Joey saw no email from his test press (decisions, 27 Nov 2026, Summit `---` return by the Assignee Unlink); 1.10: row 26, live's Source select loads its options only when opened (decisions, 27 Nov 2026, Source options load on open); 1.9: row 15b, the pool return's log line can read "Unassigned from <agent> to" with an empty target (decisions, 26 Nov 2026, pool return log line); 1.8: row 32's Creator note, the creator table now says Alison Wells (decisions, 26 Nov 2026, Summit names from MySys); 1.7: Live: Summit S.0, rows 30-34, Joey's by-hand look for SPEC open questions S3-S6 and the Creator select (decisions, 26 Nov 2026, S.0 live findings); 1.6: row 02, a live Summit email Note's window, from Joey's 25 Nov 2026 live screenshots (task 9.12); 1.5: row 01's live Subject/Note and Source cells for email Notes, from Joey's 23 Nov 2026 live screenshot (task 9.11 review); 1.4: the Documents upload block after an upload (row 09) and where its PDF lands (row 19): the agent uploads to Documents, not PO Documents (decisions, 12 Nov 2026, upload to Documents); 1.3: slice M0b.2, rows 19, 20, 23 and 24, the label anchors for every weak Create New Task field and the Hold confirm button, the upload saved only by Submit; open items 2, 4, 5, 8 and 10 closed (decisions, 3 Nov 2026); 1.2: slice M0b.1, rows 25–28, 15b and the row-26 anchors; rows 21–22 not mapped and row 23 moved to M0b.2 (decisions, 25 Oct 2026); 1.1: corrections from the captures: one Creator field, the Note body is one line, the Note Pool joins title and body and sorts newest first; denylist note; open items moved to `SPEC.md` → MySys screen rules and slice M0b) · **Source:** the Stage 3A walkthrough (`docs/workflow.md`), rows 01–16, captured with Playwright CLI on 16 Oct 2026, slice M0b.1 (rows 15b, 25–28) on 25 Oct 2026, and slice M0b.2 (rows 19, 20, 23, 24) on 3 Nov 2026 (snapshots and screenshots in `private/captures/test/`, laptop only). No live captures yet (Stage 3B is view-only and optional for the MVP).
 
 Every value below is **fake**. The real captures stay in `private/`. **The test site's 3 trial POs are real B1 POs** (16 Oct 2026), so test-site captures and screenshots are real data too: never commit them.
 
@@ -449,6 +449,137 @@ A Note assigned to Agent 2 by hand is listed under the Note Pool's **Locked** fi
 - The **Notes** section under the Tasks table lists every Note linked to the project with its full title (Poster "Summit Homes", e.g. `New Gen and EasyStart - Lot No 1 St No 2 EXAMPLE STREET SUBURB WA 6000 - PO: 100001/020/03 - READY`), so a Solved Note's title can be read there. Older Summit titles also use "New Generation and EasyStart", one with no READY/ISSUED word.
 - Variation rows (`↳ Variation (tsk_<n> Variation)`) sit under their task; the Tasks read takes only `(tsk_<n>) | <name>` headers (SPEC step 10).
 - Each project window covers the Projects search; its close (X) is outside the live-lookup exception, so Joey closed each one.
+
+---
+
+## Agent 3: Summit variations, V.0 (30 Nov 2026)
+
+Phase V step V.0 (`tasks/plan.md`; `SPEC.md` -> Agent 3): the screens Agent 3 writes on, mapped before the guard (10.1), the Tasks read (10.6) and the writes (10.10). Joey did every click; Claude only observed. **Test site** (Playwright CLI, logged in as Agent 3, which exists there too): a Summit project's Tasks table and the New Variation form, filled with fake values and abandoned by closing the browser (no Submit). The test site has almost no Variations, so the rest was read on **live** in the built-in pane, Joey logged in as Agent 3 and clicking, Claude reading only (`read_page`, `find`, screenshots), nothing filled or submitted, each window closed by Joey (decisions, 30 Nov 2026, V.0 live read-only screens). Joey's 30 Nov screenshots (`private/summit_variation/`) agree with what was read. Raw captures: `private/captures/test/v0/` and `private/captures/live/v0/` (laptop only).
+
+Fake values as above, plus: `tsk_200001` a top-level task, `tsk_200101` and `tsk_200102` its Variations, `123456/020/03` a Summit PO, `<task creator>` and `<admin>` people. Kept as they are: task names, `Agent 3 (Summit Variations)`, `Benson Hui`, `Punit Kerai`, `Lalji Valani` (SPEC -> Agent 3 real data).
+
+### Row 35 · Tasks table: top-level tasks, the Variation button, Variation sub-rows (live; test site)
+
+Each task is still two rows (row 07): a **header row** and a **details row**. A Variation is two more rows right under its task, before the next task's header:
+
+| Row | Live (accessibility tree) | Notes |
+|---|---|---|
+| Task header | one cell: generic `(tsk_200001)`, generic `\| Residential Analysis`, then the buttons | Cell text `(tsk_200001) \| Residential Analysis` + button labels, as `mysys/tasks.py` reads it |
+| Task details | cells Lodged By, Task Creator, Create, Office, Stage, **Owner**, Turn Around Time, Days to Complete, Due Date, Status | **Live has no Price column** for the agent's role (the test site has one) |
+| Variation header | one cell: generic **`Variation`** (a badge, not a button), generic **`(tsk_200101 Variation)`**, then its own buttons; drawn with `↳` and an indent | Never matches `(tsk_<n>) \| <name>`: the number and the word Variation are inside one pair of brackets, and there is no `\|` |
+| Variation details | the same columns: Lodged By (the admin who pressed Variation), Task Creator (the task's), Create (its date), Owner, Status | |
+
+**Which buttons a header shows** (live, one Summit project, 6 tasks and 2 Variations; Joey's screenshots show the same):
+
+| Task's state | Header buttons |
+|---|---|
+| Status **Certification Passed** (finished) | **Variation**, Unassign |
+| Open (Under Analysis, Certify Analysis, Inspection Analysis, ...) | Cancel, Unassign, Hold |
+| Status **Variation** (it has a Variation still open) | Cancel, Unassign, Hold: **no Variation button** |
+| A Variation sub-row, open | Cancel, Unassign, Hold |
+| A Variation sub-row, Certification Passed | Unassign only (never Variation) |
+
+So the Variation button sits beside **Unassign only**, never beside Cancel or Hold, and only on a finished top-level task. Once a Variation is certified its task goes back to Certification Passed and shows Variation again (a Site Classification task with a certified Variation did). A second amended report for a task whose first Variation is still open finds no button: `NO_VARIATION_BUTTON`, safe (flag 1 below).
+
+- **Test site:** the same button (`getByRole('button', { name: 'Variation' })` inside the header cell), but old test-site headers carry a Task Name before the bar, `(tsk_200001) Residential Analysis \| Residential Analysis` (name, then type), and every task there was Certification Passed with no Cancel, Unassign or Hold. Live Summit headers have an empty name, `(tsk_200001) \| Residential Analysis`, as B1's. `mysys/tasks.py`'s header pattern `\((tsk_[0-9]+)\) \| (.*)` doesn't match the named form, so such a task is not read at all (safe: `TASK_NOT_FOUND`; flag 7).
+- **The task select** (`-- Select Task --`, row 10) lists Variations as `↳ (tsk_200101 Variation) [Residential Analysis]` under their task's `(tsk_200001) [Residential Analysis]`.
+- **The Notes table** under the Tasks table (row 34): a Pending Note's row has a button **"Resolve"** in its Control column. Never pressed; nothing in Agent 3 reads that table.
+
+**Read for 10.6 (proposed):** a top-level task = a header whose cell text matches `(tsk_<n>) | <name>`; its Owner and Task Creator from the next row; whether its header shows a button whose own text is exactly "Variation"; its Variations = each following header matching `(tsk_<n> Variation)` up to the next top-level header, each with its details row (Lodged By, Task Creator, Owner, Status). A Variation header is never a top-level task.
+
+### Row 36 · New Variation form (test site, filled with fakes, not submitted; live, opened only)
+
+The header's **Variation** opens a floating window, heading **"New Variation"** (taskbar entry "New Variation"), button **"Submit"** at the top right. Every field is a label + control block, as Create New Task (row 09):
+
+| Field | Live | Test site | Agent 3 |
+|---|---|---|---|
+| Task Name | textbox "Task Name" (placeholder), empty | same | Left empty |
+| Project Client | text, the project's company | same | Read only |
+| Task Client | text "Same as Project" + button "Select Client" | same | Untouched |
+| Creator | `<label>` "Creator" + a select (no name of its own), **preselected the task's Task Creator**; first option **"Same as Task Creator"**, then the company's people, one empty option | preselected **"Same as Task Creator"** (the test task's Task Creator is `---`) | Left as is; must read the task's Task Creator, else `CREATOR_UNKNOWN` (SPEC V1). "Same as Task Creator" is not a name: it is `CREATOR_UNKNOWN` |
+| **PO Number** | `<label>` "PO Number" + textbox, no name, empty | **absent** | Filled with the full PO, read back |
+| PO Contact | `<label>` "PO Contact" + select "Choose...", the same people | **absent** | Untouched |
+| PO Documents | `<label>` "PO Documents" + a drop zone "Drop files here to upload" / "Upload" | **absent** | Untouched |
+| No Charge | `<label>` "No Charge" + checkbox (name "on"), unticked; under it a `<label>` "No Charge Reason" + textbox "Reason" ("This reason appears on the client's invoice.") | checkbox, unticked; no Reason box | Untouched, read back unticked |
+| **Client Documents** | `<label>` "Client Documents" + a drop zone "Drop files here to upload" / "Upload"; **no "Choose File" in the accessibility tree** | "Upload" + button **"Choose File"** (the file input) | The PDF uploaded (flag 6) |
+| **Note** | `<label>` "Note" + textbox (no name) | label "Note" + textbox | Note B's body, read back |
+
+- **After an upload (test site, a fake PDF `FAKE-123456_020_03.pdf`):** under Client Documents a table with one row: a cell holding a **link** `FAKE_123456_020_03.pdf` (MySys already shows `-` as `_` before Submit, Summit's rule, row 33) and a cell **"close"** (removes the file: **danger**, on the denylist). Abandoned by closing the browser context: nothing was submitted.
+- **The test-site form lacks PO Number, PO Contact and PO Documents.** The test site can't prove the PO Number step; its proof is the fake-page tests and Joey's watched V.4 (flag 5).
+
+### Row 37 · A Variation's detail (live, read only)
+
+Opened by clicking the Variation's **details row** (as row 19). Same floating window; heading **"TSK_200101 PLN_10001 <company> <address>"**, links `pln_10001` and `tsk_200101 Variation` above the task select, which reads `↳ (tsk_200101 Variation) [Residential Analysis]`.
+
+| Area | What it shows |
+|---|---|
+| Left, under the stage name | **Active Stage** panel (row 38) |
+| Section heading **"Variation tsk_200101 Variation [Residential Analysis]"** | Label + value pairs: Created, Turn Around Time, Due Date, Complete Date, Complete By, Certify By, **Lodged By:** `<admin>`, Office, Delivery Office `---`, Site Inspection Type (a Site Classification Variation only), **PO Contact:** a link with the task's Task Creator (on both live Variations, though the admin leaves PO Contact at "Choose...": MySys fills it, so V2 doesn't read PO Contact), **PO Number:** `123456/020/03`; then **Notes** and Note B's whole body, the Disclaimer included (Joey's screenshot 9) |
+| Certify Form tab (right) | the stage chain (e.g. Under Analysis > Certify Analysis), **Save**, Engineer Signature, Merge Result, Invoice Statement, **Client Documents (n)** with the PO PDF as `PROMPT_ENGINEERING_123456_020_03.pdf` (`_` for `-`), Certified and Internal Documents with Upload, Remove ×, Shift to Internal Files, Copy to Certified File. **All danger**: the agent only reads the left side and the Client Documents rows |
+
+A finished Variation's Active Stage reads **"There are no active task."**
+
+### Row 38 · Active Stage: date, owner, Complete (live and Joey's screenshots)
+
+`heading "Active Stage"`, then one line of three controls, then the stage name and button **"Assign Logs (n)"**:
+
+| Control | Live accessibility tree | What it does |
+|---|---|---|
+| Due date, e.g. `04 Dec` with a clock icon (green, or red when overdue) | generic, text the date | Changes the stage's due date: **never pressed** |
+| **Owner**, e.g. `Benson Hui` (or `Unassigned`, row 19) | generic, text exactly the owner's name; a tooltip repeats the name | Opens "Assign Stage Owner for Stage" (row 39): **Agent 3's V3 press** |
+| **Complete** (blue) | a button "Complete" (row 19; Joey's screenshot 3, stage Inspection Analysis) | Completes the stage: **danger**. Not shown at Certify Analysis for Agent 3's role |
+
+- The owner and date controls are **not exposed as buttons** in the live accessibility tree (generic elements with text), so `getByRole('button')` won't find the owner. Its tag, class and binding are unknown (Claude can't read the DOM on live: `guard_browser.py`). 10.1's pin below is by text and position; 10.10 confirms the element on a fake page built from Joey's DevTools look (flag 4).
+- A new Variation opened at **Inspection Analysis** (Site Classification) or **Under Analysis** (Residential Analysis) in Joey's screenshots, so its Active Stage shows Complete.
+
+### Row 39 · Assign Stage Owner for Stage (live, opened and closed by Joey, not submitted)
+
+A floating window, heading **"Assign Stage Owner for Stage: <stage>"** (e.g. `: Certify Analysis`; taskbar entry "Assign Stage Owner for Stage:..."), with the usual Close / Maximize / Minimize:
+
+| Field | Live | Agent 3 |
+|---|---|---|
+| **Assign Stage to** | `label "Assign Stage to"` + a select whose accessible name is its selected option; **preselected the stage's current owner**; first option `--- Select User ---`, then about 190 options **"Name (Role)"** | Choose the owner's option, read back |
+| Pool | select `--- Select Pool ---` beside it | Left as is |
+| **Attach client file** | `label` + checkbox "Attach client file", **ticked by default** | Left as is (ticked) (flag 3) |
+| Note | `label "Note"` + textbox "Note", empty | Left empty |
+| **Submit** | button "Submit" (bottom right) | Agent 3's V3 Submit |
+
+- **Option text:** `Benson Hui (Team Leader)`, `Punit Kerai (Engineer Level 3)`, `Lalji Valani (Team Leader)`, each exactly once. The role can be empty (`<user> ()`); some names hold brackets themselves (`Agent 1 (B1 Homes) (Engineer Level 1)`, `Agent 3 (Summit Variations) (Engineer Level 1)`); a few names appear twice with the same role. So the owner is the text **before the last ` (`**, and exactly one option must match (flag 2).
+- No Cancel in the dialog; its exits are Submit and the window controls. Joey closed it by hand.
+
+### Not seen in V.0 (A3-4)
+
+- **Note B's row in the filtered Note Pool** (Source column, Unlocked) and **Agent 3's My Notes**: not opened (outside the V.0 read-only screens). My Notes is row 29's screen for Agent 3's account. Joey's screenshots show Note B's window: From a staff address `@summithomes.com.au`, To `support@prompteng.com.au`; and Note A's window: From `noreply@summithomesgroup.com.au`, **To `support@promptcertification.com.au`**. If the Source filter is the receiving mailbox (SPEC -> Client 2), Note A may not list under `support@prompteng.com.au`: the V.2 spike shows both (flag 8).
+
+### Proposed guard targets (10.1)
+
+Each new action pinned as the existing ones are (`mysys/guard.py`): one visible scope window, one visible target inside it, the role and exact name or text checked, the denylist on the target's own name and text.
+
+| Action | Kind | Scope | Pin |
+|---|---|---|---|
+| `open_variation_form` | CLICK | the project window | role `button`, own text exactly **"Variation"**, and its table cell's text matches `^\(tsk_\d+\) \|` (a top-level header; never a `(tsk_<n> Variation)` sub-row, which has no such button anyway). The caller finds the cell by the task's name; the guard checks the cell shape |
+| `set_variation_po_number` | FILL | window headed exactly **"New Variation"** | the `input` in the innermost block holding the exact label text "PO Number" (row 09's `_container`) |
+| `upload_variation_client_document` | UPLOAD | "New Variation" | the `input[type=file]` in the innermost block holding exactly "Client Documents" (never "PO Documents"); live's drop zone hides it from the accessibility tree, so the pin is by tag and type, hidden allowed for this one action (flag 6) |
+| `set_variation_note` | FILL | "New Variation" | the `textarea` in the innermost block holding exactly "Note" |
+| `submit_variation` | CLICK | "New Variation" | role `button`, name exactly "Submit" |
+| `open_variation_detail` | CLICK | the project window | role `cell` of the new Variation's details row (as `open_new_task_detail`, row 19); may simply reuse that action |
+| `open_stage_owner` | CLICK | the task window, inside the panel under heading "Active Stage" | the one element whose own text (whitespace collapsed) is exactly the owner read beforehand, or "Unassigned", with no child control; never the date (text matching a date), never "Complete" (denylist) |
+| `select_stage_owner` | SELECT | window whose heading starts **"Assign Stage Owner for Stage:"** | the `select` in the innermost block holding the label "Assign Stage to"; never the Pool select (`--- Select Pool ---`); the option exactly once |
+| `submit_stage_owner` | CLICK | "Assign Stage Owner for Stage:" | role `button`, name exactly "Submit" |
+
+**Denylist:** add **`complete`** (the Active Stage's Complete; also covers "Complete" on the task detail, row 19). Collateral to test in 10.1: a target whose own text holds "complete" is refused, e.g. a details-row cell (`open_new_task_detail`) whose Task Creator or Owner reads like "Completed Layout" (a live user name seen as a task Owner). B1's and Summit's targets (Task Creator cells, pln cells, Note textareas checked before filling) hold no such text today. Never targeted: the header's Cancel, Unassign, Hold; the date control; Pool, Attach client file and Note in the dialog; the form's Creator, PO Contact, PO Documents, No Charge, Task Client "Select Client"; any "close" (file Remove, window Close); the Notes table's Resolve.
+
+### Flags: what the screens say against SPEC or plan (for Joey; nothing changed here)
+
+1. **Variation button** (SPEC -> Agent 3, Guard additions "never its Cancel, Unassign or Hold"; plan 10.1): live shows Variation beside **Unassign only**, on a finished (Certification Passed) task; a task with an open Variation shows Cancel / Unassign / Hold and **no Variation**. Joey said a missing button "will not happen", but a second amended report arriving while the first Variation is still open meets exactly that: `NO_VARIATION_BUTTON`, both Notes untouched, and every later run skips the pair again until the first Variation is certified. Safe; a business choice for Joey whether that is the wanted behaviour.
+2. **Stage owner option** (SPEC V3 "the option whose name before ` (` is exactly the owner"): names can hold brackets (`Agent 1 (B1 Homes) (Engineer Level 1)`). For the three owners the result is the same; the robust rule is "before the **last** ` (`". A SPEC wording fix with 10.10.
+3. **Attach client file** (SPEC V3, A3-2 "left as they are"): it is a checkbox, **ticked** by default; "as it is" means ticked. Whether it sends the client file to the stage owner by email is not known. Joey's choice to confirm.
+4. **The owner control** is not a button in the accessibility tree; its element type and binding are unknown. 10.10 needs one DevTools look by Joey (the owner element's outer HTML on a live Variation, read only) before its fake page is built.
+5. **The test site's New Variation form has no PO Number, PO Contact or PO Documents**, and its Creator default is "Same as Task Creator" when the task has no Task Creator. Test-site evidence can't prove V1's PO step; it stays the fake-page tests plus Joey's watched V.4 (SPEC already says Agent 3 has no test-site run).
+6. **Upload on live is a drop zone**: no file input in the accessibility tree. `set_input_files` on the hidden `input[type=file]` should work, but the guard's "one visible target" rule refuses a hidden input: 10.1 needs a pinned exception for this one action, or 10.10 finds a visible input. To confirm with Joey's DevTools look (flag 4).
+7. **Named test-site headers** (`(tsk_<n>) <Task Name> | <type>`) don't match the Tasks read; live Summit headers have no name. If a live Residential Analysis task ever carries a Task Name, Agent 3 skips `TASK_NOT_FOUND` (safe).
+8. **Note A's receiving mailbox** in Joey's screenshot is `support@promptcertification.com.au`, not the Source filter `support@prompteng.com.au`. Summit compaction's Note As list under that filter on live today, so it may be fine; the V.2 spike must show at least one Note A and one Note B (A3-4).
+9. **PO Contact** reads the task's Task Creator on created Variations though the form leaves it at "Choose...": V2's read-back must not expect `---` there (SPEC V2 doesn't).
 
 ---
 

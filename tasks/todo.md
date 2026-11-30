@@ -8,6 +8,42 @@ Decisions D1–D7 (16 Oct 2026) are in `tasks/plan.md` → Decisions from the do
 
 **One agent at a time:** one laptop test-site run at a time (seam-2 tests, `run`, `spike`): the cross-worktree lock keeps seam-2 pytest runs apart, and no laptop `run` or `spike` starts while another test-site run is going (the lock doesn't cover them); no manual Mac Mini test-site run while a laptop run is going. The Mac Mini's live job keeps running: it uses another site, account and secrets (Joey, 20 Nov 2026; decisions, 20 Nov 2026, one Send Email control).
 
+## Phase V - Agent 3, Summit variations (added 30 Nov 2026; plan -> Phase V, `SPEC.md` -> Agent 3: Summit variations)
+
+Build tasks 10.1-10.11, one PR each; Joey's steps V.0-V.5. B1 and Summit behaviour unchanged; any `mysys/` change runs B1's seam 2. Every task high risk except 10.8 (tests only) and 10.11 (medium). Agent 3 has no test-site run.
+
+**V-A Screens and seams**
+- [x] **V.0** Screens for the new writes: `docs/screen-map.md` rows 35-39 (Tasks table and Variation sub-rows, New Variation form, a Variation's detail, Active Stage, Assign Stage Owner dialog), proposed guard pins, nine flags for Joey · by hand
+  - Done 30 Nov 2026: test site (Agent 3, Playwright CLI) and live read-only in the built-in pane, Joey clicking (decisions, 30 Nov 2026, V.0 live read-only screens). Not seen: Note B's Note Pool row and Agent 3's My Notes (A3-4, the V.2 spike). Open for 10.10: the owner control's element and live's hidden upload input (screen-map flags 4 and 6, one DevTools look by Joey).
+- [ ] **10.1** Guard: Variation button, New Variation PO Number / Client Documents upload / Note / Submit, Active Stage owner, Assign Stage to select and Submit; denylist `complete` · step · high · **Joey merges**
+- [ ] **10.2** Client profile and `--client summit_variation` (live only, `enabled = false`); Summit's agent accounts gain Agent 3 · step · high
+- [ ] **10.3** The write path as a client choice (a job of two Notes) · step · refactor · high
+
+**Checkpoint V-A:** check green; Joey merged 10.1; B1 seam 2 green.
+
+**V-B Decide, offline**
+- [ ] **10.4** Agent 3 readers: items block, case a / case b / `NOT_RECERTIFICATION` · step · **review stop** · high
+- [ ] **10.5** Note Pool list: Note A, Note B, pairing, latest sent · step · high
+- [ ] **10.6** Tasks read for Variations: Owner, Variation button, Variation sub-rows (screen-map row 35) · step · high
+- [ ] **10.7** Agent 3 decision engine and seam 1, `false PROCEED: 0` · step · high
+- [ ] **10.8** Agent 3 real-PO seam on Joey's 4 samples · step (laptop) · tests only
+
+**Checkpoint V-B:** Agent 3 seam 1 and the real-PO seam `false PROCEED: 0`.
+
+**V-C Run, offline**
+- [ ] **10.9** Peek, decide-only, take and return for two Notes · step · high
+- [ ] **10.10** The Variation writes V1-V5 · step · high
+- [ ] **10.11** Mac Mini wiring and runbook (:50) · step · medium · ask-first files
+
+**Checkpoint V-C:** every offline test SPEC lists green; B1 seam 2 booking cases green; `enabled = false`.
+
+**V-D Live, Joey** (each with its decisions entry; plan -> Joey's live steps V.1-V.5)
+- [ ] **V.1** Agent 3's secrets, pre-flight, My Notes empty · by hand
+- [ ] **V.2** Kill-switch PR, tag move, the spike (A3-4: a Note A and a Note B listed) · by hand
+- [ ] **V.3** Decide-only, every NOTE line read · by hand
+- [ ] **V.4** Booking run, cap 1, watched, each write checked in MySys · by hand
+- [ ] **V.5** launchd job and Healthchecks check, first hourly run watched · by hand
+
 ## Phase S - Summit Home, client 2 (added 24 Nov 2026; plan -> Phase S, `SPEC.md` -> Client 2: Summit Home)
 
 Build tasks 9.1-9.15 in this order, one PR each; Joey's live steps S.0-S.5 as SPEC names them. B1 behaviour stays unchanged; any `mysys/` change runs B1's seam 2 on the test site (the advisor may batch resets). High risk = one second-model review. Open questions for the decision batch: plan -> Phase S.
