@@ -1,6 +1,6 @@
 # PO Agent — Claude Code workflow (MVP build)
 
-**Version:** v5.24 · 24 Nov 2026 · **Owner:** Joey Wu
+**Version:** v5.25 · 30 Nov 2026 · **Owner:** Joey Wu
 
 **Goal of the MVP:** show that the agent runs by itself on the office Mac Mini, hourly, against the MySys test site, and books the 3 trial POs correctly (`SPEC.md` S1–S8; CEO decision 3). Everything in this runbook serves that goal; anything for after the MVP is in Stage 8.
 
@@ -9,6 +9,8 @@
 **Client 2, Summit Home** (from 23 Nov 2026; `SPEC.md` -> Client 2; ADR-003 Accepted): same repo, `src/po_agent/summit/` beside `b1/`, live only. Its phase S: spec (done, PR 158), plan (`tasks/plan.md` -> Phase S), the shared-seam refactor (B1 proven on the test site as before), the Summit readers as a review-stop task with the real-PO seam on Joey's PDFs in `private/summit/`, then Joey's live steps S.0-S.5 on the Mac Mini. No test-site phase and no seam 2 for Summit; Claude never touches live (CLAUDE.md Must never #3).
 
 **Approach:** Addy Osmani's agent-skills (Define → Plan → Build → Verify → Review → Ship). CLAUDE.md, hooks, one check command and CI on GitHub keep it safe. Claude writes, opens and, once verified, merges PRs (`gh pr merge <n> --merge --match-head-commit <sha>`, decisions, 2 Nov 2026).
+
+**v5.25:** backported from the software-factory Template (decisions, 30 Nov 2026, Template backport): the lifecycle map (which skill when, who runs it, what it leaves) and "Prompting Opus 5.5 in briefs and skills" (Production build loop); the medium review adds a Spec pass; the second-model reviewer runs `git diff` without `-C`; `/handover` hands task sessions to the new advisor. Tightens process; loosens nothing.
 
 **v5.24:** client 2, Summit Home: the phase S paragraph and its row in Where you are; the P row says live (decisions, 23 Nov 2026, Summit entries). Adds no rule.
 
@@ -170,7 +172,24 @@ The advisor chat runs the steps below; Joey answers the behaviour choices that a
 
 Joey talks to one chat, the advisor. It starts each task session, relays his answers, verifies PRs and keeps the list of decisions waiting on him. Joey doesn't need to read the task sessions' tool calls; he reads their reports and the PR.
 
-0. **Decision batch, at the start of each phase or week (Joey, 6 Nov 2026; decisions, 6 Nov 2026, faster shipping).** Waiting for Joey is the slowest part of the loop, so the advisor asks his choices up front instead of task by task. It reads the next few tasks in `tasks/plan.md` (their "asks first" points, ask-first files and any behaviour choice the acceptance leaves open), asks them in one go (one AskUserQuestion, up to four questions, each with a recommendation), records the answers in `docs/decisions.md`, and only then starts the tasks. Each task brief carries the answers under **Decided already**, so the session doesn't stop to ask them again. A task session still asks Joey when it finds a choice nobody saw coming (as 7.2 did); that is the exception, not the routine.
+**Lifecycle map: which skill when, who runs it, what it leaves** (from the software-factory Template, 30 Nov 2026). "Joey types" = an agent-skills slash command, which only a human can run (0.6.14+, Skills you'll use); a model runs the same step by the skill name in brackets. Details live in the linked steps, not here.
+
+| Stage | Skill or command | Who runs it | What it leaves |
+|---|---|---|---|
+| Idea | `/grilling`, or the `interview-me` skill | Joey and the advisor | Open questions answered; dated `docs/decisions.md` entries |
+| Spec | `/agent-skills:spec` (`spec-driven-development`) | Joey types | A `SPEC.md` slice, with its decisions entry |
+| Plan | `/agent-skills:plan` (`planning-and-task-breakdown`), then the `doubt-driven-development` skill on the plan in a fresh context | Joey types the plan; the advisor runs the doubt review | A phase in `tasks/plan.md` (task format: the note at its top) + `tasks/todo.md` rows; Joey's approval freezes it |
+| Decision batch | AskUserQuestion, up to four questions (step 0) | Advisor | Answers carried in each brief; the task session records them in `docs/decisions.md` in its PR |
+| Task start | `/start-task <N>` (step 1; WIP limit 2) | Advisor, when Joey says "start N" or "next" | A linked task session in its own worktree, on a branch from up-to-date `main` |
+| Build | `incremental-implementation` + `test-driven-development` by name; `/quick-check` while coding; `diagnosing-bugs` for a bug that isn't obvious (steps 2-4) | Task session | A `test:` commit, then `feat:`/`fix:`; `uv run scripts/check.py` passing; seam evidence where Done means asks for it |
+| Test site | Seam 2 or decide-only, one at a time, watched (step 10) | Task session, after the advisor's queue and Joey's reset | The seam-2 stdout in the PR's Testing |
+| Review | By risk (step 6): low none; medium a `code-review-and-quality` sub-agent with a Spec pass; high the `pr-reviewer` second model (Appendix C) | Medium: task session's sub-agent; high: the advisor launches `pr-reviewer`, the task session triages | Must-fix triage table in the PR |
+| Verify and merge | `/verify-pr <n>` (step 7) | Advisor | A pinned merge commit, or a report to Joey (Important, red CI, guard, hooks, settings or CI) |
+| Release | The release summary and teach-back file, then Joey moves the `production` tag (`docs/macmini-setup.md` section 8) | The advisor drafts; Joey moves the tag | Release summary, the old SHA for rollback |
+| Ops / handover | `/handover` (When to clear context) | Joey types it (model invocation is off) | A paste-ready block (at most 20 lines) for a fresh advisor chat |
+| Close-out | `/cleanup-worktrees`; at each checkpoint the `docs/factory-handbook.md` section 11 items | Advisor (report mode runs inside `/start-task`); removal only on Joey's yes | Merged worktrees and local branches removed; friction rows decided |
+
+0. **Decision batch, at the start of each phase or week (Joey, 6 Nov 2026; decisions, 6 Nov 2026, faster shipping).** Waiting for Joey is the slowest part of the loop, so the advisor asks his choices up front instead of task by task. It reads the next few tasks in `tasks/plan.md` (their "asks first" points, ask-first files and any behaviour choice the acceptance leaves open), asks them in one go (one AskUserQuestion, up to four questions, each with a recommendation), and only then starts the tasks. Each task brief carries the answers under **Decided already**, so the session doesn't stop to ask them again; the next task session records them all as dated `docs/decisions.md` entries in its PR, and later briefs mark them as already recorded. The advisor never edits the main checkout itself (30 Nov 2026, Template backport; was: the advisor recorded them). A task session still asks Joey when it finds a choice nobody saw coming (as 7.2 did); that is the exception, not the routine.
 1. **Start:** on "merged, start the next one", the advisor pulls `main` and starts a linked task session **in its own worktree** (its own folder and branch), so the advisor's checkout stays on `main` and two sessions never share a folder. One task per session. Small fixes in the same files may go together in one task; unrelated work never does. While coding, the session runs `/quick-check` (ruff and the offline tests for the changed files, in seconds; not the gate); finished worktrees are removed with `/cleanup-worktrees`, only after Joey confirms.
 2. **Research and plan before code.** The session reads the task in `tasks/plan.md`, the code it builds on and the SPEC lines, then restates in a few lines what it will change and how it will prove it. Any open design choice goes to Joey **one question at a time**, each with the agent's recommendation (the `interview-me` skill when there are several). Decisions go into the PR's Intent section, not only the chat. If the design talk was long, the session compacts before coding with a line saying what to keep ("keep: the decisions, the files, the test plan").
 3. **Tests first,** within a test budget:
@@ -192,7 +211,7 @@ Joey talks to one chat, the advisor. It starts each task session, relays his ans
    | Risk | Review |
    |---|---|
    | Low | None beyond `check.py` and `/verify-pr`. |
-   | Medium | One read-only **review sub-agent** that the builder starts (Agent tool), with the prompt below. |
+   | Medium | One read-only **review sub-agent** that the builder starts (Agent tool), with the prompt below: the `code-review-and-quality` skill plus a **Spec pass** (missing / not asked for / wrong, quoting the plan or `SPEC.md` line; decisions, 30 Nov 2026, Template backport). |
    | High | One **second-model review** (Appendix C). No fresh-session `/code-review` (5 Nov 2026). |
 
    - The reviewers rate every finding on two scales, 1-5: **harm** if it happens and **likelihood**. Anything that could break a Must-never rule or write a wrong value to MySys is a must-fix, however unlikely.
@@ -202,7 +221,7 @@ Joey talks to one chat, the advisor. It starts each task session, relays his ans
    - Both reviews run from a fresh, short context, not from the builder's long one: cheaper, and they don't inherit the builder's blind spots. High: a sub-agent of the advisor (Appendix C). Medium: a sub-agent of the builder, started with this prompt (decisions, 24 Nov 2026, medium review in a fresh context):
 
      ```text
-     Read-only review of this branch in <worktree path>. Use the code-review-and-quality skill on `git diff origin/main...HEAD`, CLAUDE.md (Must never) and the PR's Intent: <Intent, or the path of the PR body file>. Report each finding with file:line, one sentence, harm 1-5, likelihood 1-5 and the input that triggers it, worst first, at most 8. Change nothing: no edits, commits, pushes or test-site runs.
+     Read-only review of this branch in <worktree path>. Use the code-review-and-quality skill on `git diff origin/main...HEAD`, CLAUDE.md (Must never) and the PR's Intent: <Intent, or the path of the PR body file>. First a Spec pass: compare the diff with the task's Acceptance and Files in tasks/plan.md and the SPEC.md lines it names (for a PR with no plan task, its Intent), and list each gap as missing, not asked for or wrong, quoting the line. Then report each finding with file:line, one sentence, harm 1-5, likelihood 1-5 and the input that triggers it, worst first, at most 8. Change nothing: no edits, commits, pushes or test-site runs.
      ```
 
      The builder triages the findings as above.
@@ -324,7 +343,17 @@ Change the expected result in one seam-1 fixture.
 
 - **Clear** after each task's PR is open; after any session that read real captures or PDFs from `private/`; and before a doubt review, which needs a context that didn't write the design.
 - **Don't clear** mid-task, including at the test-first pause, or during a `/agent-skills:build auto` run.
-- **Fresh advisor chat** (the chat that starts tasks and verifies PRs) when one of these happens: a goal step is done (decide, run controls, real booker, unattended, go live); the chat has been compacted once (it says so) or runs past a day; or it repeats a question already settled, forgets a decision, or starts mixing up PR numbers. Before switching, ask it for a handover (what's merged, what's open, the next task, anything waiting on Joey) and paste that into the new chat. Memory files and `tasks/` carry the rest.
+- **Fresh advisor chat** (the chat that starts tasks and verifies PRs) when one of these happens: a goal step is done (decide, run controls, real booker, unattended, go live); the chat has been compacted once (it says so) or runs past a day; or it repeats a question already settled, forgets a decision, or starts mixing up PR numbers. Before switching, Joey types `/handover` (what's merged, what's open, the next task, anything waiting on Joey) and pastes its block into the new chat; then he gives the old chat the new chat's session id, the old chat messages every task session it started to report there, and it merges nothing after that. Memory files and `tasks/` carry the rest.
+
+### Prompting Opus 5.5 in briefs and skills
+
+Briefs, skills and agent prompts follow Anthropic's [Opus 5.5 prompting guide](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-5) (taken from the software-factory Template, 30 Nov 2026). The parts that change how this loop is written:
+
+- **A text-only end of turn is a report, not completion** ([unattended agentic runs](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-5#unattended-agentic-runs)). A task session keeps its workflow steps as its task list. When it reports with items open and no blocker named, the advisor replies with the open items and "continue, or say what blocks you" (`/start-task` -> When the session reports). At most two or three such nudges per task; after that, Joey looks at it.
+- **Background work must finish first:** while a background `uv run scripts/check.py`, a seam run or a sub-agent (`pr-reviewer`, the medium review) is still running, the task isn't done. Wait for its result before reporting done.
+- **Name the stops in the brief.** Unwanted: a summary that announces the next step instead of taking it, an offer to continue ("want me to...?"), a list of decisions none of which blocks the work, stopping because the turn got long or a milestone was reached. Wanted: a choice that is Joey's (an ask-first point, a behaviour choice, a protected file, anything irreversible), a step the session can't fix (a hook block, the wrong `gh` account), a test-site run the advisor must queue, or the high-risk review hand-off (step 6). A status note goes with the next tool call, not instead of it.
+- **Effort, not prompt text, sets how much it thinks** ([calibrate effort](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-5#calibrate-effort)). Opus 5.5 defaults to `medium` (Opus 5: `high`). Use `xhigh` or `max` only where a measured run shows a gain (e.g. a skill's `evals.md`, `docs/factory-handbook.md` section 11). To make it think less, lower the effort; don't write "think less".
+- **Drop thinking instructions** ([thinking in chat prompts](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-5#thinking-instructions-in-chat-system-prompts), [prompts written for thinking disabled](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-5#prompts-written-for-thinking-disabled)): no "think carefully" or "think hard" lines, no "don't think" rules (thinking is always on), and no request to write the reasoning into the reply (it can be refused as reasoning extraction). A short explanation of an answer, a finding's walked-through trace, or a summary of what was done is still fine.
 - **Resuming** after a break: `claude --resume` and pick the task's session by name (`claude --continue` opens the most recent conversation in the folder, which may be a different one).
 
 ### When something goes sideways
@@ -464,14 +493,14 @@ Rules for all hooks: read the tool call as JSON on stdin; exit 2 to block, with 
 
 Task sessions build on Opus; the second review runs on **Opus in a fresh sub-agent**, so it doesn't share the builder's context or assumptions. It needs no other account, and the code stays with Anthropic. Fable 5.1, a different model, would share fewer blind spots, but on Joey's plan it needs usage credits (2 Nov 2026), so it is used only if Joey buys them. A model from another lab would catch more; add one later if Joey gets a second plan.
 
-**Run it:** the advisor starts the `pr-reviewer` sub-agent (`.claude/agents/pr-reviewer.md`: model `opus`, tools Read, Grep and Glob, plus Bash, which its prompt limits to `git diff`, `git log`, `git show` and `git grep` with `guard_bash` as the backstop; it has no Edit or Write tool, and its prompt forbids commits, pushes and reading outside the worktree), with the task's worktree path and task number. Its definition holds the prompt below, plus one check: a write that trusts the agent's own report instead of reading MySys back. It also runs a Spec pass first (missing / not asked for / wrong, each quoting the `SPEC.md` or plan line), and a finding counts only with a command and its output, or is marked unverified; for that evidence it may also run `git show` and `git grep` (read-only; decisions, 20 Nov 2026, process). The definition wins over the prompt below. It returns the findings to the advisor, which sends them to the task session for triage.
+**Run it:** the advisor starts the `pr-reviewer` sub-agent (`.claude/agents/pr-reviewer.md`: model `opus`, tools Read, Grep and Glob, plus Bash, which its prompt limits to `git diff`, `git log`, `git show` and `git grep` with `guard_bash` as the backstop; it has no Edit or Write tool, and its prompt forbids commits, pushes and reading outside the worktree), with the task's worktree path, its branch and the task number. Its definition holds the prompt below, plus one check: a write that trusts the agent's own report instead of reading MySys back. It also runs a Spec pass first (missing / not asked for / wrong, each quoting the `SPEC.md` or plan line), and a finding counts only with a command and its output, or is marked unverified; for that evidence it may also run `git show` and `git grep` (read-only; decisions, 20 Nov 2026, process). The definition wins over the prompt below. It returns the findings to the advisor, which sends them to the task session for triage.
 
 **Data rule:** the reviewer reads **only the task worktree** (worktrees hold tracked files only, so no `private/`, `logs/` or `state/`). Never point it at the main checkout, `private/`, captures or logs, and never paste real data into its prompt.
 
 **Prompt:**
 
 ```text
-You are reviewing a pull request in the git worktree at <path>. Read only files inside that folder; change nothing. Run `git -C <path> diff origin/main...HEAD` and read CLAUDE.md (Must never), SPEC.md and the task in tasks/plan.md.
+You are reviewing a pull request in the git worktree at <path>, branch <branch>. Read only files inside that folder; change nothing. Run `git diff origin/main...<branch>` (no `-C`: any worktree of the repo sees the branch) and read CLAUDE.md (Must never), SPEC.md and the task in tasks/plan.md.
 Find real defects only: wrong behaviour, a wrong value written to MySys, a broken Must-never rule, missing error handling at the MySys or PDF edge, tests that mock our own code or don't test the acceptance criteria. Ignore style.
 For each finding give: file:line, one sentence, harm 1-5, likelihood 1-5, and the concrete input that triggers it. If you find nothing serious, say so; don't invent findings. At most 8 findings, worst first.
 ```
