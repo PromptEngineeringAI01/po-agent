@@ -79,10 +79,20 @@ NOTE_LINE = (
     '"po_number": "' + SECRET_PO + '", "pln": "' + SECRET_PLN + '", '
     '"task_id": "' + SECRET_TASK + '"}'
 )
-SKIP_LINE = (
-    'NOTE  {"note_id": "' + SECRET_NOTE_ID + '", "outcome": "skipped", '
-    '"reason": "ADDRESS_MISMATCH", "field": "street"}'
-)
+
+
+def skip_line(reason: str, outcome: str = "skipped") -> str:
+    return (
+        'NOTE  {"note_id": "' + SECRET_NOTE_ID + '", "outcome": "' + outcome + '", '
+        '"reason": "'
+        + reason
+        + '", "field": "street", "po_number": "'
+        + SECRET_PO
+        + '"}'
+    )
+
+
+SKIP_LINE = skip_line("ADDRESS_MISMATCH")
 
 
 def alert(kind: str) -> str:
@@ -104,13 +114,13 @@ def run(when: datetime, client: str, *, body=(), **summary_fields) -> list[str]:
 
 
 def good_monday(b1_hours=(7, 8, 9, 10), summit_hours=(7, 8, 9, 10)) -> list[str]:
-    """B1 and Summit runs at these hours on Monday, each ended exit 0."""
+    """B1 and Summit runs at these hours on Monday, each ended exit 0. B1's
+    skip reason differs between runs, so no reason repeats in every run."""
     lines: list[str] = []
     for hour in range(7, 18):
         if hour in b1_hours:
-            lines += run(
-                at(hour, 7), "b1", body=[NOTE_LINE, SKIP_LINE], booked=1, skipped=1
-            )
+            skip = skip_line("ADDRESS_MISMATCH" if hour == 7 else "NOT_B1")
+            lines += run(at(hour, 7), "b1", body=[NOTE_LINE, skip], booked=1, skipped=1)
         if hour in summit_hours:
             lines += run(at(hour, 30), "summit", booked=0, skipped=2)
     return lines
@@ -358,6 +368,66 @@ def test_the_live_table_is_b1_and_summit(st):
     ]
 
 
+# --- NOTE outcomes: what RUN_SUMMARY doesn't count ---------------------------
+
+
+def test_note_outcomes_today_are_counted_by_outcome_and_reason(st, tmp_path, capsys):
+    # Summit's peek outcomes are "untouched": RUN_SUMMARY says skipped 0.
+    lines = good_monday(summit_hours=())
+    for hour, body in (
+        (7, [NOTE_LINE, skip_line("NOTE_TAKEN", "untouched")]),
+        (
+            8,
+            [
+                skip_line("NOT_SUMMIT", "untouched"),
+                skip_line("NOTE_TAKEN", "untouched"),
+            ],
+        ),
+        (9, [NOTE_LINE]),
+        (10, []),
+    ):
+        lines += run(at(hour, 30), "summit", body=body, booked=body.count(NOTE_LINE))
+    code = status(st, tmp_path, lines, at(10, 45, 0))
+    out = capsys.readouterr().out
+    assert code == 0, out
+    assert (
+        "notes today:  booked x4, skipped ADDRESS_MISMATCH x1, skipped NOT_B1 x3"
+        in section(out, "b1")
+    )
+    summit = section(out, "summit")
+    assert "skipped 0" in summit
+    assert (
+        "notes today:  booked x2, untouched NOTE_TAKEN x2, untouched NOT_SUMMIT x1"
+        in summit
+    )
+    assert "repeated:     none" in summit
+
+
+def test_a_skip_in_every_run_today_needs_a_person(st, tmp_path, capsys):
+    # The same Notes skipped again each hour: nobody but a person will book them.
+    lines: list[str] = []
+    for hour in (7, 8, 9, 10):
+        body = [SKIP_LINE, skip_line("NOT_B1")] if hour == 8 else [SKIP_LINE]
+        lines += run(at(hour, 7), "b1", body=body, skipped=len(body))
+        lines += run(at(hour, 30), "summit")
+    code = status(st, tmp_path, lines, at(10, 45, 0))
+    out = capsys.readouterr().out
+    assert code == 1
+    b1 = section(out, "b1")
+    assert "repeated:     skipped ADDRESS_MISMATCH in all 4 runs today" in b1
+    assert "needs a person" in b1
+    assert "repeated:     none" in section(out, "summit")
+
+
+def test_one_run_today_is_not_a_repeat(st, tmp_path, capsys):
+    lines = run(at(7, 7), "b1", body=[SKIP_LINE], skipped=1)
+    lines += run(at(7, 30), "summit")
+    code = status(st, tmp_path, lines, at(7, 45, 0))
+    out = capsys.readouterr().out
+    assert code == 0, out
+    assert "repeated:     none" in section(out, "b1")
+
+
 # --- never prints PO data (Must never 6; the repo is public) ------------------
 
 
@@ -366,7 +436,13 @@ def test_never_prints_note_ids_po_numbers_or_page_text(st, tmp_path, capsys):
     lines += run(
         at(11, 7),
         "b1",
-        body=[NOTE_LINE, SKIP_LINE, alert("ACCURACY_BREACH"), alert(SECRET_ADDRESS)],
+        body=[
+            NOTE_LINE,
+            SKIP_LINE,
+            skip_line(SECRET_ADDRESS),
+            alert("ACCURACY_BREACH"),
+            alert(SECRET_ADDRESS),
+        ],
         exit_code=3,
     )
     lines += [header(at(11, 30), "summit"), f"wrapper: {SECRET_DETAIL} {SECRET_PO}"]
