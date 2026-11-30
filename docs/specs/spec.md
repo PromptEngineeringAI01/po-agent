@@ -24,7 +24,7 @@ Each PO takes about 2 minutes. Volume is 0–50 a week, and someone has to check
 
 ## Solution
 
-An agent with its own MySys account ("Agent 1 (MySys Only)") checks the pool every hour, 07:00–18:00 Perth time on weekdays. For each valid B1 Homes `/048` PO it does exactly what the admin does today: it creates an on-hold Compaction Test task on the correct project with the PO PDF attached, then links the Note to the project and marks it Solved.
+An agent with its own MySys account ("Agent 1 (B1 Homes)" on live since 30 Nov 2026; "Agent 1 (MySys Only)" before and on the test site) checks the pool every hour, 07:00–18:00 Perth time on weekdays. For each valid B1 Homes `/048` PO it does exactly what the admin does today: it creates an on-hold Compaction Test task on the correct project with the PO PDF attached, then links the Note to the project and marks it Solved.
 
 It works in two layers:
 
