@@ -15,7 +15,7 @@ Every value below is **fake**. The real captures stay in `private/`. **The test 
 | `Lot 123 (#45) Sample Lane Sampleville 6000 WA` | a project address |
 | `<project creator>`, `<user>` | a person's name |
 
-Names kept as they are, because the agent uses them: the agent's account **Agent 1 (MySys Only)**, the pool **Agent Pool** (test) / **PO Allocation Pool** (live), the Creator **Perth Scheduling**, the company **B1 Homes**, the office **Prompt Engineering Pty Ltd**.
+Names kept as they are, because the agent uses them: the agent's account **Agent 1 (MySys Only)** (test site, as captured here; on live it is **Agent 1 (B1 Homes)** since 30 Nov 2026, login unchanged: decisions, 30 Nov 2026), the pool **Agent Pool** (test) / **PO Allocation Pool** (live), the Creator **Perth Scheduling**, the company **B1 Homes**, the office **Prompt Engineering Pty Ltd**.
 
 ## How MySys behaves (every screen)
 
