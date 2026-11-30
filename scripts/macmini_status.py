@@ -65,9 +65,10 @@ REPO_PLISTS = Path(__file__).resolve().parent
 # A run counts for a slot when its header is from 1 minute before to
 # SLOT_WINDOW after it; a slot is due once SLOT_WINDOW has passed.
 SLOT_WINDOW = timedelta(minutes=10)
-# The wrapper's 20-minute limit plus its kill grace and gh/curl calls: a
-# header without an end this recent is a run still going on.
-RUNNING_MAX = timedelta(minutes=25)
+# The wrapper's 20-minute limit plus its kill grace and gh/curl calls, and
+# some setup time (fetch, uv sync, playwright install: minutes after a tag
+# move): a header without an end this recent is a run still going on.
+RUNNING_MAX = timedelta(minutes=30)
 
 HEADER = re.compile(r"^=== (\S+) macmini-run\.sh (.*) ===$")
 KIND = re.compile(r"^[A-Z][A-Z0-9_]{0,39}$")  # ALERT kinds, skip reasons
@@ -154,6 +155,8 @@ def parse_runs(lines: Sequence[str], clients: Sequence[Client]) -> dict[str, lis
     by_word = {c.header_word: c.name for c in clients}
     runs: dict[str, list[Run]] = {c.name: [] for c in clients}
     current: Run | None = None  # the run of the latest header
+    closed: Run | None = None  # the run that last got its summary or end
+    after_summary = False  # the line before was a RUN_SUMMARY
     pending: list[str] = []  # ALERT kinds not yet given to a run
     pending_notes: list[str] = []  # NOTE outcomes not yet given to a run
 
@@ -163,8 +166,19 @@ def parse_runs(lines: Sequence[str], clients: Sequence[Client]) -> dict[str, lis
             run.notes.extend(pending_notes)
         del pending[:], pending_notes[:]
 
+    def oldest_open() -> Run | None:
+        """The oldest of each client's latest run that has neither a summary
+        nor an end (a client's runs never overlap, so only its latest)."""
+        open_runs = [
+            r[-1]
+            for r in runs.values()
+            if r and r[-1].summary is None and r[-1].end is None
+        ]
+        return min(open_runs, key=lambda r: r.started, default=None)
+
     for raw in lines:
         line = raw.rstrip("\r\n")
+        was_after_summary, after_summary = after_summary, False
         header = HEADER.match(line)
         if header:
             flush(current)
@@ -200,19 +214,35 @@ def parse_runs(lines: Sequence[str], clients: Sequence[Client]) -> dict[str, lis
             flush(run)
             if run.summary is None:
                 run.summary = summary
+            closed, after_summary = run, True
         elif line.startswith("wrapper: "):
-            flush(current)
-            if current is None:
-                continue
+            # Setup failed and enabled = false come just after their header;
+            # the kill line just after the run's whole output (after its
+            # summary, if it printed one), which may follow another client's
+            # header; warnings come once the run ended.
             failed = SETUP_FAILED.match(line)
-            if failed:
-                current.end = f"setup failed ({failed.group(1)})"
-            elif KILLED.match(line):
-                current.end = "killed"
-            elif line == DISABLED:
-                current.end = "disabled"
+            killed = KILLED.match(line)
+            if killed:
+                target = closed if was_after_summary else (oldest_open() or current)
             elif line in WARNINGS:
-                current.warnings.append(WARNINGS[line])
+                target = closed or current
+            else:
+                target = current
+            flush(target)
+            if target is None:
+                continue
+            if line in WARNINGS:
+                target.warnings.append(WARNINGS[line])
+                continue
+            if failed:
+                target.end = f"setup failed ({failed.group(1)})"
+            elif killed:
+                target.end = "killed"
+            elif line == DISABLED:
+                target.end = "disabled"
+            else:
+                continue
+            closed = target
     flush(current)
     return runs
 
@@ -349,6 +379,7 @@ def client_report(
             if not any(
                 at - timedelta(minutes=1) <= r.started < at + SLOT_WINDOW
                 for r in today_runs
+                if (r.mode, r.site) == ("run", "live")
             ):
                 missed.append(slot.strftime("%H:%M"))
         span = (
@@ -364,7 +395,19 @@ def client_report(
             reasons.append("missed " + ", ".join(missed))
 
     failed = sum(1 for r in today_runs if r.exit_code() not in (0, None))
-    lines.append(f"runs today:   {len(today_runs)}, non-zero exits {failed}")
+    # Ended without a summary or a wrapper end line (a hard crash): the
+    # wrapper alerted on its exit code, which runs.log doesn't hold.
+    unended = sum(
+        1
+        for r in today_runs
+        if r.exit_code() is None and now - r.started >= RUNNING_MAX
+    )
+    lines.append(
+        f"runs today:   {len(today_runs)}, non-zero exits {failed}, "
+        f"without RUN_SUMMARY {unended}"
+    )
+    if unended:
+        reasons.append("run without RUN_SUMMARY today")
     if failed:
         reasons.append("non-zero exits today")
     alerts = [kind for r in today_runs for kind in r.alerts]

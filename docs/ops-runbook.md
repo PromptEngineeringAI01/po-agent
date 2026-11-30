@@ -71,7 +71,7 @@ cd ~/po-agent && uv run --no-sync scripts/macmini_status.py; echo "exit $?"
 The checkout runs the `production` tag, so this works once the tag includes the command (30 Nov 2026 or later). Until then, run `main`'s copy without changing the checkout (it reads the `origin/main` the wrapper fetched last; no fetch, no file written):
 
 ```zsh
-git -C ~/po-agent show origin/main:scripts/macmini_status.py | ~/po-agent/.venv/bin/python - ; echo "exit $?"
+cd ~/po-agent/scripts && git show origin/main:scripts/macmini_status.py | ../.venv/bin/python - ; echo "exit $?"
 ```
 
 It only reads: `runs.log`, the job plists in `~/Library/LaunchAgents` (the repo's `scripts/` copy if one is missing) and `launchctl print` for each job. No MySys, no network, no GitHub. It prints, per client (`b1`, `summit`):
@@ -79,9 +79,9 @@ It only reads: `runs.log`, the job plists in `~/Library/LaunchAgents` (the repo'
 | Line | Means |
 |---|---|
 | `launchd job:` | `loaded`, `NOT loaded` (load it: 3.2) or `unknown` (`launchctl` couldn't tell) |
-| `last run:` | the newest run in `runs.log`: its start, exit code and `booked` / `skipped` / `partial` from its `RUN_SUMMARY`; or `setup failed (<step>)`, `killed at the time limit`, `not run (enabled = false on main)`, `running since <time>` (a run still going, up to 25 minutes), `no RUN_SUMMARY` |
-| `slots today:` / `missed:` | today's scheduled starts from the plist that are due (10 minutes past each), how many have a run in `runs.log` starting within 10 minutes of them, and the ones that don't |
-| `runs today:` | today's runs and how many ended with a non-zero exit |
+| `last run:` | the newest run in `runs.log`: its start, exit code and `booked` / `skipped` / `partial` from its `RUN_SUMMARY`; or `setup failed (<step>)`, `killed at the time limit`, `not run (enabled = false on main)`, `running since <time>` (a run still going, up to 30 minutes; a first run after a tag move can take longer to set up, so a `no RUN_SUMMARY` that clears within minutes is that), `no RUN_SUMMARY` |
+| `slots today:` / `missed:` | today's scheduled starts from the plist that are due (10 minutes past each), how many have a `run live` in `runs.log` starting within 10 minutes of them (a run by hand on the test site, or a spike, doesn't count), and the ones that don't |
+| `runs today:` | today's runs, how many ended with a non-zero exit, and how many ended without a `RUN_SUMMARY` (a crash: the wrapper opened an alert issue with its exit code) |
 | `alerts today:` | today's `ALERT` kinds with counts (kind only: find each in section 4) |
 | `notes today:` | today's `NOTE` outcomes with counts: `booked`, and `skipped` or `untouched` with the reason (Summit's peek outcomes are `untouched`, which `RUN_SUMMARY`'s counts leave out). Outcome and reason only, never the Note |
 | `repeated:` | a skip or untouched reason found in every agent run today (2 or more runs): most likely the same Notes coming back each hour, which only a person can clear: **needs a person**. Find them with `grep '"reason": "<REASON>"' ~/Library/Logs/po-agent/runs.log \| tail`, then book by hand (3.6) or hand back (3.4, 3.4a) |
