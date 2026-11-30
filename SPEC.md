@@ -1,6 +1,6 @@
 # Spec: PO Agent MVP (test site, run on the office Mac Mini)
 
-**Status:** **Approved by Joey, 15 Oct 2026** · v1.85 (history: docs/spec-changelog.md)
+**Status:** **Approved by Joey, 15 Oct 2026** · v1.86 (history: docs/spec-changelog.md)
 **Active spec.** Build this first. The full v1 design stays in `docs/specs/spec.md` and is built after the MVP has proved the agent works (roadmap phase 2).
 **Built from:** `docs/intent.md`, `docs/decisions.md` (wins if anything disagrees), `docs/specs/spec.md` v1.2, `docs/specs/ADR-001-po-agent-architecture.md` (Accepted), `docs/specs/ADR-002-po-agent-hosting.md` (Accepted, CEO decision 3, 15 Oct 2026).
 
@@ -720,6 +720,140 @@ A miss at any step stops the order until it is understood, as for B1.
 - **S4** Closed (S.0, 26 Nov 2026): MySys files a `-` in an uploaded name as `_` (seen on staff uploads, not yet on the agent's); the Type is Client Documents; Sale Office defaults to "Prompt Engineering Pty Ltd" on Summit projects.
 - **S5** Closed (S.0, 26 Nov 2026, on the test site): a Note assigned to Agent 2 is listed under Locked, not under Unlocked, and Agent 2's My Notes lists it.
 - **S6** Closed (S.0, 26 Nov 2026): Assign with `--Select User--` and `--Select Pool--` changes nothing, even after a reload. By hand, the Assignee block's Unlink (`click: unlinkUser` while the Note is on a user) leaves "Assignee:" reading `---` (test site). Joey (26 Nov 2026): for phase 1 a `---` Note stayed with Agent 2 with the ALERT; since 27 Nov 2026 the agent returns it by that Unlink, `unlink_assignee` (Return to the original assignee; Joey saw no email from his test press).
+
+## Agent 3: Summit variations (`summit_variation`), phase 1
+
+**Status:** spec slice, 30 Nov 2026, from Joey's interview of 30 Nov 2026 (decisions, 30 Nov 2026, Agent 3: Summit variations). Nothing built yet; Joey approved Phase V in `tasks/plan.md` on 30 Nov 2026 ("Approve plan"). Joey's words, verbatim, and his screenshots and sample POs are in `private/summit_variation/` (laptop only). Everything in Client 2 above stays Summit compaction's rule; this section says only what Agent 3 does differently, and where they disagree for an Agent 3 run, this section wins.
+
+### Objective
+
+When Summit asks for an amended report, book its **Variation(s)** on live MySys the way the admin does by hand (Joey's 10 steps, `private/summit_variation/process-2026-11-30/process.md`): on the project's existing **Residential Analysis** task, and for a site report also on its **Site Classification & Footing Details** task, press **Variation**, fill the New Variation form, Submit, give the new Variation's active stage to its engineer, then **Link and Solve** the PO Note and **Assign** the request Note to Benson Hui. Same shared guard, same promise as B1 and Summit: every check passes before the first write, every write is read back, anything uncertain leaves both Notes where they were.
+
+It is a separate hourly run with its own MySys login, **"Agent 3 (Summit Variations)"** (Joey created it, 30 Nov 2026), **live only** (Joey: "just run it on production website, no need to test on test website"). CLAUDE.md Must never #3 is unchanged: Claude never logs in to, runs on or maps live; Claude builds and proves it offline; Joey runs every live step on the Mac Mini.
+
+**Done when:** offline tests and seam 1 (fake Note A POs) green in CI; the real-PO seam on Joey's 4 sample POs `false PROCEED: 0`; then Joey's live spike, decide-only and watched one-job runs pass in that order; then hourly runs.
+
+### Two Notes per job (list level, no click)
+
+Each job comes as **two Notes**, usually within 30 minutes of each other (Joey), in either order:
+
+| | Note A (the PO) | Note B (the request) |
+|---|---|---|
+| Sender (Source column) | Summit compaction's `sender`, `noreply@summithomesgroup.com.au`, exactly | any address ending `@summithomes.com.au` (a Summit staff member; Joey: "okay!") |
+| Subject/Note title | Summit compaction's title shape, `<company> - <any text> - PO: <PO> - <any word>`, PO three groups of digits joined by `/` (fake `123456/020/03`) | starts with `AMENDED REPORT`, and holds exactly one run of exactly 6 digits: the **client ref** (fake `AMENDED REPORT - 123456 - <address>` or `AMENDED REPORT BRICK CHANGE - <address> - 123456`); other numbers in the address have other lengths |
+| Attachment used | its one `.pdf` (the PO) | none: Note B's attachments are ignored, whatever they are (Joey: "ignore the pdf from second email") |
+| Text used | none | the email body (Variation Note) |
+| End state | Linked to the project and **Solved** (Joey: "always click Solved after finish the last step"; "okay" to Link first) | Assigned to **Benson Hui**; not linked, not solved (Joey: "yes") |
+
+- **Note Pool filters:** Summit compaction's (Source = `support@prompteng.com.au`, Unlocked, Status Pending, each read back); page 1 only, a second page is `ALERT MORE_PAGES`.
+- **Both rows:** Project cell `---`; Assignee `---` (Joey: "from now on, the admin will leave it and not assign it to anyone"; no first-run-of-the-day exception: a Note a person has picked up is untouched).
+- **Pairing:** a job is a Note A and a Note B whose client ref equals Note A's PO before its first `/` (Joey: "ok"). Several Note As with the same PO, or several Note Bs with the same client ref: the **latest sent** (the Note's received date and time: the list's date column if V.0 shows one, else the Note window's "Received:", read-only) is the job's, the older ones are left untouched (Joey: "book the second one only, leave the first one"; "book the latest note, skip first one"; "note sent date and time should be latest"). Two with the same latest date and time: all untouched. A Note A or Note B with no partner is untouched, with no NOTE line: the next hour looks again. Pairing reads the list only, so an unpaired Note costs no click.
+- Order: latest sent Note A first.
+
+**Agent 2 is unchanged except one line:** its agent accounts (never taken, even by the 07:30 run) gain `Agent 3 (Summit Variations)`. Agent 2 still opens every Note A (it has Summit's title shape) and leaves it `NOT_COMPACTION`, untouched.
+
+### The peek: every check before the take
+
+As Summit's peek, read-only, for each job up to `max_peeks_per_run`:
+1. Note B: find it again, open it, read "Assignee:" (must still be `---`), Link to Project shown, the body (Summit's one-iframe rule, all its text, the Disclaimer included: Joey, "include disclaimer"; line breaks kept).
+2. Note A: the same reads; exactly one `.pdf`; download it (B1's download rule); both readers.
+3. The Projects search and the project, as Summit: Client Ref No. = the client ref, a Summit company, Client Internal No. equal again; then the settled Tasks table.
+4. Decide. No Assign, no write, no Send Email click in steps 1-4.
+
+`run --decide-only` never assigns or writes: it prints `"outcome": "untouched", "reason": "DECIDE_ONLY"` (with the pln) for a job that would be booked.
+
+### PDF patterns (Note A)
+
+Read the same way on both readers' text (Joey's 4 samples, `private/summit_variation/pdfs/`, both readers agree on all 4):
+- **Company line** and **PO** (`Purchase Order No:`): Summit compaction's rules.
+- **Items:** the lines between the first line starting `DESCRIPTION` and the first totals line (`Total:` or `GST:`). An **item** is a priced row plus the description lines under it. Joey: "Structural drawings re-certification is same item, site report is another item."
+  - **Case b:** exactly one item, `STRUCTURAL DRAWINGS`, with a description line starting `RE-CERTIFICATION` (seen: `RE-CERTIFICATION SINGLE STOREY`, `* HOME OR UNIT`, `* VARIATION ONLY`). One Variation: Residential Analysis.
+  - **Case a:** that item and exactly one more, `SITE REPORT`. Two Variations: Site Classification & Footing Details, then Residential Analysis (Joey's order).
+  - Anything else (no re-certification item, any other priced item such as `COMPACTION TEST`, an item twice) is `NOT_RECERTIFICATION` (Joey: "it will always be re-certification, case a or b only"; anything else is never booked). Words matched in capitals, whole line start only, as Summit's compaction rule (Joey: "yes").
+  - The pypdf layout glues price and unit to the name (`50.00EASITE REPORT`), as Summit compaction's; one reader finding a different case is `READERS_DISAGREE`.
+
+### Decision checks and skip reasons
+
+In this order. Any failure leaves **both** Notes untouched and prints one NOTE line for Note A, `"outcome": "untouched", "reason": "<skip reason>"`; business skips never alert.
+
+| Check | Rule | Skip reason |
+|---|---|---|
+| Already linked | both Note windows show Link to Project | `NOTE_ALREADY_LINKED` |
+| Attachment | Note A: exactly one `.pdf` | `NO_PDF`, `MULTIPLE_PDFS` |
+| PDF readable | both readers give text | `PDF_UNREADABLE` |
+| Case | case a or case b above, on both readers | `NOT_RECERTIFICATION` (new) |
+| Readers agree | company line, PO and case equal on both | `READERS_DISAGREE` |
+| PO number | PDF PO = Note A title's PO; its part before `/` = Note B's client ref | `PO_MISMATCH` |
+| Company | Summit's company table: PDF company and title company known, project Company the same row | `COMPANY_UNKNOWN`, `COMPANY_MISMATCH` |
+| Project | Summit's project rule (Client Ref No., Summit company, Client Internal No.) | `PROJECT_NOT_FOUND`, `PROJECT_AMBIGUOUS`; Client Internal No. differs: `UNEXPECTED_SCREEN` |
+| Target tasks | each task the case needs (`Residential Analysis`; case a also `Site Classification & Footing Details`) is exactly one top-level task of that exact name, not Cancelled | `TASK_NOT_FOUND` (new) |
+| Variation button | each target task's header shows a **Variation** button (Joey: a missing one "will not happen") | `NO_VARIATION_BUTTON` (new) |
+| Stage owner | case a: the Site Classification task's Owner is `Punit Kerai` or `Lalji Valani` (Joey: "it will only be those 2 people. 100%"); its Variation's stage goes to that Owner | `OWNER_UNKNOWN` (new) |
+
+No duplicate check against MySys (Joey, asked for an extra guard on the same PO and the same Note text: "book the latest note, skip first one"): no PO-number duplicate check, because one PO can carry several Variation requests (Joey: "the po number can be the same even it's different variation request"). What stops a job being booked twice: both Notes leave the list once done (Note A Solved, Note B on Benson Hui); a run that stops after a Submit leaves both Notes with Agent 3, and the stale-Note stop holds every later Agent 3 run until a person moves them.
+
+### The take and the writes
+
+On PROCEED in `run`:
+- **Take** (Joey: "if it's better managed to assign to agent itself at first, then assign to itself"): the kill switch re-read; Note B, then Note A: found again, "Assignee:" still `---`, Send Email unticked and read back, Assign to Agent 3, read back (Summit's take). Link to Project still shown on both.
+- **V1, per target task** (case a: Site Classification & Footing Details first, then Residential Analysis): reopen the project, re-read the Tasks table (the task, its Variation button and, for Site Classification, its Owner as the peek read them; else `WRITE_NOT_STARTED` before any form opens); press the task's **Variation**; on the **New Variation** form:
+  - **Task Name:** left empty (Joey: "ok").
+  - **Creator:** left at its default, which must read the target task's Task Creator (Joey: "same as original task creator (default)"); else close the context, `WRITE_NOT_STARTED`, reason `CREATOR_UNKNOWN`.
+  - **PO Number:** the full PO.
+  - **PO Contact:** untouched (Joey: "no need"). **PO Documents:** nothing (Joey: "no need"). **No Charge:** unticked, left as is (Joey: "ok"). Task Client: untouched.
+  - **Client Documents:** upload Note A's PDF (Joey's steps 6-7).
+  - **Note:** Note B's body.
+  - Every field read back before **Submit**; any mismatch is `WRITE_NOT_STARTED` before the first Submit.
+- **V2, read back the Variation:** after Submit, the Tasks table holds exactly one new Variation sub-row under that task (a task number not there at the peek), Lodged By Agent 3, Task Creator as read; its detail shows the PO Number, the Note (whitespace-collapsed) and the PDF in Client Documents (Summit's `-`/`_` file-name rule). Else `ACCURACY_BREACH`.
+- **V3, the stage owner:** open the new Variation; under Active Stage, its owner button (the middle one: the date button and **Complete** are never pressed); in "Assign Stage Owner for Stage", **Assign Stage to** = the option whose name before ` (` is exactly the owner (Site Classification: the task's Owner; Residential Analysis: `Benson Hui`), exactly one option; Pool, Attach client file and Note left as they are (Joey: "ok"); Submit; read back the Active Stage owner.
+- **V4, Note A:** Send Email unticked; Link to the pln; **Solved** (B1's W4 and W5 read-backs, Solved by Agent 3).
+- **V5, Note B:** Send Email unticked; user list `Benson Hui`, pool list `--Select Pool--`; Assign; read back "Assignee:" Benson Hui and the new "User Assigned" log line. Nothing else (Joey: "just close it").
+
+**Stops.** Before the first Submit (kill switch, `WRITE_NOT_STARTED`, a recheck change): both Notes go back to `---` by Summit's `unlink_assignee` return. From the first Submit on: B1's partial-write rule, the run stops with an ALERT, both Notes stay with Agent 3, and a person finishes the job by hand; no retry (Joey: "ok").
+
+### The separate run
+
+As Summit's separate run, with these values:
+
+| What | Agent 3 |
+|---|---|
+| Client key | `summit_variation` (`--client summit_variation`); rules package `src/po_agent/summit_variation/`; reuses `summit/`'s readers' helpers and company table, never a copy |
+| MySys login | `Agent 3 (Summit Variations)`; secrets `mysys_live_summit_variation_username` / `_password` (env `PO_AGENT_MYSYS_LIVE_SUMMIT_VARIATION_USERNAME` / `_PASSWORD`); only Joey sets them, on the Mac Mini |
+| Sites | live only; `--site test --client summit_variation` is `ALERT CONFIG`, exit 2 |
+| Config | `config/clients/summit_variation.toml`: `enabled` (false until its own PR), `agent_user_name`, the Note A `sender`, the Note B sender domain `@summithomes.com.au`, `source_filter`, `locked_filter`, `site_classification_owners = ["Punit Kerai", "Lalji Valani"]`, `residential_stage_owner = "Benson Hui"`, `request_note_assignee = "Benson Hui"`, `max_notes_per_run` (jobs; 1, Joey: "ok"), `max_peeks_per_run` |
+| Run lock, kill switch, stale-Note stop | its own: `state/run-live-summit_variation.lock`; site and client `enabled`; Agent 3's My Notes (any Pending row is stale) |
+| Mac Mini | its own launchd job at **:50**, 07:50-17:50 Monday-Friday Perth (Joey: "ok"); its own Healthchecks check (cron `50 7-17 * * 1-5`); alert issues `po-agent alert summit_variation <run_id>`; its own Playwright browsers folder. All Joey's, as Summit's (`docs/macmini-setup.md`) |
+| Run output | `RUN_SUMMARY` `"client": "summit_variation"`; one NOTE line per job, for Note A, shape unchanged, `po_number` the full PO |
+
+### Guard additions (their own PR; Joey merges, CLAUDE.md Must never #9)
+
+New actions, each pinned to one target once the screens are mapped (V.0): the task header's **Variation** button (never its Cancel, Unassign or Hold); the New Variation form's PO Number, Client Documents upload, Note and **Submit**; the Variation's Active Stage owner button; the Assign Stage Owner dialog's **Assign Stage to** select and **Submit**. The denylist gains `complete` (the Active Stage's Complete button). Nothing else in the guard changes: Link, Solved, Assign, `unlink_assignee` and Send Email are B1's and Summit's.
+
+### Agent 3 real data
+
+As Summit real data: committed may be the task names, the staff user names (`Benson Hui`, `Punit Kerai`, `Lalji Valani`), `Agent 3 (Summit Variations)`, the sender addresses and domain, fake PO numbers and fake client refs. Never committed: Joey's sample PDFs, Note titles, Note bodies, addresses, client names, real PO numbers, client refs or plns; they stay in `private/summit_variation/` and MySys.
+
+### Agent 3 testing and go-live
+
+- **Offline (Claude, CI):** fakes for both Notes, a pair, an unpaired Note, two Note As with one PO and two Note Bs with one client ref (the latest sent used), a case-a and a case-b project; tests prove nothing is written before PROCEED (guard history read-only for an untouched job), decide-only writes nothing, the take refuses a changed assignee, the return before the first Submit, the stop after it, each field and read-back of V1-V5, and B1's and Summit's runs unchanged.
+- **Seam 1** (`tests/seam1/summit_variation/`): fake Note A cases, one per decision row and per case, mutations included. **Zero false PROCEED.**
+- **Real-PO seam** (laptop): Joey's 4 samples (3 case b, 1 case a) with `cases.toml` (the Note B side from his screenshots, the project side copied by hand), `false PROCEED: 0`.
+- **Screens to map first (V.0):** the Variation button, the New Variation form, the new Variation's sub-row and detail, the Active Stage owner button and the Assign Stage Owner dialog, Note B's row in the filtered Note Pool list (open question A3-4), Agent 3's My Notes. Mapped as Joey agreed ("ok"): Joey clicks on the test site while Claude only observes (`playwright-cli snapshot`, CLAUDE.md Must never #1), then Joey's live screenshots confirm live matches.
+- **Live steps (Joey, Mac Mini, each with its dated decisions entry):** V.1 Agent 3's secrets and pre-flight; V.2 the kill-switch PR and `spike live summit_variation` (at least one pair seen when Joey knows one is waiting); V.3 `decide-only`, Joey reads every NOTE line, one peeked Note's log unchanged; V.4 `run`, cap 1, watched, each write checked in MySys; V.5 the launchd job and Healthchecks check loaded, the first hourly run watched; the cap raised only by its own PR.
+
+### Out of scope (phase 1)
+
+- Any Agent 3 run on the test site.
+- Notes a person has assigned; paging past page 1; a state file; the older copies of a repeated Note A (left in the pool for a person).
+- Any task other than the two named; any item other than re-certification and site report.
+
+### Open questions (Agent 3)
+
+- **A3-1** Closed (Joey, 30 Nov 2026): no extra duplicate guard against MySys; repeated Notes use the latest sent ("book the latest note, skip first one").
+- **A3-2** Closed (Joey, 30 Nov 2026, "ok"): the Assign Stage Owner dialog's Pool, Attach client file and Note are left as they are.
+- **A3-3** Closed (Joey, 30 Nov 2026, "ok"): the new screens are mapped on the test site, Joey clicking and Claude only observing, then confirmed by Joey's live screenshots (V.0).
+- **A3-4** Note B's Source column text in the filtered list (expected: the staff sender's bare address) and that Note B lists under Source `support@prompteng.com.au` + Unlocked; the spike shows it (V.2).
+- **A3-5** Closed (Joey, 30 Nov 2026): "the second one" is the latest sent ("note sent date and time should be latest"), not the highest Note ID.
 
 ## Open Questions
 
