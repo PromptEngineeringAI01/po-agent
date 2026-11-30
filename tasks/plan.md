@@ -1003,9 +1003,9 @@ Settled since the first draft: the Summit run minute is **:30** (Joey, 24 Nov 20
 
 ---
 
-## Phase V: Agent 3, Summit variations (draft, awaiting Joey's approval)
+## Phase V: Agent 3, Summit variations
 
-**Drafted 30 Nov 2026** from `SPEC.md` v1.86 -> Agent 3: Summit variations (`summit_variation`), phase 1, and `docs/decisions.md` 30 Nov 2026 (Agent 3). Joey's process, screenshots and 4 sample POs: `private/summit_variation/` (laptop only). **No code until Joey approves this phase** (its freeze point).
+**Drafted 30 Nov 2026** from `SPEC.md` v1.86 -> Agent 3: Summit variations (`summit_variation`), phase 1, and `docs/decisions.md` 30 Nov 2026 (Agent 3). Joey's process, screenshots and 4 sample POs: `private/summit_variation/` (laptop only). **Approved by Joey, 30 Nov 2026** ("Approve plan"): this phase's freeze point.
 
 **Goal:** Summit's amended-report Variations booked on live by a separate hourly run as "Agent 3 (Summit Variations)", through the shared guard, with B1 and Summit compaction unchanged. Live only: Claude builds and proves it offline; Joey runs V.0-V.5.
 
@@ -1039,7 +1039,7 @@ V.0 screens ─► 10.1 guard (Joey merges) ────────────
 ### V.0 Screens for the new writes · by hand
 
 **Description:** the screens Claude has never seen, mapped without Claude on live: Joey clicks on the test site while Claude only observes (`playwright-cli snapshot`), then Joey's live screenshots confirm live matches (SPEC A3-3, closed): the task header's Variation button, the New Variation form (each field's element), a new Variation's sub-row and detail, the Active Stage owner button, the Assign Stage Owner dialog and its select, Note B's row in the filtered Note Pool list (SPEC A3-4), Agent 3's My Notes. Claude writes them into `docs/screen-map.md`, redacted.
-**Needs:** Phase V approved. **Blocks:** 10.1, 10.6, 10.10.
+**Needs:** none (Phase V approved 30 Nov 2026). **Blocks:** 10.1, 10.6, 10.10.
 **Acceptance:** each new guard target has a pinned locator from a seen screen; `docs/screen-map.md` gains an Agent 3 section with no real data.
 **Verify:** Joey reads the screen-map section. **Files:** `docs/screen-map.md`. **Scope:** S. **Risk:** low (docs). **Ask first:** none.
 
