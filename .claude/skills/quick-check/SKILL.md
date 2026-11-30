@@ -43,7 +43,7 @@ uv run pytest <test files> -q -x -m "not live_claude and not testsite and not re
 - A changed `tests/conftest.py`, `tests/fakes/` or `src/po_agent/<pkg>/__init__.py`: the tests under that folder (or that import the package).
 - Nothing mapped: say so, and suggest the full check.
 
-The marker filter is never dropped. Never pass a `tests/seam2` file without it: seam 2 logs in to the test site (CLAUDE.md, How we work).
+The marker filter is never dropped. `--quick` applies the same filter as the full check (`--help` says so), so a `tests/seam2` path passed to it only collects and deselects. Never pass a `tests/seam2` file to a bare `pytest` without the filter: seam 2 logs in to the test site (CLAUDE.md, How we work).
 
 ## 3. Report
 
