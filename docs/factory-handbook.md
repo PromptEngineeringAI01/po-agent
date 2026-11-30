@@ -117,7 +117,7 @@ Use at the matching workflow step:
 
 - [ ] **Correcting a session or triaging a review finding** (steps 6, 9): can it be rung 1 or 2 of the ladder (section 4)? If yes, note it as a follow-up task; if it touches guard, hooks or CI, as a patch for Joey.
 - [ ] **A workaround comment in the diff** ("we do X because..."): ask what root cause it hides.
-- [ ] **A new or changed skill:** write two or three scenarios it must handle and run them before relying on it (section 7).
+- [ ] **A new or changed skill:** write two or three scenarios it must handle and run them before relying on it (section 7). Keep them in the skill's folder as `evals.md` (state, expected, must not, and a results table), and run them again after every Claude Code or model update. Give a fresh sub-agent the scenario's state; don't say in the prompt or the folder that it is a test, since a model that knows it is graded behaves differently (Template backport, 30 Nov 2026).
 - [ ] **A new screen or flow:** update `docs/screen-map.md` in the same task.
 - [ ] **Before automating more** (wider auto-merge, a new unattended job): is the inner loop clean, with nothing we still catch only by reading diffs? (section 9)
 - [ ] **At each checkpoint in `tasks/todo.md`:** decide every "Proposed" row in `tasks/friction-log.md` (a task, a patch for Joey, or "No" with a reason), and list the review findings that came back more than once and turn each into a check.
