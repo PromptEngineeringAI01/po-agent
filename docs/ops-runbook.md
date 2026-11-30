@@ -83,6 +83,8 @@ It only reads: `runs.log`, the job plists in `~/Library/LaunchAgents` (the repo'
 | `slots today:` / `missed:` | today's scheduled starts from the plist that are due (10 minutes past each), how many have a run in `runs.log` starting within 10 minutes of them, and the ones that don't |
 | `runs today:` | today's runs and how many ended with a non-zero exit |
 | `alerts today:` | today's `ALERT` kinds with counts (kind only: find each in section 4) |
+| `notes today:` | today's `NOTE` outcomes with counts: `booked`, and `skipped` or `untouched` with the reason (Summit's peek outcomes are `untouched`, which `RUN_SUMMARY`'s counts leave out). Outcome and reason only, never the Note |
+| `repeated:` | a skip or untouched reason found in every agent run today (2 or more runs): most likely the same Notes coming back each hour, which only a person can clear: **needs a person**. Find them with `grep '"reason": "<REASON>"' ~/Library/Logs/po-agent/runs.log \| tail`, then book by hand (3.6) or hand back (3.4, 3.4a) |
 | `wrapper:` | today's `wrapper:` warnings (`alert issue not opened`, `heartbeat not sent`, `healthchecks ping not sent`, `healthchecks ping not configured`: section 4, Other `wrapper:` lines) |
 | `status:` | `OK`, or `ATTENTION -` and the reasons |
 

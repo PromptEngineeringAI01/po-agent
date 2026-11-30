@@ -11,19 +11,23 @@ For each client in CLIENTS it prints:
 - today's slots from its launchd plist (~/Library/LaunchAgents, else the
   repo's scripts/ copy) against the runs found, and the slots missed;
 - today's runs, non-zero exits, ALERT kinds and wrapper warnings;
+- today's NOTE outcomes by outcome and reason (Summit's `untouched` peek
+  outcomes are not in RUN_SUMMARY's counts), and any skip or untouched
+  reason found in every agent run today: the same Notes coming back each
+  hour, which only a person can clear ("needs a person");
 
 then `overall: OK` (exit 0) or `overall: ATTENTION (<clients>)` (exit 1).
 
 A run belongs to the client its wrapper header names (`=== <time>
 macmini-run.sh <mode> <site> [<client>] ===`); a RUN_SUMMARY, and the ALERT
 lines before it, to the client in the summary, so two runs whose lines
-interleave are still told apart.
+interleave are still told apart. NOTE lines go with the ALERT lines.
 
 Read-only: it reads runs.log and the plists and runs `launchctl print`;
 no MySys, no network, no gh, no writes. It prints only fixed words, times,
-counts and ALERT kinds (never a Note ID, PO number, address, detail or any
-other text from the log: CLAUDE.md Must never 6; the repo is public).
-Standard library only.
+counts, ALERT kinds and NOTE outcome / reason words (never a Note ID, PO
+number, pln, task ID, address, detail or any other text from the log:
+CLAUDE.md Must never 6; the repo is public). Standard library only.
 
 A new client is one row in CLIENTS plus its plist.
 """
@@ -66,7 +70,7 @@ SLOT_WINDOW = timedelta(minutes=10)
 RUNNING_MAX = timedelta(minutes=25)
 
 HEADER = re.compile(r"^=== (\S+) macmini-run\.sh (.*) ===$")
-KIND = re.compile(r"^[A-Z][A-Z_]{0,39}$")
+KIND = re.compile(r"^[A-Z][A-Z0-9_]{0,39}$")  # ALERT kinds, skip reasons
 SETUP_FAILED = re.compile(r"^wrapper: setup failed \(([a-z ]{1,40})\), agent not run$")
 KILLED = re.compile(r"^wrapper: agent killed at the \d+s limit$")
 DISABLED = "wrapper: enabled = false on main, agent not run"
@@ -77,6 +81,7 @@ WARNINGS = {
     "wrapper: healthchecks ping not configured": "healthchecks ping not configured",
 }
 MODES = ("run", "spike", "decide-only")
+OUTCOMES = ("booked", "skipped", "untouched", "partial")
 SITES = ("test", "live")
 
 
@@ -127,6 +132,7 @@ class Run:
     summary: dict[str, object] | None = None
     end: str | None = None  # "setup failed (<step>)", "killed", "disabled"
     alerts: list[str] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)  # "booked", "<outcome> <reason>"
     warnings: list[str] = field(default_factory=list)
 
     def exit_code(self) -> int | None:
@@ -149,11 +155,13 @@ def parse_runs(lines: Sequence[str], clients: Sequence[Client]) -> dict[str, lis
     runs: dict[str, list[Run]] = {c.name: [] for c in clients}
     current: Run | None = None  # the run of the latest header
     pending: list[str] = []  # ALERT kinds not yet given to a run
+    pending_notes: list[str] = []  # NOTE outcomes not yet given to a run
 
     def flush(run: Run | None) -> None:
         if run is not None:
             run.alerts.extend(pending)
-        pending.clear()
+            run.notes.extend(pending_notes)
+        del pending[:], pending_notes[:]
 
     for raw in lines:
         line = raw.rstrip("\r\n")
@@ -176,6 +184,8 @@ def parse_runs(lines: Sequence[str], clients: Sequence[Client]) -> dict[str, lis
         elif line.startswith("ALERT "):
             kind = line.split(" ", 2)[1]
             pending.append(kind if KIND.match(kind) else "OTHER")
+        elif line.startswith("NOTE "):
+            pending_notes.append(note_outcome(line[len("NOTE ") :]))
         elif line.startswith("RUN_SUMMARY "):
             try:
                 summary = json.loads(line[len("RUN_SUMMARY ") :])
@@ -205,6 +215,26 @@ def parse_runs(lines: Sequence[str], clients: Sequence[Client]) -> dict[str, lis
                 current.warnings.append(WARNINGS[line])
     flush(current)
     return runs
+
+
+def note_outcome(text: str) -> str:
+    """A NOTE line's outcome and reason only, e.g. "skipped ADDRESS_MISMATCH";
+    never its other fields (note_id, po_number, pln, task_id)."""
+    try:
+        note = json.loads(text)
+    except ValueError:
+        return "OTHER"
+    if not isinstance(note, dict):
+        return "OTHER"
+    outcome = note.get("outcome")
+    if outcome not in OUTCOMES:
+        return "OTHER"
+    reason = note.get("reason")
+    if outcome == "booked" or reason is None:
+        return str(outcome)
+    if not (isinstance(reason, str) and KIND.match(reason)):
+        reason = "OTHER"
+    return f"{outcome} {reason}"
 
 
 def launchd_loaded(label: str) -> bool | None:
@@ -341,6 +371,24 @@ def client_report(
     lines.append(f"alerts today: {_counts(alerts)}")
     if alerts:
         reasons.append("alerts today")
+    notes = [note for r in today_runs for note in r.notes]
+    lines.append(f"notes today:  {_counts(notes)}")
+    agent_runs = [r for r in today_runs if r.mode == "run" and r.summary is not None]
+    repeated = []
+    if len(agent_runs) >= 2:
+        repeated = sorted(
+            label
+            for label in set(agent_runs[0].notes) - {"booked"}
+            if all(label in r.notes for r in agent_runs[1:])
+        )
+    if repeated:
+        lines.append(
+            f"repeated:     {', '.join(repeated)} in all {len(agent_runs)} runs today"
+            " - needs a person"
+        )
+        reasons.append("needs a person: " + ", ".join(repeated))
+    else:
+        lines.append("repeated:     none")
     warnings = [w for r in today_runs for w in r.warnings]
     lines.append(f"wrapper:      {_counts(warnings)}")
     if warnings:
