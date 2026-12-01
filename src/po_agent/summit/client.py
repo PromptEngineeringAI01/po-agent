@@ -13,7 +13,7 @@ from datetime import datetime
 
 from po_agent.b1 import readers
 from po_agent.core.client import EligibleNote
-from po_agent.core.config import ClientProfile, Config
+from po_agent.core.config import Config, SummitProfile
 from po_agent.core.models import (
     MySysLookup,
     NotePoolFilters,
@@ -35,7 +35,7 @@ class SummitClient:
     `controls.now`, for the assignee rule."""
 
     config: Config
-    profile: ClientProfile
+    profile: SummitProfile
     started: datetime
 
     def filters(self) -> NotePoolFilters:
@@ -51,8 +51,13 @@ class SummitClient:
         return eligibility.eligible_notes(
             rows,
             sender=self.profile.sender,
-            # Agent 2 (this client's) and Agent 1 (B1's, the site's).
-            agents=(self.profile.agent_user_name, self.config.agent_user_name),
+            # Agent 2 (this client's), Agent 1 (B1's, the site's) and Agent 3
+            # (Summit variations; SPEC.md -> Agent 3, Two Notes per job).
+            agents=(
+                self.profile.agent_user_name,
+                self.config.agent_user_name,
+                *eligibility.OTHER_AGENTS,
+            ),
             any_assignee=first_run,
         )
 

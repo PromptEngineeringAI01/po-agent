@@ -1,6 +1,7 @@
 """Load and validate config/<site>.toml (SPEC.md -> Project Structure) and a
 client's config/clients/<client>.toml (task 9.3; SPEC.md -> Client 2, The
-separate run): only Summit has one, live only, with its creator table.
+separate run): Summit's, live only, with its creator table, and Agent 3's,
+summit_variation, live only (task 10.2; SPEC.md -> Agent 3).
 
 Two profiles: config/test.toml and config/live.toml (decisions, 10 Nov 2026,
 live profile). Each file's `base_url` must be https on exactly its own site's
@@ -186,20 +187,29 @@ class Company(_Section):
 
 class ClientProfile(_Section):
     """config/clients/<client>.toml: a client's own values beside the site's
-    (SPEC.md -> Client 2, The separate run). Only Summit has one; B1's values
-    stay in config/<site>.toml."""
+    (SPEC.md -> Client 2, The separate run). Summit (`SummitProfile`) and
+    Agent 3 (`VariationProfile`, task 10.2) have one; B1's values stay in
+    config/<site>.toml. The fields here are the ones the run loop and its
+    controls read for every client: account, kill switch, caps, filters."""
 
-    client: Literal["summit"]
-    # Summit has no test-site profile (decisions, 23 Nov 2026).
+    client: Literal["summit", "summit_variation"]
+    # Neither has a test-site profile (decisions, 23 and 30 Nov 2026).
     sites: tuple[Literal["live"], ...] = Field(min_length=1)
     enabled: StrictBool
     agent_user_name: str = Field(min_length=1)
     source_filter: str = Field(min_length=1)
     sender: str = Field(min_length=1)
     locked_filter: Literal["Unlocked"]
-    any_assignee_before: time
     max_notes_per_run: int = Field(gt=0)
     max_peeks_per_run: int = Field(gt=0)
+
+
+class SummitProfile(ClientProfile):
+    """config/clients/summit.toml (SPEC.md -> Client 2, The separate run and
+    Creator table)."""
+
+    client: Literal["summit"]
+    any_assignee_before: time
     project_document_type: str = Field(min_length=1)
     company: tuple[Company, ...] = Field(min_length=1)
 
@@ -217,12 +227,56 @@ class ClientProfile(_Section):
         return companies
 
 
-CLIENT_FILES = ("summit",)
+# "@" then a domain: "@summithomes.com.au". The leading "@" keeps a match on
+# the address's end to that domain only ("x@notsummithomes.com.au" doesn't
+# end with it).
+_SENDER_DOMAIN = r"^@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$"
+
+
+class VariationProfile(ClientProfile):
+    """config/clients/summit_variation.toml: Agent 3, Summit variations
+    (task 10.2; SPEC.md -> Agent 3, The separate run). `sender` is Note A's
+    (the PO); Note B (the request) comes from any address ending with
+    `request_sender_domain`. Summit's company table is read from Summit's
+    file, never copied here."""
+
+    client: Literal["summit_variation"]
+    request_sender_domain: str = Field(pattern=_SENDER_DOMAIN)
+    site_classification_owners: tuple[str, ...] = Field(min_length=1)
+    residential_stage_owner: str
+    request_note_assignee: str
+
+    @field_validator("site_classification_owners", mode="after")
+    @classmethod
+    def _owners_named_once(cls, owners: tuple[str, ...]) -> tuple[str, ...]:
+        names = tuple(_not_blank(owner) for owner in owners)
+        if len({_fold(name) for name in names}) != len(names):
+            raise ValueError("an owner appears twice")
+        return names
+
+    @field_validator("residential_stage_owner", "request_note_assignee", mode="after")
+    @classmethod
+    def _user_not_blank(cls, name: str) -> str:
+        return _not_blank(name)
+
+
+# Each client file's model, by the file's own client name.
+CLIENT_FILES: dict[str, type[ClientProfile]] = {
+    "summit": SummitProfile,
+    "summit_variation": VariationProfile,
+}
 
 
 def parse_client(data: dict) -> ClientProfile:
+    """The model is picked by the file's `client`; any other value (missing,
+    unknown, not a string) is validated as Summit's, so it is refused naming
+    `client`, as before there were two client files."""
+    name = data.get("client")
+    model: type[ClientProfile] = SummitProfile
+    if isinstance(name, str):  # a list or table can't be a dict key
+        model = CLIENT_FILES.get(name, SummitProfile)
     try:
-        return ClientProfile.model_validate(data)
+        return model.model_validate(data)
     except ValidationError as error:
         # The field path only: pydantic's text includes the input value.
         loc = error.errors(include_url=False)[0]["loc"]
