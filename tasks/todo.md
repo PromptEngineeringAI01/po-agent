@@ -29,7 +29,7 @@ Build tasks 10.1-10.11, one PR each; Joey's steps V.0-V.5. B1 and Summit behavio
 - [ ] **10.5** Note Pool list: Note A, Note B, pairing, latest sent · step · high
 - [x] **10.6** Tasks read for Variations: Owner, Variation button, Variation sub-rows (screen-map row 35) · step · high
 - [x] **10.7** Agent 3 decision engine and seam 1, `false PROCEED: 0` · step · high
-  - Built 1 Dec 2026: `summit_variation/decision.py` and `models.py` (`VariationProceed`, `VariationTarget`), the three new skip reasons, `MySysLookup.variation_tasks`; safe side where SPEC is silent: a target name on two tasks (one Cancelled included) or a status not read is `TASK_NOT_FOUND` (decisions, 1 Dec 2026, Agent 3 decision engine). Proof: seam 1 `false PROCEED: 0`.
+  - Built 1 Dec 2026: `summit_variation/decision.py` and `models.py` (`VariationProceed`, `VariationTarget`), the three new skip reasons, `MySysLookup.variation_tasks`; a Cancelled task of a target name is ignored, the one live task used (Joey); two live, or a status not read, is `TASK_NOT_FOUND` (decisions, 1 Dec 2026, Agent 3 decision engine). Proof: seam 1 `false PROCEED: 0`.
 - [ ] **10.8** Agent 3 real-PO seam on Joey's 4 samples · step (laptop) · tests only
 
 **Checkpoint V-B:** Agent 3 seam 1 and the real-PO seam `false PROCEED: 0`.

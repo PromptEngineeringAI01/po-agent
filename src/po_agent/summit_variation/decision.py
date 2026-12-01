@@ -64,15 +64,20 @@ def request_client_ref(title: str) -> str:
 def target_task(
     tasks: Sequence[TaskWithVariations], name: str
 ) -> TaskWithVariations | None:
-    """The one top-level task named exactly `name`, if its status was read
-    and is not Cancelled. None when there is none, or more than one of that
-    name, a Cancelled one included (the safe side: SPEC's "exactly one top-
-    level task of that exact name", every task of the name counted)."""
+    """The one top-level task named exactly `name` that is not Cancelled;
+    Cancelled ones of that name are ignored (Joey, 1 Dec 2026: "use the
+    normal one"). None when there is no such task or more than one, or when
+    any task of that name has a status not read (it may be the live one)."""
     named = [task for task in tasks if task.name == name]
-    if len(named) != 1:
+    statuses = [task.status.strip() for task in named]
+    if not all(statuses):
         return None
-    status = named[0].status.strip()
-    return named[0] if status and status != CANCELLED else None
+    live = [
+        task
+        for task, status in zip(named, statuses, strict=True)
+        if status != CANCELLED
+    ]
+    return live[0] if len(live) == 1 else None
 
 
 def decide(
