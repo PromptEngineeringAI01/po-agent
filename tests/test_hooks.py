@@ -30,6 +30,7 @@ HOOK_NAMES = (
     "guard_browser",
     "format_python",
     "stop_quick_check",
+    "reinject_must_never",
 )
 SETTINGS = ROOT / ".claude" / "settings.json"
 
@@ -1054,3 +1055,132 @@ def test_stop_py_change_with_no_test_passes(tmp_path):
     repo = committed_repo(tmp_path / "repo")
     (repo / "a.py").write_text("x = 2\n")
     assert_allowed(run_hook("stop_quick_check", stop(repo)))
+
+
+# --- reinject_must_never ---------------------------------------------------
+# SessionStart hook on "compact": its stdout is added to Claude's context
+# after a compaction (https://code.claude.com/docs/en/hooks, SessionStart).
+# It reads CLAUDE.md from the project the script sits in, so the tests copy
+# it into a temp project beside a temp CLAUDE.md.
+
+REINJECT = "reinject_must_never"
+LEAD = "Context was compacted. These rules from CLAUDE.md still hold:"
+FALLBACK = (
+    'Context was compacted. Re-read the "## Must never" section of CLAUDE.md '
+    "now: its rules still hold.\n"
+)
+COMPACT = {"hook_event_name": "SessionStart", "source": "compact"}
+
+SECTION = """## Must never
+
+1. Rule one.
+   Still rule one.
+2. Rule two.
+
+### A subheading stays in
+
+3. Rule three.
+"""
+
+
+def temp_project(tmp_path: Path, claude_md: str | None) -> Path:
+    hooks = tmp_path / ".claude" / "hooks"
+    hooks.mkdir(parents=True)
+    script = hooks / f"{REINJECT}.py"
+    script.write_bytes((HOOKS / f"{REINJECT}.py").read_bytes())
+    if claude_md is not None:
+        (tmp_path / "CLAUDE.md").write_text(claude_md, encoding="utf-8")
+    return script
+
+
+def run_reinject(script: Path, payload=COMPACT) -> subprocess.CompletedProcess:
+    text = payload if isinstance(payload, str) else json.dumps(payload)
+    return subprocess.run(
+        [sys.executable, str(script)],
+        input=text,
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=60,
+    )
+
+
+def test_reinject_prints_the_must_never_section_exactly(tmp_path):
+    claude_md = "# Proj\n\nIntro.\n\n" + SECTION + "\n## Done means\n\n1. Not this.\n"
+    result = run_reinject(temp_project(tmp_path, claude_md))
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == LEAD + "\n" + SECTION
+    assert result.stderr == ""
+
+
+def test_reinject_stops_at_the_next_section_not_a_subheading(tmp_path):
+    claude_md = SECTION + "\n\n## How we work\n\n- Not this either.\n"
+    result = run_reinject(temp_project(tmp_path, claude_md))
+    assert result.stdout == LEAD + "\n" + SECTION
+    assert "How we work" not in result.stdout
+
+
+def test_reinject_prints_to_the_end_when_it_is_the_last_section(tmp_path):
+    result = run_reinject(temp_project(tmp_path, "# Proj\n\n" + SECTION))
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == LEAD + "\n" + SECTION
+
+
+def test_reinject_reads_a_crlf_claude_md(tmp_path):
+    claude_md = ("# Proj\n\n" + SECTION + "\n## Done means\n").replace("\n", "\r\n")
+    script = temp_project(tmp_path, None)
+    (tmp_path / "CLAUDE.md").write_bytes(claude_md.encode("utf-8"))
+    assert run_reinject(script).stdout == LEAD + "\n" + SECTION
+
+
+def test_reinject_missing_claude_md_gives_the_fallback(tmp_path):
+    result = run_reinject(temp_project(tmp_path, None))
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == FALLBACK
+
+
+def test_reinject_missing_heading_gives_the_fallback(tmp_path):
+    claude_md = "# Proj\n\n## Must not ever\n\n1. Renamed.\n\n## Done means\n"
+    result = run_reinject(temp_project(tmp_path, claude_md))
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == FALLBACK
+
+
+def test_reinject_never_fails_on_malformed_input(tmp_path):
+    result = run_reinject(temp_project(tmp_path, SECTION), "not json")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == LEAD + "\n" + SECTION
+
+
+def test_reinject_prints_the_real_must_never_section():
+    result = run_reinject(HOOKS / f"{REINJECT}.py")
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.startswith(LEAD + "\n## Must never\n")
+    body = result.stdout.removeprefix(LEAD + "\n")
+    claude_md = (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
+    # Verbatim, and the whole section: what follows it in CLAUDE.md is only
+    # blank lines and the next "## " heading.
+    assert body in claude_md
+    rest = claude_md[claude_md.index(body) + len(body) :]
+    assert re.match(r"\s*## ", rest), rest[:80]
+    assert "1. Call click" in body
+    assert "## Done means" not in body
+
+
+def test_settings_reinject_must_never_after_every_compaction():
+    entries = settings()["hooks"]["SessionStart"]
+    reinject = [
+        entry
+        for entry in entries
+        if any(f"{REINJECT}.py" in hook["command"] for hook in entry["hooks"])
+    ]
+    assert len(reinject) == 1
+    assert reinject[0]["matcher"] == "compact"
+    (hook,) = reinject[0]["hooks"]
+    assert hook["type"] == "command"
+    assert hook["command"] == (
+        'uv run --project "$CLAUDE_PROJECT_DIR" python '
+        f'"$CLAUDE_PROJECT_DIR/.claude/hooks/{REINJECT}.py"'
+    )
+    # Never block or fail the session start.
+    assert "onFailure" not in hook
