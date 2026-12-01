@@ -26,6 +26,10 @@ class NotePoolRow(BaseModel):
     # The Source cell, the sender's bare address (row 01); None when the
     # read didn't ask for it (B1's reads; Summit's eligible read does, 9.11).
     source: StrictStr | None = None
+    # The Date cell, as shown ("1 Dec 2026 09:15"): the email's received
+    # time (Joey, decisions, 1 Dec 2026). Read beside Source when the list
+    # has the column (task 10.5, Agent 3's latest sent); else None.
+    date: StrictStr | None = None
 
 
 class SkipReason(StrEnum):

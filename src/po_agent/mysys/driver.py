@@ -96,6 +96,9 @@ COLUMNS = {
     "subject_note": "Subject/Note",
 }
 SOURCE_COLUMN = {"source": "Source"}  # read when asked (task 9.11)
+# Read with Source when the list shows it, never required: Summit's read is
+# as before, and Agent 3 leaves a Note with no date untouched (task 10.5).
+DATE_COLUMN = {"date": "Date"}
 
 
 @dataclass(frozen=True)
@@ -380,16 +383,18 @@ def read_note_pool(
     """Page 1 of the list. Its row count must equal the footer's (or the page
     size, with more pages); else one more Refresh, then UnexpectedScreen.
     `with_source`: the Source column is read too, and a list without one is
-    UnexpectedScreen (Summit's eligible read, task 9.11)."""
+    UnexpectedScreen (Summit's eligible read, task 9.11); so is the Date
+    column if the list has one (task 10.5)."""
     columns = {**COLUMNS, **SOURCE_COLUMN} if with_source else COLUMNS
+    optional = DATE_COLUMN if with_source else {}
     try:
-        listing = _read_list(panel, columns)
+        listing = _read_list(panel, columns, optional)
         if listing is None:
             before = _first_row(panel)
             refresh = panel.get_by_role("button", name="Refresh", exact=True)
             guard.act("refresh_note_pool", panel, refresh)
             wait_for_list(panel, before)
-            listing = _read_list(panel, columns)
+            listing = _read_list(panel, columns, optional)
     except PlaywrightError:
         raise UnexpectedScreen("Note Pool list not readable") from None
     if listing is None:
@@ -488,8 +493,11 @@ def _set_filter(
     wait_for_list(panel, before)
 
 
-def _read_list(panel: Locator, columns: dict[str, str]) -> NotePoolList | None:
-    """The list, or None if its row count doesn't match the footer."""
+def _read_list(
+    panel: Locator, columns: dict[str, str], optional: dict[str, str]
+) -> NotePoolList | None:
+    """The list, or None if its row count doesn't match the footer. Every
+    column in `columns` must be there; one in `optional` is read if it is."""
     rows = panel.locator("tbody tr")
     if _no_record(panel).count():
         return NotePoolList(rows=(), total=0, pages=1) if rows.count() == 0 else None
@@ -505,6 +513,7 @@ def _read_list(panel: Locator, columns: dict[str, str]) -> NotePoolList | None:
         index = {field: headers.index(name) for field, name in columns.items()}
     except ValueError:
         raise UnexpectedScreen("Note Pool columns not recognised") from None
+    index |= {f: headers.index(n) for f, n in optional.items() if n in headers}
     read = []
     for row in rows.all():
         cells = [c.strip() for c in row.locator("td").all_inner_texts()]

@@ -25,7 +25,8 @@ Build tasks 10.1-10.11, one PR each; Joey's steps V.0-V.5. B1 and Summit behavio
 
 **V-B Decide, offline**
 - [ ] **10.4** Agent 3 readers: items block, case a / case b / `NOT_RECERTIFICATION` · step · **review stop** · high
-- [ ] **10.5** Note Pool list: Note A, Note B, pairing, latest sent · step · high
+- [x] **10.5** Note Pool list: Note A, Note B, pairing, latest sent · step · high
+  - Built 1 Dec 2026: `summit_variation/eligibility.py` `pairs()` on page 1's rows (Note A, Note B, pairing by client ref, the latest sent by the list's Date, the received time: Joey); the read with Source also reads Date when shown; `summit_variation/client.py` `jobs()` gives 10.3's Jobs (decisions, 1 Dec 2026, Agent 3 Note Pool list). Proof: offline; B1 seam 2 (driver read).
 - [ ] **10.6** Tasks read for Variations: Owner, Variation button, Variation sub-rows (screen-map row 35) · step · high
 - [ ] **10.7** Agent 3 decision engine and seam 1, `false PROCEED: 0` · step · high
 - [ ] **10.8** Agent 3 real-PO seam on Joey's 4 samples · step (laptop) · tests only

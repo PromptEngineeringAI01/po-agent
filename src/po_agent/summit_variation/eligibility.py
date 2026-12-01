@@ -1,0 +1,162 @@
+"""Agent 3's Note Pool list: Note A, Note B and pairing (task 10.5; SPEC.md
+-> Agent 3: Summit variations, Two Notes per job; docs/decisions.md, 30 Nov
+2026, Agent 3: Summit variations, and 1 Dec 2026, the list's Date is the
+received time).
+
+Pure, list level, no click: an unpaired Note costs nothing. A job is two
+rows of page 1:
+- Note A (the PO): Source equals Note A's `sender` exactly, and Summit
+  compaction's title shape (`summit.eligibility.title_po`, reused).
+- Note B (the request): Source an address ending with the request domain
+  (`request_sender`, the one rule open question A3-4 may correct), title
+  starting `AMENDED REPORT` holding exactly one run of exactly 6 digits:
+  the client ref.
+- Paired when Note B's client ref equals Note A's PO before its first `/`.
+- Repeats: of the Note As with one client ref, and of the Note Bs with one,
+  the latest sent (the list's Date, the email's received time) is the
+  job's; the older copies stay untouched. Two at the latest Date, or a copy
+  whose Date can't be read: the whole group untouched.
+- The chosen Note A and Note B must each read Project `---` and Assignee
+  `---` (no first-run exception): a latest copy a person has picked up or
+  linked leaves the job untouched, never an older copy booked instead.
+Jobs come latest sent Note A first. Anything else: untouched, no NOTE line.
+"""
+
+import re
+from collections.abc import Sequence
+from datetime import datetime
+from typing import NamedTuple
+
+from po_agent.core.client import EligibleNote
+from po_agent.core.models import NotePoolRow
+from po_agent.summit.eligibility import UNASSIGNED, title_po
+
+REQUEST_TITLE_START = "AMENDED REPORT"
+# A run of exactly 6 digits: no digit on either side.
+_SIX_DIGITS = re.compile(r"(?<![0-9])[0-9]{6}(?![0-9])")
+# The Date cell, "1 Dec 2026 09:15" (screen-map row 01; test site and live).
+_DATE = re.compile(r"([0-9]{1,2}) ([A-Z][a-z]{2}) ([0-9]{4}) ([0-9]{2}):([0-9]{2})")
+_MONTHS = {
+    month: number
+    for number, month in enumerate(
+        (
+            "Jan",
+            "Feb",
+            "Mar",
+            "Apr",
+            "May",
+            "Jun",
+            "Jul",
+            "Aug",
+            "Sep",
+            "Oct",
+            "Nov",
+            "Dec",
+        ),
+        start=1,
+    )
+}
+# An address's part before the domain: no space, "@" or angle bracket.
+_LOCAL_PART = re.compile(r"[^\s@<>]+")
+
+
+class Pair(NamedTuple):
+    """A job's two Notes: `po_note` Note A (the PO), `request_note` Note B
+    (the AMENDED REPORT request). Each one's `internal_no` is the client
+    ref, the Client Ref No. its project is searched by."""
+
+    po_note: EligibleNote
+    request_note: EligibleNote
+
+
+def request_sender(source: str | None, domain: str) -> bool:
+    """Note B's Source rule, in one place: a bare address ending with
+    `domain` ("@" then the domain). Open question A3-4 (SPEC.md): the
+    expected Source text, the staff sender's bare address, is confirmed by
+    the V.2 spike; a correction changes this rule only."""
+    if source is None or not source.endswith(domain):
+        return False
+    return _LOCAL_PART.fullmatch(source[: -len(domain)]) is not None
+
+
+def client_ref(cell: str) -> str | None:
+    """Note B's client ref: the one run of exactly 6 digits in a title
+    starting `AMENDED REPORT`, else None."""
+    if not cell.startswith(REQUEST_TITLE_START):
+        return None
+    runs = _SIX_DIGITS.findall(cell)
+    return runs[0] if len(runs) == 1 else None
+
+
+def sent_at(cell: str | None) -> datetime | None:
+    """The Date cell as a date and time, else None (no cell, another shape,
+    or no such day)."""
+    match = _DATE.fullmatch(cell or "")
+    if match is None or match.group(2) not in _MONTHS:
+        return None
+    day, _, year, hour, minute = match.groups()
+    try:
+        return datetime(
+            int(year), _MONTHS[match.group(2)], int(day), int(hour), int(minute)
+        )
+    except ValueError:
+        return None
+
+
+def _latest(copies: Sequence[NotePoolRow]) -> tuple[datetime, NotePoolRow] | None:
+    """The one copy sent last, if it is untouched (Project and Assignee
+    `---`); None when there is no copy, any copy's Date can't be read, two
+    share the latest Date, or the latest is linked or assigned."""
+    dated = [(sent_at(copy.date), copy) for copy in copies]
+    known = [(when, copy) for when, copy in dated if when is not None]
+    if not known or len(known) != len(dated):
+        return None
+    latest = max(when for when, _ in known)
+    newest = [copy for when, copy in known if when == latest]
+    if len(newest) != 1:
+        return None
+    pick = newest[0]
+    if pick.project != UNASSIGNED or pick.assignee != UNASSIGNED:
+        return None
+    return latest, pick
+
+
+def pairs(
+    rows: Sequence[NotePoolRow], *, sender: str, request_domain: str
+) -> tuple[Pair, ...]:
+    """Every job on the list, latest sent Note A first (module docstring).
+    `sender`: Note A's Source; `request_domain`: Note B's, "@" then the
+    domain."""
+    po_notes: dict[str, list[NotePoolRow]] = {}
+    requests: dict[str, list[NotePoolRow]] = {}
+    for row in rows:
+        po = title_po(row.subject_note) if row.source == sender else None
+        if po is not None:
+            po_notes.setdefault(po.split("/")[0], []).append(row)
+        elif request_sender(row.source, request_domain):
+            ref = client_ref(row.subject_note)
+            if ref is not None:
+                requests.setdefault(ref, []).append(row)
+    found = []
+    for ref, copies in po_notes.items():
+        note_a = _latest(copies)
+        note_b = _latest(requests.get(ref, ()))
+        if note_a is None or note_b is None:
+            continue
+        found.append((note_a, note_b[1], ref))
+    # Latest sent Note A first; one minute shared by two jobs: newer ID first.
+    found.sort(
+        key=lambda job: (job[0][0], len(job[0][1].note_id), job[0][1].note_id),
+        reverse=True,
+    )
+    return tuple(
+        Pair(
+            po_note=EligibleNote(
+                note_id=a.note_id, internal_no=ref, title=a.subject_note
+            ),
+            request_note=EligibleNote(
+                note_id=b.note_id, internal_no=ref, title=b.subject_note
+            ),
+        )
+        for (_, a), b, ref in found
+    )
