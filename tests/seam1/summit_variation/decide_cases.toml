@@ -230,6 +230,32 @@ client_ref = "12345"
 expect_skip = "PO_MISMATCH"
 
 [[case]]
+# Note B's window title is read again: it must hold the client ref the job
+# was paired by (10.7 review).
+id = "note-b-title-holds-another-client-ref"
+request_title = "AMENDED REPORT - 654321 - Lot 1 Fake Street Fakeville"
+expect_skip = "PO_MISMATCH"
+
+[[case]]
+id = "note-b-title-not-an-amended-report"
+request_title = "REVISED REPORT - 123456 - Lot 1 Fake Street Fakeville"
+expect_skip = "PO_MISMATCH"
+
+[[case]]
+id = "note-b-title-holds-two-six-digit-runs"
+request_title = "AMENDED REPORT - 123456 - Lot 1 Fake Street Fakeville 654321"
+expect_skip = "PO_MISMATCH"
+
+[[case]]
+# Other numbers in the address have other lengths (SPEC, Two Notes per job).
+id = "note-b-title-ref-last-other-numbers-other-lengths"
+request_title = "AMENDED REPORT BRICK CHANGE - Lot 12 Fake Street Fakeville 6999 - 123456"
+expect_case = "b"
+expect_pln = "pln_30001"
+expect_po = "123456/020/03"
+expect_targets = [{ task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Benson Hui" }]
+
+[[case]]
 id = "note-b-without-a-client-ref"
 request_title = "AMENDED REPORT - Lot 1 Fake Street Fakeville"
 client_ref = ""
