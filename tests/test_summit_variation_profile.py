@@ -398,16 +398,15 @@ def test_agent_3_s_switch_is_re_read_before_the_take(tmp_path):
 
 
 @pytest.mark.parametrize("mode", MODES)
-def test_a_switched_on_run_stops_alert_config_before_any_browser(
+def test_a_switched_on_run_stops_alert_config_before_any_secret_or_browser(
     mode, env, capsys, monkeypatch, tmp_path
 ):
     # Never as B1 or Summit: no client runs Agent 3's Notes before 10.3 and
-    # 10.9 build its run path.
+    # 10.9 build its run path. Refused before its secrets are read, as
+    # Summit's modes were before they were built (10.2 review nit 2).
     monkeypatch.setattr(
         cli, "CONFIG_DIR", config_dir(tmp_path, site_on=True, variation_on=True)
     )
-    for name in VARIATION_PAIR:
-        monkeypatch.setenv(f"PO_AGENT_{name.upper()}", FAKE_VALUE)
 
     def no_browser(*args, **kwargs):
         raise AssertionError("a run mode was started")
@@ -418,7 +417,18 @@ def test_a_switched_on_run_stops_alert_config_before_any_browser(
     code, lines = run_cli(capsys, [*mode, *VARIATION])
 
     assert code == 2
-    assert alert_of(lines)[0] == "CONFIG"
+    assert alert_of(lines) == (
+        "CONFIG",
+        {"note_id": None, "step": None, "detail": "client not built"},
+    )
+    assert env.asked == []  # no secret read from the store
+
+
+def test_b1_s_client_never_runs_on_a_client_file():
+    # Only B1 without a client file gets B1's client (10.2 review nit 4).
+    for name in ("summit", "summit_variation"):
+        with pytest.raises(ConfigError):
+            cli.client_for("b1", live_config(), load_client(name, "live"))
 
 
 def test_client_for_refuses_agent_3():
