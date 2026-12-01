@@ -16,7 +16,6 @@ requests). Summit's title parts, project match and company table are
 reused from `summit/`, never copied.
 """
 
-import re
 from collections.abc import Callable, Sequence
 
 from po_agent.b1.readers import PdfTexts
@@ -32,6 +31,7 @@ from po_agent.mysys.tasks import CANCELLED
 from po_agent.summit.company import fold, row_for
 from po_agent.summit.decision import match_project, title_parts
 from po_agent.summit_variation import reader_rules as rules
+from po_agent.summit_variation.eligibility import client_ref as title_client_ref
 from po_agent.summit_variation.models import (
     SITE_CLASSIFICATION,
     TARGETS_BY_CASE,
@@ -39,26 +39,9 @@ from po_agent.summit_variation.models import (
     VariationTarget,
 )
 
-# Note B's title (SPEC.md -> Agent 3, Two Notes per job): it starts
-# `AMENDED REPORT` and holds exactly one run of exactly 6 digits, the client
-# ref. 10.5's `eligibility.client_ref` reads the list cell by the same rule;
-# one of the two goes once both are on main (tasks/todo.md, 10.9).
-_REQUEST_TITLE_START = "AMENDED REPORT"
-_SIX_DIGITS = re.compile(r"(?<![0-9])[0-9]{6}(?![0-9])")
-
 
 def _skip(reason: SkipReason) -> Skip:
     return Skip(reason=reason)
-
-
-def request_client_ref(title: str) -> str:
-    """Note B's client ref read from its title, "" when the title doesn't
-    start `AMENDED REPORT` or holds no or several runs of exactly 6
-    digits."""
-    if not title.startswith(_REQUEST_TITLE_START):
-        return ""
-    runs = _SIX_DIGITS.findall(title)
-    return runs[0] if len(runs) == 1 else ""
 
 
 def target_task(
@@ -113,8 +96,9 @@ def decide(
     title_company, title_po = title_parts(note.title)
     if not title_po or reading.po_number != title_po:
         return _skip(SkipReason.PO_MISMATCH)
-    # Note B's client ref as the job paired it and as its title reads now.
-    if not client_ref or request_client_ref(request.title) != client_ref:
+    # Note B's client ref as the job paired it and as its title reads now
+    # (10.5's Note B title rule, SPEC.md -> Agent 3, Two Notes per job).
+    if not client_ref or title_client_ref(request.title) != client_ref:
         return _skip(SkipReason.PO_MISMATCH)
     if reading.po_number.split("/")[0] != client_ref:
         return _skip(SkipReason.PO_MISMATCH)
