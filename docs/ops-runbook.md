@@ -172,10 +172,10 @@ The `kickstart` books (up to `max_notes_per_run`); skip it to wait for the next 
 Log in to MySys (live after go-live, else the test site) with your own account. Get the `<note_id>` from the Mac Mini (section 2): the alert issue doesn't carry it.
 
 1. **Note Pool:** Assigned Pool = **All Pools**, Assigned User = **All Users**, Locked/Unlocked = **All**; type `<note_id>` in Search/filter, then press **Refresh**. Use the row whose ID is exactly `<note_id>` (the search also matches longer IDs). The Status filter decides which Notes show: Pending lists only Notes not yet Solved.
-2. The row shows the Note's Assignee and Status. **Still with the agent** means Assignee "Agent 1 (B1 Homes)" (live; "Agent 1 (MySys Only)" on the test site) and Status Pending.
+2. The row shows the Note's Assignee and Status. **Still with the agent** means Assignee "Agent 1 (B1 Homes)" (live and test site) and Status Pending.
 3. Open the Note. Its attachment is named `<internal no>_048.pdf` (sometimes with `_1` before `.pdf`); the PO number is `<internal no>/048`.
 4. **Project:** Project → Projects, search `<internal no>`, and open the row with Company **B1 Homes** and Client Ref No. exactly `<internal no>`. Its `pln_...` is the `<pln>`.
-5. On the project's **Tasks** tab, look for Compaction Test tasks that aren't Cancelled. A task the agent made has Lodged By "Agent 1 (B1 Homes)" (live; "Agent 1 (MySys Only)" on the test site, and on live tasks made before 30 Nov 2026).
+5. On the project's **Tasks** tab, look for Compaction Test tasks that aren't Cancelled. A task the agent made has Lodged By "Agent 1 (B1 Homes)" ("Agent 1 (MySys Only)" on live tasks made before 30 Nov 2026 and test-site tasks made before 1 Dec 2026).
 
 **Summit:** step 2: still with the agent means Assignee **"Agent 2 (Summit Homes)"** and Status Pending. Step 3: the Note's title carries the PO number (`<internal no>/...`); the PDF keeps its own name (MySys may file a `-` in it as `_`). Step 4: search the PO number's part before the first `/` and open the row whose Client Ref No. is exactly that and whose Company is a Summit company (`config/clients/summit.toml`). Step 5: Lodged By "Agent 2 (Summit Homes)".
 
