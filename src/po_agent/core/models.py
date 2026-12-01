@@ -114,6 +114,28 @@ class ProjectTask(Frozen):
     task_creator: str
 
 
+class VariationSubRow(Frozen):
+    """One Variation under a task, as the Tasks table shows it: its header
+    row "(tsk_<n> Variation)" and its details row's Lodged By and Task
+    Creator cells (screen-map row 35; task 10.6). Empty when its details
+    row is missing (unknown)."""
+
+    task_no: str = Field(pattern=r"^tsk_[0-9]+$")
+    lodged_by: str
+    task_creator: str
+
+
+class TaskWithVariations(ProjectTask):
+    """A top-level task as Agent 3 reads it (SPEC.md -> Agent 3, Decision
+    checks, V1, V2; task 10.6): its details row's Owner (empty: unknown),
+    whether its header shows a Variation button, and its Variation sub-rows
+    in table order."""
+
+    owner: str
+    variation_button: bool
+    variations: tuple[VariationSubRow, ...]
+
+
 class MySysLookup(Frozen):
     """The read-only project lookup (steps 8-10), values as MySys shows them.
 
