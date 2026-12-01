@@ -104,7 +104,7 @@ def test_note_b_before_note_a_in_the_list_and_in_time_is_still_their_job():
 
 
 def test_other_numbers_in_the_title_of_other_lengths_leave_the_client_ref():
-    title = "AMENDED REPORT - 123456 - Lot 2749 No. 6 Sample Place SAMPLEVILLE WA 6038"
+    title = "AMENDED REPORT - 123456 - Lot 4321 No. 6 Sample Place SAMPLEVILLE WA 6000"
 
     assert ids([note_a(), note_b(title=title)]) == [("500002", "500001")]
 
@@ -324,6 +324,28 @@ def test_a_copy_whose_date_cannot_be_read_leaves_its_job_untouched(date):
     assert ids(rows) == []
 
 
+@pytest.mark.parametrize(
+    "date",
+    [
+        "1 Dec 2026 02:15 PM",  # a 12-hour clock with AM/PM
+        "1 Dec 2026 2:15",  # an hour without its leading zero
+        "1 Dec 2026 24:00",
+        "1 Dec 2026 14:60",
+        "1 Dec 2026 14:15:30",  # seconds
+    ],
+)
+def test_a_date_not_in_the_list_s_24_hour_shape_leaves_its_job_untouched(date):
+    # The list shows a 24-hour clock with two-digit hours, test site and
+    # live (screen-map row 01): any other shape can't be ordered safely.
+    rows = [
+        note_a("500002", "1 Dec 2026 09:00"),
+        note_b("500005", date),
+        note_b("500001", "1 Dec 2026 09:10"),
+    ]
+
+    assert ids(rows) == []
+
+
 # --- order ---------------------------------------------------------------------
 
 
@@ -341,3 +363,19 @@ def test_jobs_come_latest_sent_note_a_first():
     ]
 
     assert ids(rows) == [("500010", "500011"), ("500020", "500021")]
+
+
+def test_two_jobs_in_the_same_minute_come_higher_note_a_id_first():
+    other_po = "654321/020/01"
+    rows = [
+        note_a("500020", "1 Dec 2026 10:00"),
+        note_b("500021", "1 Dec 2026 10:05"),
+        note_a("500030", "1 Dec 2026 10:00", title=TITLE_A.replace(PO, other_po)),
+        note_b(
+            "500011",
+            "1 Dec 2026 09:00",
+            title="AMENDED REPORT - 654321 - Lot 4 Sample Road",
+        ),
+    ]
+
+    assert ids(rows) == [("500030", "500011"), ("500020", "500021")]
