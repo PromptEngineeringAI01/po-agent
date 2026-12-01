@@ -71,10 +71,12 @@ from typing import NamedTuple
 from playwright.sync_api import Locator, Page
 
 from po_agent.core import controls, output
-from po_agent.core.client import Client, EligibleNote
+from po_agent.core.client import TASK, Client, EligibleNote, Job
+from po_agent.core.client import newest_first as newest_first  # moved (10.3)
 from po_agent.core.config import ClientProfile, Config
 from po_agent.core.errors import (
     AccuracyBreach,
+    ConfigError,
     GuardRefusal,
     MorePages,
     PartialWrite,
@@ -137,27 +139,16 @@ def account(config: Config, profile: ClientProfile | None) -> Account:
     return Account(agent, username, password)
 
 
-def newest_first(found: Sequence[EligibleNote], cap: int) -> tuple[EligibleNote, ...]:
-    """By Note ID as a number (a longer ID is newer), newest first, at most
-    `cap`. With no state between runs, an old Note that always skips (e.g.
-    PROJECT_NOT_FOUND) would otherwise take every run's cap; newest first,
-    it is retried each run after the newer ones (decisions, 10 Nov 2026,
-    newest first)."""
-    ordered = sorted(
-        found, key=lambda note: (len(note.note_id), note.note_id), reverse=True
-    )
-    return tuple(ordered[:cap])
-
-
 def _read_eligible(
     guard: ActionGuard,
     panel: Locator,
     client: Client,
     filters: NotePoolFilters,
     summary: output.RunSummary,
-) -> tuple[EligibleNote, ...]:
-    """The run's one Note Pool read: the client's step 0 on every row,
-    counts printed. A second page is never read, so it stops the run before
+) -> tuple[Job, ...]:
+    """The run's one Note Pool read: the client's step 0 on every row, its
+    jobs counted (a job of two Notes once, task 10.3) and printed. A second
+    page is never read, so it stops the run before
     any Note is taken: MorePages, ALERT MORE_PAGES, exit 1 (7.2; decisions,
     5 Nov 2026). In run modes the stale-Note read, a superset, stops first.
     A client that filters by Source reads the Source column too (9.11)."""
@@ -165,7 +156,7 @@ def _read_eligible(
         listing = driver.read_note_pool(guard, panel)
     else:
         listing = driver.read_note_pool(guard, panel, with_source=True)
-    found = client.eligible(listing.rows)
+    found = client.jobs(listing.rows)
     summary.seen = len(listing.rows)
     summary.eligible = len(found)
     output.info(
@@ -342,9 +333,14 @@ def _note_loop(
     run's account, caps, kill switch and hold re-check are its client's
     (`profile`, None for B1; task 9.5). A client file's client peeks
     (`_peek_note`, 9.12) and, in the run that books, takes a PROCEED only
-    after it (9.13)."""
+    after it (9.13). The client's jobs are worked in its order (B1's and
+    Summit's newest first). Until built, any write path but the W1-W5
+    booker stops before any login, and a job of two Notes before any Note
+    is opened (task 10.3; 10.9, 10.10)."""
     filters = client.filters()
     client.project_rule()
+    if client.write_path() != TASK:
+        raise ConfigError("Variation booker not built")
     guard = ActionGuard()
     log = RunLog(summary.run_id, guard, logs, trace)
     run_as = account(config, profile)
@@ -380,15 +376,17 @@ def _note_loop(
                 controls.stale_note_stop(guard, panel, agent)
             driver.set_note_pool_filters(guard, panel, filters)
             output.info("note pool filters set")
-            found = _read_eligible(guard, panel, client, filters, summary)
+            ordered = _read_eligible(guard, panel, client, filters, summary)
             try:
                 # The opening guard actions (login, Note Pool, filters):
                 # step 0, no Note, even when no Note follows (7.3 review).
                 log.flush(note_id=None, step="0")
             except OSError:
                 pass  # the run goes on
-            ordered = newest_first(found, len(found))
-            for done, note in enumerate(ordered):
+            if any(job.request_note is not None for job in ordered):
+                raise ConfigError("two-Note job not built")
+            for done, job in enumerate(ordered):
+                note = job.note
                 if controls.cap_reached(
                     config, started, done, profile=profile, booked=summary.booked
                 ):
