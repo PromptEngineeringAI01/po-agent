@@ -5,7 +5,7 @@
 site = "live"
 base_url = "https://prompt.mysys.com.au/index.php?option=com_cweb&view=management&tmpl=component"
 pool_name = "PO Allocation Pool"
-agent_user_name = "Agent 1 (B1 Homes)"   # display name, renamed on live by Joey (decisions, 30 Nov 2026); login unchanged; test site keeps "Agent 1 (MySys Only)"
+agent_user_name = "Agent 1 (B1 Homes)"   # display name, renamed on live by Joey (decisions, 30 Nov 2026); login unchanged; the test site has the same name since 1 Dec 2026
 title_rule = "live-b1-title"
 enabled = true                    # kill switch, read from main and from the tagged commit: on again with the document Type fix (decisions, 11 Nov 2026, live document Type); false on main stops the next run
 duplicate_ignores_cancelled = false   # every task status counts on live

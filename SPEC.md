@@ -1,6 +1,6 @@
 # Spec: PO Agent MVP (test site, run on the office Mac Mini)
 
-**Status:** **Approved by Joey, 15 Oct 2026** · v1.87 (history: docs/spec-changelog.md)
+**Status:** **Approved by Joey, 15 Oct 2026** · v1.88 (history: docs/spec-changelog.md)
 **Active spec.** Build this first. The full v1 design stays in `docs/specs/spec.md` and is built after the MVP has proved the agent works (roadmap phase 2).
 **Built from:** `docs/intent.md`, `docs/decisions.md` (wins if anything disagrees), `docs/specs/spec.md` v1.2, `docs/specs/ADR-001-po-agent-architecture.md` (Accepted), `docs/specs/ADR-002-po-agent-hosting.md` (Accepted, CEO decision 3, 15 Oct 2026).
 
@@ -192,7 +192,7 @@ docs/                           intent, decisions, workflow, Mac Mini setup, scr
 site = "test"
 base_url = "https://test-prompt.mysys.com.au/index.php?option=com_cweb&view=management&tmpl=component"
 pool_name = "Agent Pool"
-agent_user_name = "Agent 1 (MySys Only)"
+agent_user_name = "Agent 1 (B1 Homes)"   # display name, renamed on the test site too (decisions, 1 Dec 2026); login unchanged
 title_rule = "test-body-filename"
 enabled = true                    # kill switch: false on main → next run exits before login
 duplicate_ignores_cancelled = true   # test only: Joey resets the test site by cancelling tasks; never true on live
@@ -204,7 +204,7 @@ project_document_type = "Client Documents"   # W2: the Type of the new task's ro
 trace_dir = "~/Library/Logs/po-agent/trace"   # the safe trace (7.3): written only where ~/Library/Logs/po-agent exists (the Mac Mini)
 ```
 
-`config/live.toml` differs in (decisions, 10 Nov 2026, live profile): `site = "live"`, `base_url` on `LIVE_HOST`, `pool_name = "PO Allocation Pool"`, `title_rule = "live-b1-title"`, `enabled = false` (flipped by its own PR just before the live spike, then the `production` tag moved to that merge commit, since the agent reads `enabled` from the tagged commit too), `duplicate_ignores_cancelled = false` (required on live), `max_notes_per_run = 10` (hourly runs, G.8; the watched G.7 runs took 1; decisions, 12 Nov 2026, G.8), `stale_read = "my_notes"` (decisions, 10 Nov 2026, My Notes), `project_document_type = "Client Documents"` (as on test; decisions, 12 Nov 2026, upload to Documents). `agent_user_name = "Agent 1 (B1 Homes)"`: Joey renamed the display name on live (login unchanged); the test site keeps "Agent 1 (MySys Only)" (decisions, 30 Nov 2026, live Agent 1 renamed).
+`config/live.toml` differs in (decisions, 10 Nov 2026, live profile): `site = "live"`, `base_url` on `LIVE_HOST`, `pool_name = "PO Allocation Pool"`, `title_rule = "live-b1-title"`, `enabled = false` (flipped by its own PR just before the live spike, then the `production` tag moved to that merge commit, since the agent reads `enabled` from the tagged commit too), `duplicate_ignores_cancelled = false` (required on live), `max_notes_per_run = 10` (hourly runs, G.8; the watched G.7 runs took 1; decisions, 12 Nov 2026, G.8), `stale_read = "my_notes"` (decisions, 10 Nov 2026, My Notes), `project_document_type = "Client Documents"` (as on test; decisions, 12 Nov 2026, upload to Documents). `agent_user_name = "Agent 1 (B1 Homes)"`: Joey renamed the display name on live (login unchanged; decisions, 30 Nov 2026, live Agent 1 renamed), and the test site's account carries the same name since 1 Dec 2026, so both files have it (decisions, 1 Dec 2026, test-site Agent 1 renamed).
 
 ## Code Style
 
@@ -618,7 +618,7 @@ From Submit on, B1's partial-write rule holds unchanged: the Note stays with Age
 
 | What | B1 | Summit |
 |---|---|---|
-| MySys login | Agent 1 (live display name **Agent 1 (B1 Homes)** since 30 Nov 2026; test site "Agent 1 (MySys Only)") | **Agent 2 (Summit Homes)**, its own account |
+| MySys login | Agent 1 (display name **Agent 1 (B1 Homes)**: on live since 30 Nov 2026, on the test site since 1 Dec 2026) | **Agent 2 (Summit Homes)**, its own account |
 | Secrets | `mysys_live_username`, `mysys_live_password` | `mysys_live_summit_username`, `mysys_live_summit_password` (env `PO_AGENT_MYSYS_LIVE_SUMMIT_USERNAME` / `_PASSWORD`). Live secrets: only Joey sets or reads them, on the Mac Mini (Must never #3; the `mysys_live_*` prefix keeps them under it) |
 | Sites | test and live | **live only**: `--site test --client summit` is `ALERT CONFIG`, exit 2 |
 | Config | `config/<site>.toml` | `config/<site>.toml` (host, run window, trace, `stale_read`) plus `config/clients/summit.toml` (client values). The live host stays only in `config/live.toml` (Must never #3 unchanged) |

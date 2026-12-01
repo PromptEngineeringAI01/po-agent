@@ -35,9 +35,10 @@ from po_agent.mysys import booking, driver
 from po_agent.mysys.guard import ActionGuard
 
 # The test site's pool (screen-map "Live vs test") and the agent's user name
-# (screen-map rows 03-04).
+# (screen-map rows 03-04; config/test.toml, decisions, 1 Dec 2026, test-site
+# Agent 1 renamed).
 POOL = "Agent Pool"
-AGENT = "Agent 1 (MySys Only)"
+AGENT = "Agent 1 (B1 Homes)"
 PERSON = "<a person>"
 CLEAN = next(case for case in CASES if case.id == "p1-clean")
 FILE = "2600001B_048_1.pdf"  # the attachment's file name (screen-map row 05)
