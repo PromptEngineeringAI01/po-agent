@@ -8,21 +8,25 @@ The CLI picks the client (`--client`, task 9.3). One member per difference
 SPEC lists, nothing for a client not yet known (ADR-003's rule of three):
 
 - the Note Pool filters to set, each read back (`filters`);
-- list eligibility on the Note Pool rows (`eligible`; Summit's reads the
-  Source cell once the driver reads it, 9.11) and the PO a NOTE line shows
-  (`po_number`);
+- the jobs, from list eligibility on the Note Pool rows (`jobs`; Summit's
+  reads the Source cell once the driver reads it, 9.11): a job of one Note
+  for B1 and Summit, of two for Agent 3 (`Job`, task 10.3), in the order
+  the run works them; and the PO a NOTE line shows (`po_number`);
 - the body rule (`body_rule`);
 - the project rule: `mysys/` reads the Projects search, the project and its
   Tasks, the client judges them (`project_rule`);
 - the decision, pure: its `Proceed` carries the Creator and the Documents
   file name (`decide`); the W2 Documents Type (`document_type`);
 - where a Note taken and stopped before Submit goes back, given the
-  assignee read before the take (`return_target`).
+  assignee read before the take (`return_target`);
+- the write path (`write_path`, task 10.3): B1's and Summit's the shared
+  W1-W5 booker (`mysys/booker.py`), Agent 3's the Variation booker (10.10).
+  The client names it; `core/run.py`, which imports `mysys/`, runs it.
 """
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from typing import Protocol
+from typing import Literal, Protocol
 
 from po_agent.core.models import (
     BodyRule,
@@ -49,6 +53,49 @@ class EligibleNote:
     title: str = field(default="", compare=False, repr=False)
 
 
+# The write paths (task 10.3): "task" is Create New Task, W1-W5, on the
+# shared booker; "variation" is a Variation per target task, V1-V5 (SPEC.md
+# -> Agent 3, The take and the writes; 10.10).
+WritePath = Literal["task", "variation"]
+TASK: WritePath = "task"
+
+
+@dataclass(frozen=True)
+class Job:
+    """What the run works on as one: the Note its NOTE line names and its
+    writes book (`note`: B1's and Summit's only Note; Agent 3's Note A, the
+    PO) and, for a job of two Notes, the other one (`request_note`: Agent 3's
+    Note B, the AMENDED REPORT request; SPEC.md -> Agent 3, Two Notes per
+    job). Never the same Note twice."""
+
+    note: EligibleNote
+    request_note: EligibleNote | None = None
+
+    def __post_init__(self) -> None:
+        if (
+            self.request_note is not None
+            and self.request_note.note_id == self.note.note_id
+        ):
+            raise ValueError("a job's request is another Note")
+
+
+def newest_first(found: Sequence[EligibleNote], cap: int) -> tuple[EligibleNote, ...]:
+    """By Note ID as a number (a longer ID is newer), newest first, at most
+    `cap`. With no state between runs, an old Note that always skips (e.g.
+    PROJECT_NOT_FOUND) would otherwise take every run's cap; newest first,
+    it is retried each run after the newer ones (decisions, 10 Nov 2026,
+    newest first)."""
+    ordered = sorted(
+        found, key=lambda note: (len(note.note_id), note.note_id), reverse=True
+    )
+    return tuple(ordered[:cap])
+
+
+def one_note_jobs(found: Sequence[EligibleNote]) -> tuple[Job, ...]:
+    """B1's and Summit's jobs: one per eligible Note, newest first."""
+    return tuple(Job(note) for note in newest_first(found, len(found)))
+
+
 class Client(Protocol):
     """What the run loop asks a client (module docstring)."""
 
@@ -56,8 +103,9 @@ class Client(Protocol):
         """The Note Pool filters the run sets and reads back."""
         ...
 
-    def eligible(self, rows: Sequence[NotePoolRow]) -> tuple[EligibleNote, ...]:
-        """List eligibility on every row, in list order: no click."""
+    def jobs(self, rows: Sequence[NotePoolRow]) -> tuple[Job, ...]:
+        """List eligibility on every row, no click: the jobs in the order the
+        run works them, which the run keeps."""
         ...
 
     def po_number(self, note: EligibleNote) -> str:
@@ -94,4 +142,9 @@ class Client(Protocol):
         back, given `original`, "Assignee:" as read before the take: B1's
         pool whatever it read; Summit's original assignee as read (task
         9.13; the driver matches it against the Note window's lists)."""
+        ...
+
+    def write_path(self) -> WritePath:
+        """Which booker writes a PROCEED: `TASK`, the shared W1-W5 booker, or
+        "variation", Agent 3's (not built until 10.10)."""
         ...
