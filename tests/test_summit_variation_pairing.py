@@ -346,6 +346,54 @@ def test_a_date_not_in_the_list_s_24_hour_shape_leaves_its_job_untouched(date):
     assert ids(rows) == []
 
 
+def test_note_as_with_different_pos_under_one_client_ref_pair_the_latest_po():
+    # Joey, 1 Dec 2026: "book the latest PO, and this situation never happen".
+    rows = [
+        note_a("500004", "1 Dec 2026 09:00"),
+        note_a(
+            "500003", "1 Dec 2026 09:30", title=TITLE_A.replace(PO, "123456/030/01")
+        ),
+        note_b("500001", "1 Dec 2026 09:40"),
+    ]
+
+    assert ids(rows) == [("500003", "500001")]
+
+
+# --- the 2-hour window (Joey, 1 Dec 2026: "within 2 hours") -------------------
+
+
+@pytest.mark.parametrize(
+    ("a_date", "b_date", "paired"),
+    [
+        ("1 Dec 2026 09:00", "1 Dec 2026 10:59", True),  # 1:59, Note B after
+        ("1 Dec 2026 09:00", "1 Dec 2026 11:00", True),  # 2:00 exactly: inside
+        ("1 Dec 2026 09:00", "1 Dec 2026 11:01", False),  # 2:01
+        ("1 Dec 2026 10:59", "1 Dec 2026 09:00", True),  # 1:59, Note B before
+        ("1 Dec 2026 11:00", "1 Dec 2026 09:00", True),  # 2:00, Note B before
+        ("1 Dec 2026 11:01", "1 Dec 2026 09:00", False),  # 2:01, Note B before
+        ("30 Nov 2026 23:30", "1 Dec 2026 01:00", True),  # over midnight, 1:30
+        ("30 Nov 2026 09:00", "1 Dec 2026 09:00", False),  # a day apart
+    ],
+)
+def test_a_note_a_and_note_b_pair_only_within_two_hours_inclusive(
+    a_date, b_date, paired
+):
+    rows = [note_a("500002", a_date), note_b("500001", b_date)]
+
+    assert ids(rows) == ([("500002", "500001")] if paired else [])
+
+
+def test_the_latest_copies_more_than_two_hours_apart_leave_the_job_untouched():
+    # An older Note B inside the window is never used in the latest's place.
+    rows = [
+        note_a("500002", "1 Dec 2026 09:00"),
+        note_b("500003", "1 Dec 2026 11:30"),
+        note_b("500001", "1 Dec 2026 09:10"),
+    ]
+
+    assert ids(rows) == []
+
+
 # --- order ---------------------------------------------------------------------
 
 
@@ -357,7 +405,7 @@ def test_jobs_come_latest_sent_note_a_first():
         note_a("500010", "1 Dec 2026 10:00", title=TITLE_A.replace(PO, other_po)),
         note_b(
             "500011",
-            "1 Dec 2026 06:00",
+            "1 Dec 2026 08:30",  # within the 2 hours (decisions, 1 Dec 2026)
             title="AMENDED REPORT - 654321 - Lot 4 Sample Road",
         ),
     ]
