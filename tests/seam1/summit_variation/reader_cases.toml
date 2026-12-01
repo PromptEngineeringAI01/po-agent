@@ -143,6 +143,12 @@ pdf_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\nSITE REPORT 50.00\n"]]
 expect_skip = "NOT_RECERTIFICATION"
 
 [[case]]
+id = "a-totals-word-in-a-description-line-hides-no-item"
+plumber_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\n* PRICE EX GST: SEE NOTE\nCOMPACTION TEST 1.000 EA 50.00 50.00\n"]]
+pypdf_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\n* PRICE EX GST: SEE NOTE\n1.000  50.00 50.00EACOMPACTION TEST\n"]]
+expect_skip = "NOT_RECERTIFICATION"
+
+[[case]]
 id = "the-recertification-item-twice"
 plumber_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\nSTRUCTURAL DRAWINGS 1.000 EA 99.00 99.00\nRE-CERTIFICATION SINGLE STOREY\n"]]
 pypdf_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\n1.000  99.00 99.00EASTRUCTURAL DRAWINGS\nRE-CERTIFICATION SINGLE STOREY\n"]]
