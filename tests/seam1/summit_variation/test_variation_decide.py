@@ -223,7 +223,14 @@ def test_proceed_carries_both_notes_the_pdf_and_note_b_s_body() -> None:
 
 
 @pytest.mark.parametrize(
-    "case_id", ["case-a", "case-a-write-order-not-table-order-other-owner"]
+    "case_id",
+    [
+        "case-a",
+        "case-a-write-order-not-table-order-other-owner",
+        # The live row, never the Cancelled one of the same name.
+        "case-b-cancelled-residential-analysis-beside-the-live-one",
+        "case-a-cancelled-site-classification-beside-the-live-one",
+    ],
 )
 def test_each_target_task_is_carried_exactly_as_peeked(case_id: str) -> None:
     """V1's recheck (10.10) compares the re-read task with the peek's:

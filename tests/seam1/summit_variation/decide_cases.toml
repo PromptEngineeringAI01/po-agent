@@ -150,6 +150,38 @@ expect_targets = [
   { task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Benson Hui" },
 ]
 
+# --- PROCEED: a Cancelled task of a target name is ignored, the live one used ---
+# Joey, 1 Dec 2026, relayed by the advisor: "用正常的那個" (use the normal one).
+
+[[case]]
+id = "case-b-cancelled-residential-analysis-beside-the-live-one"
+tasks = [
+  { task_no = "tsk_400008", name = "Residential Analysis", status = "Cancelled", task_creator = "Fake Creator Old", owner = "Fake Old Engineer", variation_button = true, variations = [{ task_no = "tsk_400011", lodged_by = "Fake Person", task_creator = "Fake Creator Old" }] },
+  { task_no = "tsk_400002", name = "Residential Analysis", status = "Complete", task_creator = "Fake Creator Two", owner = "Fake Engineer", variation_button = true, variations = [] },
+]
+expect_case = "b"
+expect_pln = "pln_30001"
+expect_po = "123456/020/03"
+expect_targets = [{ task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Benson Hui" }]
+
+[[case]]
+# The live Site Classification task's Owner is the stage owner, never the
+# Cancelled one's; a Cancelled one without a button doesn't matter either.
+id = "case-a-cancelled-site-classification-beside-the-live-one"
+pdf = "a"
+tasks = [
+  { task_no = "tsk_400001", name = "Site Classification & Footing Details", status = "Complete", task_creator = "Fake Creator One", owner = "Lalji Valani", variation_button = true, variations = [] },
+  { task_no = "tsk_400012", name = "Site Classification & Footing Details", status = "Cancelled", task_creator = "Fake Creator Old", owner = "Punit Kerai", variation_button = false, variations = [] },
+  { task_no = "tsk_400002", name = "Residential Analysis", status = "Complete", task_creator = "Fake Creator Two", owner = "Fake Engineer", variation_button = true, variations = [] },
+]
+expect_case = "a"
+expect_pln = "pln_30001"
+expect_po = "123456/020/03"
+expect_targets = [
+  { task_no = "tsk_400001", name = "Site Classification & Footing Details", stage_owner = "Lalji Valani" },
+  { task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Benson Hui" },
+]
+
 # --- Already linked: either Note window shows no Link to Project ---
 
 [[case]]
@@ -339,12 +371,21 @@ tasks = [
 expect_skip = "TASK_NOT_FOUND"
 
 [[case]]
-# Safe side where SPEC is silent: "exactly one top-level task of that exact
-# name" counts every task of the name, a Cancelled one too.
-id = "residential-analysis-twice-one-cancelled"
+# Two live tasks of the name, a Cancelled one beside them: still two.
+id = "residential-analysis-twice-live-and-one-cancelled"
 tasks = [
   { task_no = "tsk_400008", name = "Residential Analysis", status = "Cancelled", task_creator = "Fake Creator Two", owner = "Fake Engineer", variation_button = true, variations = [] },
   { task_no = "tsk_400002", name = "Residential Analysis", status = "Complete", task_creator = "Fake Creator Two", owner = "Fake Engineer", variation_button = true, variations = [] },
+  { task_no = "tsk_400009", name = "Residential Analysis", status = "In Progress", task_creator = "Fake Creator Two", owner = "Fake Engineer", variation_button = true, variations = [] },
+]
+expect_skip = "TASK_NOT_FOUND"
+
+[[case]]
+# Any row of the name whose status wasn't read may be the live one.
+id = "residential-analysis-live-and-one-status-unknown"
+tasks = [
+  { task_no = "tsk_400002", name = "Residential Analysis", status = "Complete", task_creator = "Fake Creator Two", owner = "Fake Engineer", variation_button = true, variations = [] },
+  { task_no = "tsk_400008", name = "Residential Analysis", status = "", task_creator = "", owner = "", variation_button = true, variations = [] },
 ]
 expect_skip = "TASK_NOT_FOUND"
 
