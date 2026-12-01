@@ -72,6 +72,7 @@ After `tasks/plan.md` is approved (the freeze point), add a dated entry here for
 - **Change (client):** `summit_variation/client.py` `VariationClient`: Summit's filters from Agent 3's file, and `jobs()` returns each pair as 10.3's `Job(note=Note A, request_note=Note B)`, so the run's eligible count counts pairs. Its other members come with 10.7-10.10; the CLI still never builds it (kill switch off, client not built).
 - **Tests:** new `tests/test_summit_variation_pairing.py` and `tests/test_summit_variation_client.py` (the order test's second pair moved from 4 hours apart to 1:30 for the window, an intended change); three new tests in `tests/test_driver.py` (the Date read beside Source, B1's read without it, a list without a Date column still read). Every B1 and Summit test unchanged.
 - **Loosens?** No: Agent 3 still runs nothing; the driver reads one more cell, only beside Source and never required; the 2-hour window only narrows pairing.
+- **Real-data exception (Joey, 1 Dec 2026: "照原樣合併", relayed by the advisor):** Joey accepted that this PR's first test commit, d44863d, keeps a lot number and a postcode from a live Note title in history (no street, suburb or client name; CLAUDE.md Must never #6); the final tests use fake values only. A one-off, for this PR.
 - **Carried in:** `SPEC.md` v1.92 (Agent 3, Two Notes per job, the Pairing line and "As built"); `docs/spec-changelog.md`; `docs/screen-map.md` row 01.
 
 ## 1 Dec 2026 - the write path as a client choice (task 10.3; refactor; B1 and Summit unchanged; loosens nothing)
