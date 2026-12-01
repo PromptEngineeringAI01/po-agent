@@ -15,7 +15,8 @@ Build tasks 10.1-10.11, one PR each; Joey's steps V.0-V.5. B1 and Summit behavio
 **V-A Screens and seams**
 - [x] **V.0** Screens for the new writes: `docs/screen-map.md` rows 35-39 (Tasks table and Variation sub-rows, New Variation form, a Variation's detail, Active Stage, Assign Stage Owner dialog), proposed guard pins, nine flags for Joey · by hand
   - Done 30 Nov 2026: test site (Agent 3, Playwright CLI) and live read-only in the built-in pane, Joey clicking (decisions, 30 Nov 2026, V.0 live read-only screens). Not seen: Note B's Note Pool row and Agent 3's My Notes (A3-4, the V.2 spike). Open for 10.10: the owner control's element and live's hidden upload input (screen-map flags 4 and 6, one DevTools look by Joey).
-- [ ] **10.1** Guard: Variation button, New Variation PO Number / Client Documents upload / Note / Submit, Active Stage owner, Assign Stage to select and Submit; denylist `complete` · step · high · **Joey merges**
+- [x] **10.1** Guard: Variation button, New Variation PO Number / Client Documents upload / Note / Submit, Active Stage owner, Assign Stage to select and Submit; denylist `complete` · step · high · **Joey merges**
+  - Built 1 Dec 2026: nine pinned actions, a new `WRONG_SCOPE` refusal, `complete` a contains match ("Completed Layout" refused too; Joey: "一起擋（A）"; decisions, 1 Dec 2026, Agent 3 guard). `open_stage_owner` takes the owner name the caller read as its value (for 10.10). Proof: offline; B1 seam 2 queued by the advisor.
 - [ ] **10.2** Client profile and `--client summit_variation` (live only, `enabled = false`); Summit's agent accounts gain Agent 3 · step · high
 - [ ] **10.3** The write path as a client choice (a job of two Notes) · step · refactor · high
 
