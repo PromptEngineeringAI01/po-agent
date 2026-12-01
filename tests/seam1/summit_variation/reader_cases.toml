@@ -168,11 +168,9 @@ expect_skip = "NOT_RECERTIFICATION"
 
 [[case]]
 id = "no-description-header"
-pdf_replace = [
-  ["DESCRIPTION Supplier Code", "Fake Supplier Code"],
-  ["DESCRIPTION Quantity", "Fake Quantity"],
-  ["ITEM DESCRIPTION", "ITEM WORDS"],
-]
+pdf_replace = [["ITEM DESCRIPTION", "ITEM WORDS"]]
+plumber_replace = [["DESCRIPTION Supplier Code", "Fake Supplier Code"]]
+pypdf_replace = [["DESCRIPTION Quantity", "Fake Quantity"]]
 expect_skip = "NOT_RECERTIFICATION"
 
 # --- RE-CERTIFICATION anywhere but a description line's start ---
