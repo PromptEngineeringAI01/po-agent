@@ -846,3 +846,102 @@ def test_another_pool_is_still_chosen_beside_a_completed_option(page, guard):
     guard.act("select_note_pool", scope, pools, "PO Allocation Pool")
 
     assert pools.input_value() == "PO Allocation Pool"
+
+
+# --- Review fixes (task 10.1 second-model review) ---------------------------
+# Only the two named tasks' Variation; only a Variation's own details row;
+# never the user list's placeholder.
+
+NAMED_TASKS_PAGE = window(
+    "pln_10001 Fake Homes 1 Example Street",
+    "<table><tbody>"
+    + header(
+        "<span>(tsk_200002)</span> <span>| Site Classification &amp; Footing"
+        " Details</span> " + button("Variation") + button("Unassign")
+    )
+    + details("Punit Kerai", "Certification Passed")
+    + header(
+        "<span>(tsk_200004)</span> <span>| Compaction Test</span> "
+        + button("Variation")
+        + button("Unassign")
+    )
+    + details("Fake Engineer", "Certification Passed")
+    + header(
+        "<span>(tsk_200005)</span> <span>| Residential Analysis Review</span> "
+        + button("Variation")
+        + button("Unassign")
+    )
+    + details("Fake Engineer", "Certification Passed")
+    + "</tbody></table>",
+)
+
+
+def test_open_variation_form_on_site_classification_is_allowed(page, guard):
+    page.set_content(NAMED_TASKS_PAGE)
+    scope = tasks_scope(page)
+    target = header_button(scope, "(tsk_200002) | Site Classification", "Variation")
+
+    guard.act("open_variation_form", scope, target)
+
+    assert clicked(target)
+
+
+@pytest.mark.parametrize(
+    "header_text",
+    ["(tsk_200004) | Compaction Test", "(tsk_200005) | Residential Analysis Review"],
+    ids=["compaction-test", "longer-name"],
+)
+def test_open_variation_form_on_any_other_task_is_refused(page, guard, header_text):
+    page.set_content(NAMED_TASKS_PAGE)
+    scope = tasks_scope(page)
+    target = header_button(scope, header_text, "Variation")
+
+    refused = refusal(guard, "open_variation_form", scope, target)
+
+    assert refused == Refusal.WRONG_ELEMENT
+    assert page.locator("[data-clicked]").count() == 0
+
+
+NOTES_TABLE = (
+    "<table><tbody><tr><td>Fake Note title</td>"
+    f"<td {ON_CLICK}>{button('Resolve')}</td></tr></tbody></table>"
+)
+
+
+@pytest.mark.parametrize(
+    "locate",
+    [
+        # The Notes table's Resolve cell (row 35)
+        lambda s: s.get_by_role("cell", name="Resolve", exact=True),
+        # A top-level task's details cell
+        lambda s: (
+            s.locator("tr").nth(1).get_by_role("cell", name="Fake Creator", exact=True)
+        ),
+        # The Variation's own header cell
+        lambda s: s.locator("tr").nth(4).get_by_role("cell"),
+    ],
+    ids=["resolve-cell", "task-details", "variation-header"],
+)
+def test_open_variation_detail_on_any_but_a_variation_details_cell_is_refused(
+    page, guard, locate
+):
+    page.set_content(TASKS_PAGE.replace("</section>", NOTES_TABLE + "</section>"))
+    scope = tasks_scope(page)
+    target = locate(scope)
+
+    refused = refusal(guard, "open_variation_detail", scope, target)
+
+    assert refused == Refusal.WRONG_ELEMENT
+    assert page.locator("[data-clicked]").count() == 0
+
+
+def test_select_stage_owner_never_chooses_the_placeholder(page, guard):
+    # Choosing "--- Select User ---" then Submit could clear the stage owner.
+    page.set_content(ASSIGN_STAGE)
+    scope = dialog_scope(page)
+    users = field(scope, "user")
+
+    refused = refusal(guard, "select_stage_owner", scope, users, "--- Select User ---")
+
+    assert refused == Refusal.VALUE_MISMATCH
+    assert users.input_value() == "Benson Hui (Team Leader)"
