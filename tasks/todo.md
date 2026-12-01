@@ -28,7 +28,8 @@ Build tasks 10.1-10.11, one PR each; Joey's steps V.0-V.5. B1 and Summit behavio
 - [x] **10.4** Agent 3 readers: items block, case a / case b / `NOT_RECERTIFICATION` · step · **review stop** · high
 - [ ] **10.5** Note Pool list: Note A, Note B, pairing, latest sent · step · high
 - [x] **10.6** Tasks read for Variations: Owner, Variation button, Variation sub-rows (screen-map row 35) · step · high
-- [ ] **10.7** Agent 3 decision engine and seam 1, `false PROCEED: 0` · step · high
+- [x] **10.7** Agent 3 decision engine and seam 1, `false PROCEED: 0` · step · high
+  - Built 1 Dec 2026: `summit_variation/decision.py` and `models.py` (`VariationProceed`, `VariationTarget`), the three new skip reasons, `MySysLookup.variation_tasks`; safe side where SPEC is silent: a target name on two tasks (one Cancelled included) or a status not read is `TASK_NOT_FOUND` (decisions, 1 Dec 2026, Agent 3 decision engine). Proof: seam 1 `false PROCEED: 0`.
 - [ ] **10.8** Agent 3 real-PO seam on Joey's 4 samples · step (laptop) · tests only
 
 **Checkpoint V-B:** Agent 3 seam 1 and the real-PO seam `false PROCEED: 0`.
@@ -37,6 +38,7 @@ Build tasks 10.1-10.11, one PR each; Joey's steps V.0-V.5. B1 and Summit behavio
 - [ ] **10.9** Peek, decide-only, take and return for two Notes · step · high
   - From 10.2 (review nit 1): `max_peeks_per_run` counts jobs peeked (SPEC: "for each job up to `max_peeks_per_run`"), so the run passes jobs, not Notes, to `cap_reached`; drop `cli.NOT_BUILT` and `client_for`'s refusal of `summit_variation` once its run path is built.
   - From 10.3: drop `_note_loop`'s "two-Note job not built" refusal and open decide-only to the `variation` path; `_Progress` and `_return_after_stop` hold one Note: make them per job (take Note B then Note A, return both); a Note in two jobs (10.5's pairing should prevent it) is refused before any Note is opened; Agent 3's `jobs()` orders by latest sent Note A (the run keeps the client's order). The cap line "run cap reached: {left} notes left" counts jobs: name jobs for Agent 3 (10.3 review nit 1; B1's and Summit's text unchanged).
+  - From 10.7: `summit_variation.decision.decide(note_a, note_b, client_ref, texts, lookup, companies=<Summit's table>, profile=<Agent 3's file>)`; the lookup's `variation_tasks` must be filled (empty is `TASK_NOT_FOUND`, never a PROCEED). `VariationProceed` is not a `core.models.Proceed` (it can't reach the W1-W5 booker), so `_peek_note`'s `isinstance(decision, Proceed)` and the `Client.decide` return type need the Variation path (decide-only's `DECIDE_ONLY` and the take included); the NOTE line names Note A with the full PO.
   - From 10.6: the peek's Tasks read is `tasks.tasks_with_variations(driver.task_rows(window))`, taken from a settled table. `settled_project_tasks` settles on the Compaction Test numbers against the select's `[Compaction Test]` options, so a Summit project with none waits its full 15 s; settle Agent 3's read on its own target tasks (and, for 10.10, on the select's `↳ (tsk_<n> Variation) [<task>]` options), not on Compaction Test.
 - [ ] **10.10** The Variation writes V1-V5 · step · high
   - From 10.2 (review nit 5): `core/trace.py` `Client` is `b1|summit`: add `summit_variation`, or Agent 3's `booked` events are dropped.

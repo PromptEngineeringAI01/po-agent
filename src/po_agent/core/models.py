@@ -32,7 +32,7 @@ class SkipReason(StrEnum):
     """Skip reasons: docs/specs/spec.md section 3 (no Claude reasons since
     decisions, 2 Nov 2026), Summit's three (SPEC.md -> Client 2, Decision
     checks; task 9.9) and Agent 3's (SPEC.md -> Agent 3, Decision checks;
-    task 10.4). The trace's closed outcome set follows."""
+    tasks 10.4, 10.7). The trace's closed outcome set follows."""
 
     PROJECT_NOT_FOUND = "PROJECT_NOT_FOUND"
     NO_PDF = "NO_PDF"
@@ -53,6 +53,9 @@ class SkipReason(StrEnum):
     COMPANY_MISMATCH = "COMPANY_MISMATCH"  # Summit: names on different rows
     CREATOR_UNKNOWN = "CREATOR_UNKNOWN"  # Summit: no creator to write
     NOT_RECERTIFICATION = "NOT_RECERTIFICATION"  # Agent 3: not case a or b
+    TASK_NOT_FOUND = "TASK_NOT_FOUND"  # Agent 3: no single target task
+    NO_VARIATION_BUTTON = "NO_VARIATION_BUTTON"  # Agent 3: no Variation button
+    OWNER_UNKNOWN = "OWNER_UNKNOWN"  # Agent 3: Site Classification Owner
 
 
 class Frozen(BaseModel):
@@ -150,6 +153,10 @@ class MySysLookup(Frozen):
     # ones (B1's duplicate check), derived when left out.
     project_tasks: tuple[ProjectTask, ...] = ()
     tasks: tuple[CompactionTask, ...] = ()
+    # Agent 3's Tasks read of the same table (task 10.6,
+    # `mysys.tasks.tasks_with_variations`), which its decision judges (10.7);
+    # empty for B1 and Summit, and for Agent 3 until its peek fills it (10.9).
+    variation_tasks: tuple[TaskWithVariations, ...] = ()
 
     @model_validator(mode="before")
     @classmethod
