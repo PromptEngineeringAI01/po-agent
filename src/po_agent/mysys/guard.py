@@ -108,10 +108,23 @@ ALLOWLIST: dict[str, Kind] = {
     "back_to_project": Kind.SELECT,
     "open_project_documents": Kind.CLICK,
     "open_project_tasks": Kind.CLICK,
+    # Agent 3's Variation and stage owner (task 10.1; SPEC -> Agent 3 ->
+    # Guard additions; screen-map rows 35-39), each pinned below.
+    "open_variation_form": Kind.CLICK,
+    "set_variation_po_number": Kind.FILL,
+    "upload_variation_client_document": Kind.UPLOAD,
+    "set_variation_note": Kind.FILL,
+    "submit_variation": Kind.CLICK,
+    "open_variation_detail": Kind.CLICK,
+    "open_stage_owner": Kind.CLICK,  # its value: the owner it shows
+    "select_stage_owner": Kind.SELECT,
+    "submit_stage_owner": Kind.CLICK,
 }
 
 # Matched lowercased, as substrings: "cancel" also catches "Undo Cancellation",
-# "close" every window Close, the PDF's remove cell and Task Client's clear.
+# "close" every window Close, the PDF's remove cell and Task Client's clear,
+# "complete" the Active Stage's Complete and the pool "Completed Layout" (Joey,
+# decisions 1 Dec 2026, Agent 3 guard).
 DENYLIST = (
     "discard",
     "unlink",
@@ -122,6 +135,7 @@ DENYLIST = (
     "remove",
     "delete",
     "close",
+    "complete",
 )
 # The one denylisted word an action may carry, after its pins (UNLINK_*).
 DENYLIST_SPARED = {"unlink_assignee": "unlink"}
@@ -148,6 +162,7 @@ class Refusal(StrEnum):
     PENDING_BUTTON = "PENDING_BUTTON"
     HOLD_CHECKBOX = "HOLD_CHECKBOX"
     OPTION_NOT_FOUND = "OPTION_NOT_FOUND"
+    WRONG_SCOPE = "WRONG_SCOPE"
 
 
 @dataclass(frozen=True)
@@ -179,10 +194,73 @@ CLICK_TARGETS: dict[str, tuple[str, str | None]] = {
     # W4's select (row 20): the result's pln cell, never its row (whose name
     # holds the Site Address), a link or a button (Joey, 4 Nov 2026).
     "link_select_project": ("cell", None),
+    # Agent 3 (rows 35-39): a named task header's Variation (its cell is
+    # checked too: VARIATION_HEADER), the form's and the dialog's Submit, and
+    # a cell of a Variation's own details row (VARIATION_SUBROW).
+    "open_variation_form": ("button", "Variation"),
+    "submit_variation": ("button", "Submit"),
+    "open_variation_detail": ("cell", None),
+    "submit_stage_owner": ("button", "Submit"),
 }
 # A CLICK action whose one target's whole text (whitespace collapsed) is
 # exactly this: a Project menu item has no role or name of its own.
-TEXT_TARGETS = {"open_my_notes": "My Notes"}
+TEXT_TARGETS = {"open_my_notes": "My Notes", "open_variation_form": "Variation"}
+# `open_variation_form`'s button sits in the header cell of a top-level task
+# with one of SPEC's two names: "(tsk_200001) | Residential Analysis", then
+# only its buttons (row 35). Never a Variation sub-row "(tsk_200101
+# Variation)", a named test-site header or any other task.
+VARIATION_ACTION = "open_variation_form"
+VARIATION_HEADER = re.compile(
+    r"\(tsk_[0-9]+\) \| (?:Residential Analysis|Site Classification & Footing Details)"
+)
+# `open_variation_detail`'s cell is in the row right under a Variation
+# sub-row's header, whose first cell starts "(tsk_200101 Variation)" (after
+# its "Variation" badge): never the Notes table, a task's details or a header.
+VARIATION_DETAIL_ACTION = "open_variation_detail"
+VARIATION_SUBROW = re.compile(r"(?:Variation )?\(tsk_[0-9]+ Variation\)")
+# The window an action may act in: exactly one visible heading matching this
+# inside the scope (the New Variation form, row 36; the Assign Stage Owner
+# dialog, row 39).
+NEW_VARIATION_HEADING = re.compile(r"^New Variation$")
+ASSIGN_STAGE_HEADING = re.compile(r"^Assign Stage Owner for Stage: ")
+SCOPE_HEADINGS = {
+    "set_variation_po_number": NEW_VARIATION_HEADING,
+    "upload_variation_client_document": NEW_VARIATION_HEADING,
+    "set_variation_note": NEW_VARIATION_HEADING,
+    "submit_variation": NEW_VARIATION_HEADING,
+    "select_stage_owner": ASSIGN_STAGE_HEADING,
+    "submit_stage_owner": ASSIGN_STAGE_HEADING,
+}
+# A field action's one target: the only `control` (CSS) in the window's one
+# innermost block holding the exact label text and such a control, as the
+# driver's label_block finds it (rows 09, 36, 39). Client Documents, never PO
+# Documents; on live its file input is Fine Uploader's, opacity 0 inside the
+# visible Upload button, which Playwright counts as visible (flag 6). The
+# stage owner's user select, never the Pool select (`--- Select Pool ---`).
+STAGE_USER_PLACEHOLDER = "--- Select User ---"
+LABEL_TARGETS = {
+    "set_variation_po_number": ("PO Number", "input"),
+    "upload_variation_client_document": ("Client Documents", 'input[type="file"]'),
+    "set_variation_note": ("Note", "textarea"),
+    "select_stage_owner": (
+        "Assign Stage to",
+        f'select:has(option:text-is("{STAGE_USER_PLACEHOLDER}"))',
+    ),
+}
+# A SELECT action that may never choose this option: the placeholder would
+# leave the stage with no owner on Submit (10.1 review).
+SELECT_NEVER = {"select_stage_owner": STAGE_USER_PLACEHOLDER}
+# `open_stage_owner` (row 38; Joey's DevTools look, 1 Dec 2026): a span bound
+# exactly to this, whose text is exactly the owner the caller read (its
+# value), the only element so bound in the one innermost block holding the
+# window's one visible "Active Stage" heading. Never the due date or Complete.
+STAGE_OWNER_ACTION = "open_stage_owner"
+STAGE_OWNER_BINDING = (
+    "attr: { title: task.owner_display_name }, style: { color: "
+    "task.has_allocation_pool ? '#007bff' : '' }, click: $root.assignTask, "
+    "clickBubble: false"
+)
+ACTIVE_STAGE_HEADING = "Active Stage"
 # The only CLICKs allowed on a select: each action opens only the select
 # with this `name` attribute, choosing nothing (decisions, 27 Nov 2026).
 SELECT_OPENERS = {"open_source_filter": "filter_source"}
@@ -205,8 +283,12 @@ MOVE_ROLES = frozenset({"generic", "listitem", "paragraph", "text"})
 
 
 def _value_fits(action: str, kind: Kind, value: Value) -> bool:
+    if action == STAGE_OWNER_ACTION:
+        return isinstance(value, str) and bool(value.strip())
     if action in SELECT_VALUES:
         return value == SELECT_VALUES[action]
+    if action in SELECT_NEVER and value == SELECT_NEVER[action]:
+        return False
     if kind == Kind.PRESS:
         return value == PRESS_KEY
     if kind in (Kind.CLICK, Kind.CHECK, Kind.UNCHECK, Kind.MOVE):
@@ -242,8 +324,12 @@ class ActionGuard:
         the value fits it; the scope is exactly one visible window; the target
         is exactly one visible element, inside that window; a pinned action's
         element has its one role and name (PRESS_TARGETS, CLICK_TARGETS),
-        text (TEXT_TARGETS), select name (SELECT_OPENERS) or, for
-        `unlink_assignee`, the Assignee block's user Unlink (UNLINK_*); the
+        text (TEXT_TARGETS), select name (SELECT_OPENERS), window heading
+        (SCOPE_HEADINGS), label block (LABEL_TARGETS) or, for
+        `unlink_assignee`, the Assignee block's user Unlink (UNLINK_*), for
+        `open_variation_form` a named task header (VARIATION_HEADER), for
+        `open_variation_detail` a Variation's details row (VARIATION_SUBROW),
+        for `open_stage_owner` the Active Stage owner (STAGE_OWNER_*); the
         element's own name and text (for a select: its name plus the chosen
         option) miss the denylist, but for the one word DENYLIST_SPARED gives
         that action; it isn't the Pending button; it isn't a checkbox while
@@ -281,6 +367,10 @@ class ActionGuard:
         resolved = target.visible.and_(window.locator("*"))
         if resolved.count() != 1:
             return Refused(Refusal.TARGET_OUTSIDE_SCOPE)
+        if action in SCOPE_HEADINGS:
+            headings = window.get_by_role("heading", name=SCOPE_HEADINGS[action])
+            if headings.visible.count() != 1:
+                return Refused(Refusal.WRONG_SCOPE)
 
         page = scope.page
         is_select = resolved.and_(page.locator("select")).count() == 1
@@ -314,6 +404,20 @@ class ActionGuard:
             return Refused(Refusal.WRONG_ELEMENT)
         if action == UNLINK_ACTION and not self._is_assignee_unlink(
             window, resolved, element, role
+        ):
+            return Refused(Refusal.WRONG_ELEMENT)
+        if action == VARIATION_ACTION and not self._in_task_header(resolved):
+            return Refused(Refusal.WRONG_ELEMENT)
+        if action == VARIATION_DETAIL_ACTION and not self._in_variation_details(
+            resolved
+        ):
+            return Refused(Refusal.WRONG_ELEMENT)
+        if action in LABEL_TARGETS and not self._in_label_block(
+            window, resolved, *LABEL_TARGETS[action]
+        ):
+            return Refused(Refusal.WRONG_ELEMENT)
+        if action == STAGE_OWNER_ACTION and not self._is_stage_owner(
+            window, resolved, element, str(value)
         ):
             return Refused(Refusal.WRONG_ELEMENT)
         if kind == Kind.MOVE and (
@@ -430,6 +534,77 @@ class ActionGuard:
         # https://playwright.dev/python/docs/locators#locate-by-css-or-xpath
         block = labels.locator("xpath=..")
         return resolved.and_(block.locator("button")).count() == 1
+
+    @staticmethod
+    def _in_task_header(resolved: Locator) -> bool:
+        """In a table cell whose text (whitespace collapsed), less its
+        buttons' texts at the end, is exactly a named task header
+        (VARIATION_HEADER)."""
+        # https://playwright.dev/python/docs/locators#locate-by-css-or-xpath
+        cell = resolved.locator("xpath=ancestor::td[1]")
+        if cell.count() != 1:
+            return False
+        text = " ".join(cell.inner_text().split())
+        buttons = cell.get_by_role("button").all_inner_texts()
+        for label in reversed(buttons):
+            text = text.removesuffix(" ".join(label.split())).rstrip()
+        return VARIATION_HEADER.fullmatch(text) is not None
+
+    @staticmethod
+    def _in_variation_details(resolved: Locator) -> bool:
+        """In a row right under a Variation sub-row's header: the previous
+        row's first cell starts "(tsk_<n> Variation)" (VARIATION_SUBROW)."""
+        row = resolved.locator("xpath=ancestor::tr[1]")
+        above = row.locator("xpath=preceding-sibling::tr[1]/td[1]")
+        if row.count() != 1 or above.count() != 1:
+            return False
+        text = " ".join(above.inner_text().split())
+        return VARIATION_SUBROW.match(text) is not None
+
+    @staticmethod
+    def _in_label_block(
+        window: Locator, resolved: Locator, label: str, control: str
+    ) -> bool:
+        """The window's one innermost block holding the exact `label` text and
+        a `control` holds exactly one `control`: the resolved element. Built
+        from the page root, as driver.label_block: a has_not locator is
+        evaluated inside each candidate."""
+        page = window.page
+        found = (
+            page.locator("*")
+            .filter(has=page.get_by_text(label, exact=True))
+            .filter(has=page.locator(control))
+        )
+        block = window.locator("*").and_(found.filter(has_not=found))
+        if block.count() != 1:
+            return False
+        controls = block.locator(control)
+        return controls.count() == 1 and resolved.and_(controls).count() == 1
+
+    @staticmethod
+    def _is_stage_owner(
+        window: Locator, resolved: Locator, element: ElementHandle, owner: str
+    ) -> bool:
+        """The Active Stage owner (STAGE_OWNER_BINDING): a span bound exactly
+        so, its text exactly `owner`, the only element so bound in the one
+        innermost block holding the window's one visible "Active Stage"
+        heading and such an element."""
+        page = window.page
+        heading = page.get_by_role("heading", name=ACTIVE_STAGE_HEADING, exact=True)
+        bound = f'[data-bind="{STAGE_OWNER_BINDING}"]'
+        if (
+            resolved.and_(page.locator("span")).count() != 1
+            or element.get_attribute("data-bind") != STAGE_OWNER_BINDING
+            or " ".join((element.text_content() or "").split()) != owner
+            or window.locator("*").and_(heading).visible.count() != 1
+        ):
+            return False
+        found = page.locator("*").filter(has=heading).filter(has=page.locator(bound))
+        panel = window.locator("*").and_(found.filter(has_not=found))
+        if panel.count() != 1:
+            return False
+        owners = panel.locator(bound)
+        return owners.count() == 1 and resolved.and_(owners).count() == 1
 
     @staticmethod
     def _hold_window_open(page: Page) -> bool:
