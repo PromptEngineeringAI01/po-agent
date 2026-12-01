@@ -129,6 +129,17 @@ def test_allowlist_is_spec_section_5_plus_the_spec_additions():
         "back_to_project": "select",
         "open_project_documents": "click",
         "open_project_tasks": "click",
+        # Agent 3's Variation and stage owner (task 10.1; screen-map rows
+        # 35-39), each pinned to its one target
+        "open_variation_form": "click",
+        "set_variation_po_number": "fill",
+        "upload_variation_client_document": "upload",
+        "set_variation_note": "fill",
+        "submit_variation": "click",
+        "open_variation_detail": "click",
+        "open_stage_owner": "click",
+        "select_stage_owner": "select",
+        "submit_stage_owner": "click",
     }
 
 
@@ -143,6 +154,9 @@ def test_denylist_is_the_spec_list():
         "remove",
         "delete",
         "close",
+        # The Active Stage's Complete (Agent 3, task 10.1; Joey, 1 Dec 2026:
+        # a contains match, "Completed Layout" refused too)
+        "complete",
     }
 
 
