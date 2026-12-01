@@ -418,6 +418,42 @@ def test_b1_s_read_leaves_the_source_cell_unread(page, guard):
     assert {row.source for row in listing.rows} == {None}
 
 
+def test_the_read_with_source_also_reads_each_row_s_date_cell(page, guard):
+    # Task 10.5: Agent 3's latest sent is the list's Date (the received
+    # time; decisions, 1 Dec 2026). The fake page's Date cell.
+    panel = panel_of(page, note_pool_page(rows=SUMMIT_ROWS))
+
+    listing = driver.read_note_pool(guard, panel, with_source=True)
+
+    assert [(row.note_id, row.date) for row in listing.rows] == [
+        ("462003", "01 Jan 2026 00:00"),
+        ("462002", "01 Jan 2026 00:00"),
+        ("462001", "01 Jan 2026 00:00"),
+    ]
+
+
+def test_b1_s_read_leaves_the_date_cell_unread(page, guard):
+    panel = panel_of(page, note_pool_page())
+
+    listing = driver.read_note_pool(guard, panel)
+
+    assert {row.date for row in listing.rows} == {None}
+
+
+def test_a_list_with_source_but_no_date_column_still_reads_with_no_date(page, guard):
+    # Summit's read stays as before 10.5: a missing Date stops nothing.
+    html = POOL_PANEL_HTML.replace(
+        "<th>Subject/Note</th>", "<th>Subject/Note</th><th>Source</th>"
+    ).replace("<td>fake</td>", f"<td>fake</td><td>{SENDER}</td>")
+    panel = panel_of(page, html)
+
+    listing = driver.read_note_pool(guard, panel, with_source=True)
+
+    assert [(row.note_id, row.source, row.date) for row in listing.rows] == [
+        ("300001", SENDER, None)
+    ]
+
+
 def test_a_list_without_a_source_column_is_an_unexpected_screen_when_asked(page, guard):
     panel = panel_of(page, POOL_PANEL_HTML)
 
