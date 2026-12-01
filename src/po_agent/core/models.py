@@ -34,8 +34,9 @@ class NotePoolRow(BaseModel):
 
 class SkipReason(StrEnum):
     """Skip reasons: docs/specs/spec.md section 3 (no Claude reasons since
-    decisions, 2 Nov 2026), and Summit's three (SPEC.md -> Client 2,
-    Decision checks; task 9.9). The trace's closed outcome set follows."""
+    decisions, 2 Nov 2026), Summit's three (SPEC.md -> Client 2, Decision
+    checks; task 9.9) and Agent 3's (SPEC.md -> Agent 3, Decision checks;
+    task 10.4). The trace's closed outcome set follows."""
 
     PROJECT_NOT_FOUND = "PROJECT_NOT_FOUND"
     NO_PDF = "NO_PDF"
@@ -55,6 +56,7 @@ class SkipReason(StrEnum):
     COMPANY_UNKNOWN = "COMPANY_UNKNOWN"  # Summit: a name not in the table
     COMPANY_MISMATCH = "COMPANY_MISMATCH"  # Summit: names on different rows
     CREATOR_UNKNOWN = "CREATOR_UNKNOWN"  # Summit: no creator to write
+    NOT_RECERTIFICATION = "NOT_RECERTIFICATION"  # Agent 3: not case a or b
 
 
 class Frozen(BaseModel):
