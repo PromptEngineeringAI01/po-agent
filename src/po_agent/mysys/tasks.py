@@ -23,14 +23,22 @@ _TASK_HEADER = re.compile(r"\((tsk_[0-9]+)\) \| (.*)")
 _RUN_ON_BUTTONS = re.compile(r"(?:\s*(?:Undo Cancellation|Cancel|Un-Hold|Hold))*\s*$")
 CANCELLED = "Cancelled"
 
-# A Variation sub-row's header cell (row 35): a "Variation" badge, then
-# "(tsk_200101 Variation)" (number and word in one pair of brackets, no
-# bar), then its own buttons. It never matches `_TASK_HEADER`.
-_VARIATION_HEADER = re.compile(r"\((tsk_[0-9]+) Variation\)")
+# A Variation sub-row's header cell (row 35), whitespace collapsed: the
+# arrow, a "Variation" badge, then "(tsk_200101 Variation)" (number and word
+# in one pair of brackets, no bar), then its own buttons. It never matches
+# `_TASK_HEADER`; anchored at the start as the guard's VARIATION_SUBROW, so
+# a Notes table row (row 34, also read by `task_rows`) holding such a number
+# in its text is not one.
+_VARIATION_HEADER = re.compile(r"(?:↳ ?)?(?:Variation )?\((tsk_[0-9]+) Variation\)")
+# The task header buttons mapped on live and the test site (rows 07, 35).
+_BUTTON_LABELS = "Undo Cancellation|Un-Hold|Unassign|Variation|Cancel|Hold"
+_BUTTON_RUN = re.compile(rf"(?:\s*(?:{_BUTTON_LABELS}))*\s*$")
+_BUTTON_LABEL = re.compile(_BUTTON_LABELS)
 VARIATION_BUTTON = "Variation"
 # The details row's Owner is its sixth cell in both mapped layouts: live,
 # 10 cells, and the test site, 11 (a Price cell between Due Date and
-# Status). Any other count leaves the Owner unknown (row 35).
+# Status). Any other count leaves the Owner, and a sub-row's Lodged By and
+# Task Creator, unknown (row 35).
 _OWNER_CELL = 5
 _MAPPED_DETAILS_CELLS = (10, 11)
 
@@ -75,50 +83,72 @@ def project_tasks(rows: Sequence[Sequence[str]]) -> tuple[ProjectTask, ...]:
 def tasks_with_variations(
     rows: Sequence[Sequence[str]],
 ) -> tuple[TaskWithVariations, ...]:
-    """Every top-level task as `project_tasks` reads it (task 10.6), plus
-    its details row's Owner, whether its header shows a Variation button (a
-    header line after the first that is exactly "Variation"; one run on to
-    the name stays in the name, as there), and the Variation sub-rows below
-    it up to the next top-level header, each with its details row's Lodged
-    By and Task Creator. A sub-row is never a top-level task."""
+    """Every top-level task `project_tasks` reads (task 10.6), its header
+    read as the guard's `open_variation_form` reads it (decisions, 1 Dec
+    2026, Agent 3 guard): the name less the mapped buttons' labels at its
+    end, however innerText lays them out (on lines of their own, on one
+    line, or run on to the name), and whether one of them is "Variation".
+    Plus its details row's Owner and the Variation sub-rows below it up to
+    the next top-level header, each with its details row's Lodged By and
+    Task Creator. A sub-row is never a top-level task. B1's and Summit's
+    `project_tasks` names are unchanged."""
     starts = [index for index, _, _ in _headers(rows)]
     ends = [*starts[1:], len(rows)]
-    return tuple(
-        TaskWithVariations(
-            **task.model_dump(),
-            owner=_owner(_details(rows, start)),
-            variation_button=_variation_button(rows[start][0]),
-            variations=_sub_rows(rows, range(start + 1, end)),
+    found = []
+    for task, start, end in zip(project_tasks(rows), starts, ends, strict=True):
+        name, variation_button = _header(rows[start][0])
+        details = _mapped(_details(rows, start))
+        found.append(
+            TaskWithVariations(
+                **{**task.model_dump(), "name": name},
+                owner=details[_OWNER_CELL].strip() if details else "",
+                variation_button=variation_button,
+                variations=_sub_rows(rows, range(start + 1, end)),
+            )
         )
-        for task, start, end in zip(project_tasks(rows), starts, ends, strict=True)
-    )
+    return tuple(found)
 
 
-def _owner(details: Sequence[str] | None) -> str:
-    """The Owner cell, empty (unknown) unless the row has a mapped layout."""
+def _header(cell: str) -> tuple[str, bool]:
+    """A top-level header cell's name and whether it shows the Variation
+    button: the mapped labels run on to the name's end, plus every later
+    line made of mapped labels only (a line holding anything else is not
+    read as buttons). An unmapped label at the name's end stays in it."""
+    first, *rest = cell.strip().splitlines()
+    match = _TASK_HEADER.match(first)
+    if match is None:  # not a header: `_headers` never passes one
+        return "", False
+    text = match.group(2)
+    run = _BUTTON_RUN.search(text)
+    labels = _BUTTON_LABEL.findall(run.group()) if run else []
+    name = text[: run.start()] if run else text
+    for line in rest:
+        if _BUTTON_RUN.fullmatch(line):
+            labels += _BUTTON_LABEL.findall(line)
+    return name.strip(), VARIATION_BUTTON in labels
+
+
+def _mapped(details: Sequence[str] | None) -> Sequence[str] | None:
+    """A details row in a mapped layout, else None: its cells are read by
+    position only there."""
     if details is None or len(details) not in _MAPPED_DETAILS_CELLS:
-        return ""
-    return details[_OWNER_CELL].strip()
-
-
-def _variation_button(header: str) -> bool:
-    """Whether a header cell shows the Variation button on a line of its own."""
-    return any(
-        line.strip() == VARIATION_BUTTON for line in header.strip().splitlines()[1:]
-    )
+        return None
+    return details
 
 
 def _sub_rows(
     rows: Sequence[Sequence[str]], indices: range
 ) -> tuple[VariationSubRow, ...]:
-    """The Variation sub-rows among `indices`, in table order; a missing
-    details row leaves Lodged By and Task Creator empty (unknown)."""
+    """The Variation sub-rows among `indices`, in table order; a details row
+    missing or not in a mapped layout leaves Lodged By and Task Creator
+    empty (unknown)."""
     found = []
     for index in indices:
-        match = _VARIATION_HEADER.search(rows[index][0]) if rows[index] else None
+        cells = rows[index]
+        match = _VARIATION_HEADER.match(" ".join(cells[0].split())) if cells else None
         if match is None:
             continue
-        details = _details(rows, index)
+        details = _mapped(_details(rows, index))
         found.append(
             VariationSubRow(
                 task_no=match.group(1),
