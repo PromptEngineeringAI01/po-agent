@@ -11,7 +11,9 @@ Note B's client ref and the company table are the decision engine's (10.7).
 
 Patterns, pinned on Joey's 4 sample POs as masked shapes:
 - the items block is Summit's: after the first line starting `DESCRIPTION`,
-  before the first line holding `Total:` or `GST:`;
+  before the first line holding `Total:` or `GST:`; any later line in
+  either reader's item-row layout is another item (defense in depth: Joey,
+  1 Dec 2026, an extra item "will never happen");
 - a priced row is any line in the block holding an amount; its name is read
   only in pdfplumber's layout, "STRUCTURAL DRAWINGS 1.000 EA 99.00 99.00",
   or pypdf's, "1.000  99.00 99.00EASTRUCTURAL DRAWINGS" (the unit glued to
@@ -69,6 +71,11 @@ class VariationReading(Frozen):
     case: Case | None
 
 
+def _item_row(line: str) -> bool:
+    """The line is a priced row in pdfplumber's or pypdf's layout."""
+    return bool(_PLUMBER_ROW.fullmatch(line) or _PYPDF_ROW.fullmatch(line))
+
+
 def _item_name(line: str) -> str:
     """A priced row's item name, "" when neither layout reads one."""
     plumber = _PLUMBER_ROW.fullmatch(line)
@@ -85,13 +92,17 @@ def _item_name(line: str) -> str:
 
 
 def _items(lines: list[str]) -> list[tuple[str, list[str]]]:
-    """The block's items: each priced row's name and the lines under it."""
+    """The block's items: each priced row's name and the lines under it. A
+    line after the block in either reader's item-row layout is another item
+    too, so a totals word in a description line never hides one."""
     starts = [i for i, line in enumerate(lines) if line.startswith(_DESCRIPTION)]
     if not starts:
         return []
     items: list[tuple[str, list[str]]] = []
-    for line in lines[starts[0] + 1 :]:
+    rest = lines[starts[0] + 1 :]
+    for at, line in enumerate(rest):
         if any(total in line for total in _TOTALS):
+            items += [("", []) for after in rest[at:] if _item_row(after)]
             break
         if _PRICED.search(line):
             items.append((_item_name(line), []))
