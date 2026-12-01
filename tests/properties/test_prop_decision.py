@@ -343,10 +343,16 @@ def test_the_fault_catalog_covers_every_decide_skip_reason():
     """Every skip reason decide() can give has a fault in the catalog
     (PARTIAL_WRITE comes after Submit, never from decide; Summit's three
     come only from Summit's decide, task 9.9; NOT_RECERTIFICATION only from
-    Agent 3's readers, task 10.4)."""
+    Agent 3's readers, task 10.4, and Agent 3's three from its decide, task
+    10.7)."""
     covered = {mutation.reason for mutation in MUTATIONS.values()}
     summit_only = {"COMPANY_UNKNOWN", "COMPANY_MISMATCH", "CREATOR_UNKNOWN"}
-    agent3_only = {"NOT_RECERTIFICATION"}
+    agent3_only = {
+        "NOT_RECERTIFICATION",
+        "TASK_NOT_FOUND",
+        "NO_VARIATION_BUTTON",
+        "OWNER_UNKNOWN",
+    }
     expected = {reason.value for reason in SkipReason} - {"PARTIAL_WRITE"}
     expected -= summit_only | agent3_only
     assert covered == expected
