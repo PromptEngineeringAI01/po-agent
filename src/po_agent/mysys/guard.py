@@ -194,9 +194,9 @@ CLICK_TARGETS: dict[str, tuple[str, str | None]] = {
     # W4's select (row 20): the result's pln cell, never its row (whose name
     # holds the Site Address), a link or a button (Joey, 4 Nov 2026).
     "link_select_project": ("cell", None),
-    # Agent 3 (rows 35-39): a top-level task header's Variation (its cell is
+    # Agent 3 (rows 35-39): a named task header's Variation (its cell is
     # checked too: VARIATION_HEADER), the form's and the dialog's Submit, and
-    # a cell of the new Variation's details row, as open_new_task_detail.
+    # a cell of a Variation's own details row (VARIATION_SUBROW).
     "open_variation_form": ("button", "Variation"),
     "submit_variation": ("button", "Submit"),
     "open_variation_detail": ("cell", None),
@@ -205,11 +205,19 @@ CLICK_TARGETS: dict[str, tuple[str, str | None]] = {
 # A CLICK action whose one target's whole text (whitespace collapsed) is
 # exactly this: a Project menu item has no role or name of its own.
 TEXT_TARGETS = {"open_my_notes": "My Notes", "open_variation_form": "Variation"}
-# `open_variation_form`'s button sits in a top-level task's header cell,
-# "(tsk_200001) | Residential Analysis" then its buttons (row 35); never a
-# Variation sub-row "(tsk_200101 Variation)" or a named test-site header.
+# `open_variation_form`'s button sits in the header cell of a top-level task
+# with one of SPEC's two names: "(tsk_200001) | Residential Analysis", then
+# only its buttons (row 35). Never a Variation sub-row "(tsk_200101
+# Variation)", a named test-site header or any other task.
 VARIATION_ACTION = "open_variation_form"
-VARIATION_HEADER = re.compile(r"\(tsk_[0-9]+\) \| ")
+VARIATION_HEADER = re.compile(
+    r"\(tsk_[0-9]+\) \| (?:Residential Analysis|Site Classification & Footing Details)"
+)
+# `open_variation_detail`'s cell is in the row right under a Variation
+# sub-row's header, whose first cell starts "(tsk_200101 Variation)" (after
+# its "Variation" badge): never the Notes table, a task's details or a header.
+VARIATION_DETAIL_ACTION = "open_variation_detail"
+VARIATION_SUBROW = re.compile(r"(?:Variation )?\(tsk_[0-9]+ Variation\)")
 # The window an action may act in: exactly one visible heading matching this
 # inside the scope (the New Variation form, row 36; the Assign Stage Owner
 # dialog, row 39).
@@ -229,15 +237,19 @@ SCOPE_HEADINGS = {
 # Documents; on live its file input is Fine Uploader's, opacity 0 inside the
 # visible Upload button, which Playwright counts as visible (flag 6). The
 # stage owner's user select, never the Pool select (`--- Select Pool ---`).
+STAGE_USER_PLACEHOLDER = "--- Select User ---"
 LABEL_TARGETS = {
     "set_variation_po_number": ("PO Number", "input"),
     "upload_variation_client_document": ("Client Documents", 'input[type="file"]'),
     "set_variation_note": ("Note", "textarea"),
     "select_stage_owner": (
         "Assign Stage to",
-        'select:has(option:text-is("--- Select User ---"))',
+        f'select:has(option:text-is("{STAGE_USER_PLACEHOLDER}"))',
     ),
 }
+# A SELECT action that may never choose this option: the placeholder would
+# leave the stage with no owner on Submit (10.1 review).
+SELECT_NEVER = {"select_stage_owner": STAGE_USER_PLACEHOLDER}
 # `open_stage_owner` (row 38; Joey's DevTools look, 1 Dec 2026): a span bound
 # exactly to this, whose text is exactly the owner the caller read (its
 # value), the only element so bound in the one innermost block holding the
@@ -275,6 +287,8 @@ def _value_fits(action: str, kind: Kind, value: Value) -> bool:
         return isinstance(value, str) and bool(value.strip())
     if action in SELECT_VALUES:
         return value == SELECT_VALUES[action]
+    if action in SELECT_NEVER and value == SELECT_NEVER[action]:
+        return False
     if kind == Kind.PRESS:
         return value == PRESS_KEY
     if kind in (Kind.CLICK, Kind.CHECK, Kind.UNCHECK, Kind.MOVE):
@@ -313,8 +327,9 @@ class ActionGuard:
         text (TEXT_TARGETS), select name (SELECT_OPENERS), window heading
         (SCOPE_HEADINGS), label block (LABEL_TARGETS) or, for
         `unlink_assignee`, the Assignee block's user Unlink (UNLINK_*), for
-        `open_variation_form` a top-level task header (VARIATION_HEADER), for
-        `open_stage_owner` the Active Stage owner (STAGE_OWNER_*); the
+        `open_variation_form` a named task header (VARIATION_HEADER), for
+        `open_variation_detail` a Variation's details row (VARIATION_SUBROW),
+        for `open_stage_owner` the Active Stage owner (STAGE_OWNER_*); the
         element's own name and text (for a select: its name plus the chosen
         option) miss the denylist, but for the one word DENYLIST_SPARED gives
         that action; it isn't the Pending button; it isn't a checkbox while
@@ -392,6 +407,10 @@ class ActionGuard:
         ):
             return Refused(Refusal.WRONG_ELEMENT)
         if action == VARIATION_ACTION and not self._in_task_header(resolved):
+            return Refused(Refusal.WRONG_ELEMENT)
+        if action == VARIATION_DETAIL_ACTION and not self._in_variation_details(
+            resolved
+        ):
             return Refused(Refusal.WRONG_ELEMENT)
         if action in LABEL_TARGETS and not self._in_label_block(
             window, resolved, *LABEL_TARGETS[action]
@@ -518,13 +537,29 @@ class ActionGuard:
 
     @staticmethod
     def _in_task_header(resolved: Locator) -> bool:
-        """In a table cell whose text (whitespace collapsed) starts as a
-        top-level task header's, "(tsk_<n>) | " (VARIATION_HEADER)."""
+        """In a table cell whose text (whitespace collapsed), less its
+        buttons' texts at the end, is exactly a named task header
+        (VARIATION_HEADER)."""
         # https://playwright.dev/python/docs/locators#locate-by-css-or-xpath
         cell = resolved.locator("xpath=ancestor::td[1]")
         if cell.count() != 1:
             return False
-        return VARIATION_HEADER.match(" ".join(cell.inner_text().split())) is not None
+        text = " ".join(cell.inner_text().split())
+        buttons = cell.get_by_role("button").all_inner_texts()
+        for label in reversed(buttons):
+            text = text.removesuffix(" ".join(label.split())).rstrip()
+        return VARIATION_HEADER.fullmatch(text) is not None
+
+    @staticmethod
+    def _in_variation_details(resolved: Locator) -> bool:
+        """In a row right under a Variation sub-row's header: the previous
+        row's first cell starts "(tsk_<n> Variation)" (VARIATION_SUBROW)."""
+        row = resolved.locator("xpath=ancestor::tr[1]")
+        above = row.locator("xpath=preceding-sibling::tr[1]/td[1]")
+        if row.count() != 1 or above.count() != 1:
+            return False
+        text = " ".join(above.inner_text().split())
+        return VARIATION_SUBROW.match(text) is not None
 
     @staticmethod
     def _in_label_block(
