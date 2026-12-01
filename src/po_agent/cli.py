@@ -1,8 +1,8 @@
 """The po-agent command (SPEC.md -> Commands, Code style, Exit codes).
 
-    po-agent spike|run --site test|live [--client b1|summit] [--decide-only]
-             [--headed] [--slow-mo N] [--detailed-log]
-    po-agent preflight --site test|live [--client b1|summit]
+    po-agent spike|run --site test|live [--client b1|summit|summit_variation]
+             [--decide-only] [--headed] [--slow-mo N] [--detailed-log]
+    po-agent preflight --site test|live [--client b1|summit|summit_variation]
     po-agent demo --site test [--headed] [--slow-mo N] [--until-check]
              [--probe-link]
              [--detailed-log]
@@ -11,11 +11,14 @@
 10 Nov 2026, live profile); only Joey runs a live site, on the Mac Mini.
 `--client` (task 9.3; SPEC.md -> Client 2, The separate run) defaults to b1;
 summit is live only, with its own secret pair and config/clients/summit.toml;
-its spike (9.11), run --decide-only (9.12) and run (9.14) are built. The
-demo is B1's and test site only. `preflight` (decisions, 20 Nov 2026, secrets
-pre-flight) checks that the site's MySys secrets are set and well-formed and
-prints their names and a status; it reads no config, opens no browser and
-makes no network call.
+its spike (9.11), run --decide-only (9.12) and run (9.14) are built.
+summit_variation (Agent 3, task 10.2; SPEC.md -> Agent 3) is live only too,
+with its own pair and config/clients/summit_variation.toml; its modes are
+not built yet (10.3, 10.9), so a run past its kill switch stops ALERT CONFIG
+before any secret is read or browser opened. The demo is B1's and test site
+only. `preflight` (decisions, 20 Nov 2026, secrets pre-flight) checks that
+the site's MySys secrets are set and well-formed and prints their names and
+a status; it reads no config, opens no browser and makes no network call.
 
 `demo` books the one trial PO 2609017B, supervised: it waits for Joey's
 Enter before every write; --until-check stops after the read-only checks
@@ -62,6 +65,7 @@ from po_agent.core.config import (
     SITE_HOSTS,
     ClientProfile,
     Config,
+    SummitProfile,
     load_client,
     load_config,
 )
@@ -78,8 +82,12 @@ DOWNLOAD_PREFIX = "po-agent-dl-"
 _TRACES: dict[str, Trace] = {}
 UNEXPECTED_DETAIL = "unexpected error"
 
-# --client (task 9.3); b1 is the default.
-CLIENTS = ("b1", "summit")
+# --client (task 9.3; summit_variation, task 10.2); b1 is the default.
+CLIENTS = ("b1", "summit", "summit_variation")
+# Clients whose run path isn't built yet (Agent 3: 10.3, 10.9): a spike or
+# run past the kill switch stops ALERT CONFIG before any secret is read.
+# preflight still checks their secrets.
+NOT_BUILT = ("summit_variation",)
 # The Perth window (3.5): spike and demo are laptop work and ignore it.
 WINDOW_MODES: tuple[output.Mode, ...] = ("run", "decide-only")
 
@@ -225,11 +233,15 @@ def start(
 
 def client_for(name: str, config: Config, profile: ClientProfile | None) -> Client:
     """The run loop's client (task 9.4; core/client.py). Summit's reads its
-    client file and the run's start time (its assignee rule, task 9.11)."""
+    client file and the run's start time (its assignee rule, task 9.11).
+    Agent 3 has none yet (task 10.2: its run path is 10.3 and 10.9): refused,
+    so it never runs as another client. Only B1 runs without a file."""
     if name == "summit":
-        if profile is None:
+        if not isinstance(profile, SummitProfile):
             raise ConfigError("client file not loaded")
         return SummitClient(config, profile, controls.now())
+    if name != "b1" or profile is not None:
+        raise ConfigError("client not built")
     return B1Client(config)
 
 
@@ -321,6 +333,8 @@ def _run_locked(
     ):
         output.info("outside the run window: run not started")
         return 0
+    if client in NOT_BUILT:  # before its secrets are read (10.2 review)
+        raise ConfigError("client not built")
     credentials = {name: secrets.get(name) for name in names}
     output.info("config loaded")
     if profile is None:  # B1: start's call as before there were two clients

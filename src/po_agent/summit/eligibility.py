@@ -27,6 +27,11 @@ from po_agent.core.models import NotePoolRow
 from po_agent.summit.company import fold
 
 UNASSIGNED = "---"  # an empty Assignee or Project cell (screen-map row 01)
+# Agent accounts beside the run's own and B1's (both from config): Agent 3,
+# whose Notes Summit never takes, even in the day's first run (task 10.2;
+# SPEC.md -> Agent 3, Two Notes per job). Its file names it too
+# (config/clients/summit_variation.toml); a test keeps the two equal.
+OTHER_AGENTS = ("Agent 3 (Summit Variations)",)
 # <company> - <any text> - PO: <d>/<d>/<d> - <any word>, the whole cell.
 _TITLE = re.compile(
     r"(?P<company>\S.*?) - \S.* - PO: (?P<po>[0-9]+/[0-9]+/[0-9]+) - \S+"

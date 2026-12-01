@@ -1,6 +1,6 @@
 # Spec: PO Agent MVP (test site, run on the office Mac Mini)
 
-**Status:** **Approved by Joey, 15 Oct 2026** · v1.89 (history: docs/spec-changelog.md)
+**Status:** **Approved by Joey, 15 Oct 2026** · v1.90 (history: docs/spec-changelog.md)
 **Active spec.** Build this first. The full v1 design stays in `docs/specs/spec.md` and is built after the MVP has proved the agent works (roadmap phase 2).
 **Built from:** `docs/intent.md`, `docs/decisions.md` (wins if anything disagrees), `docs/specs/spec.md` v1.2, `docs/specs/ADR-001-po-agent-architecture.md` (Accepted), `docs/specs/ADR-002-po-agent-hosting.md` (Accepted, CEO decision 3, 15 Oct 2026).
 
@@ -108,7 +108,7 @@ Real-PO seam (laptop): uv run pytest tests/seam1 -m real_data   uses the main ch
 Decide only:         uv run po-agent run --site test --decide-only
 Real run:            uv run po-agent run --site test
 Supervised demo:     uv run po-agent demo --site test --headed [--until-check]   one PO, Enter before every write (decisions, 27 Oct 2026)
-Secrets pre-flight:  uv run po-agent preflight --site test|live [--client b1|summit]   secret names and ok / not set / malformed / store unavailable, never values; no login, no network; exit 2 if any is not ok (decisions, 20 Nov 2026, secrets pre-flight)
+Secrets pre-flight:  uv run po-agent preflight --site test|live [--client b1|summit|summit_variation]   secret names and ok / not set / malformed / store unavailable, never values; no login, no network; exit 2 if any is not ok (decisions, 20 Nov 2026, secrets pre-flight)
 Link probe:          uv run po-agent demo --site test --probe-link   opens Choose Project, searches, snapshots, selects nothing (decisions, 28 Oct 2026)
 Laptop extras:       --headed (watch the browser), --slow-mo 500, --detailed-log (JSON lines in logs/)
 Mac Mini (poagent):  scripts/macmini-run.sh run|spike|decide-only test|live [summit]   site required; fetch, enabled from config/<site>.toml (and Summit's client file) on main, production tag, sync, run, log, alert
@@ -231,7 +231,7 @@ NOTE  {"note_id": "...", "outcome": "booked|skipped|untouched|partial", "reason"
        "tokens_in": 0, "tokens_out": 0, "cost_aud": 0.0}
 ALERT <PARTIAL_WRITE|ACCURACY_BREACH|GUARD_REFUSAL|UNEXPECTED_SCREEN|MORE_PAGES|HOLD_LOST|LOGIN_FAILED|CONFIG|RUN_LOCK_STUCK> {"note_id": "...", "step": "W3", "detail": "<no PO data>"}
 SECRET {"name": "mysys_test_password", "status": "ok|not set|malformed|store unavailable"}   (preflight only)
-RUN_SUMMARY {"run_id": "...", "site": "test|live", "client": "b1|summit", "mode": "run|decide-only|spike|demo|preflight", "seen": 0, "eligible": 0,
+RUN_SUMMARY {"run_id": "...", "site": "test|live", "client": "b1|summit|summit_variation", "mode": "run|decide-only|spike|demo|preflight", "seen": 0, "eligible": 0,
        "booked": 0, "skipped": 0, "partial": 0, "duration_s": 0, "tokens_in": 0, "tokens_out": 0,
        "cost_aud": 0.0, "exit_code": 0}
 ```
@@ -513,7 +513,7 @@ There is **no test-site phase** for Summit (Joey, 23 Nov 2026: "forget about the
 |---|---|---|
 | `mysys/guard.py` | The same guard, denylist and allowlist | **Two new actions** `set_source_filter` (the Note Pool's Source select, `filter_source`, row 01/26) and `open_source_filter` (a CLICK on a visible select named `filter_source` only, in the scope the driver passes, the Note Pool panel, which loads its options; the guard's only click on a select; `spike` moves the pointer off the menu first, as `run` does; decisions, 27 Nov 2026, Source options load on open), and `unlink_assignee` (the Assignee block's `unlinkUser` Unlink only, for a `---` return; Guard additions; decisions, 27 Nov 2026, Summit `---` return by the Assignee Unlink): guard PRs, Joey's to merge (CLAUDE.md Must never #9). Nothing else in the guard changes: `set_locked_filter` already takes "Unlocked", `select_note_user` any user, `set_creator` any option that exists |
 | `mysys/driver.py`, `booking.py`, `wait.py` | Login, Note Pool, Note window, download, Projects search, W1-W5, every read-back, the Send Email control | No `b1` import and no client constant in `mysys/` (ADR-003 decision 3): the filters to set, the Source column read, the body rule, the Creator, the expected Documents file name and the return target come from the client profile or the `Proceed`. The Tasks read returns every task's name, status and Task Creator (`MySysLookup.project_tasks`, task 9.8); B1's duplicate check reads its Compaction Test ones |
-| `core/` | Run loop, run controls, output, trace, run lock, secrets, config | A client choice (`--client b1|summit`, default `b1`) next to the site; per-client secrets, lock, kill switch and caps (below) |
+| `core/` | Run loop, run controls, output, trace, run lock, secrets, config | A client choice (`--client b1|summit|summit_variation`, default `b1`) next to the site; per-client secrets, lock, kill switch and caps (below) |
 | `src/po_agent/summit/` (new, beside `b1/`) | Title rule, PDF rules (two readers), company table, creator rule, decision engine | All new; no browser code, as `b1/` |
 
 ### Which Notes (list level, no click)
@@ -826,6 +826,8 @@ As Summit's separate run, with these values:
 | Run lock, kill switch, stale-Note stop | its own: `state/run-live-summit_variation.lock`; site and client `enabled`; Agent 3's My Notes (any Pending row is stale) |
 | Mac Mini | its own launchd job at **:50**, 07:50-17:50 Monday-Friday Perth (Joey: "ok"); its own Healthchecks check (cron `50 7-17 * * 1-5`); alert issues `po-agent alert summit_variation <run_id>`; its own Playwright browsers folder. All Joey's, as Summit's (`docs/macmini-setup.md`) |
 | Run output | `RUN_SUMMARY` `"client": "summit_variation"`; one NOTE line per job, for Note A, shape unchanged, `po_number` the full PO |
+
+As built (task 10.2; decisions, 1 Dec 2026, Agent 3 client profile): `config/clients/summit_variation.toml` holds the values above, `enabled = false`, with the Note B domain as `request_sender_domain` (an `@` then a domain, so an address must end with it) and `max_peeks_per_run = 5` (jobs peeked, 10 Notes; a draft, set from V.2 and V.3 as Summit's S3). Each client file is validated by its own model, picked by its `client`; Agent 3's has no company table, no `any_assignee_before` and no `project_document_type`. Its secret pair, run lock, download folders (`po-agent-dl-summit_variation-<run_id>`, left alone by B1's and Summit's sweeps), kill switch, caps and account follow Summit's code paths. Until its run path is built (10.3, 10.9), a `summit_variation` spike or run that passes both kill switches stops `ALERT CONFIG` "client not built", exit 2, before its secrets are read or any browser opens (preflight still checks them); it never runs as B1 or Summit. Summit's agent accounts gain `Agent 3 (Summit Variations)` in `src/po_agent/summit/eligibility.py` (a test keeps it equal to Agent 3's file).
 
 ### Guard additions (their own PR; Joey merges, CLAUDE.md Must never #9)
 

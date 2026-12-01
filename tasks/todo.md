@@ -17,7 +17,8 @@ Build tasks 10.1-10.11, one PR each; Joey's steps V.0-V.5. B1 and Summit behavio
   - Done 30 Nov 2026: test site (Agent 3, Playwright CLI) and live read-only in the built-in pane, Joey clicking (decisions, 30 Nov 2026, V.0 live read-only screens). Not seen: Note B's Note Pool row and Agent 3's My Notes (A3-4, the V.2 spike). Open for 10.10: the owner control's element and live's hidden upload input (screen-map flags 4 and 6, one DevTools look by Joey).
 - [x] **10.1** Guard: Variation button, New Variation PO Number / Client Documents upload / Note / Submit, Active Stage owner, Assign Stage to select and Submit; denylist `complete` · step · high · **Joey merges**
   - Built 1 Dec 2026: nine pinned actions, a new `WRONG_SCOPE` refusal, `complete` a contains match ("Completed Layout" refused too; Joey: "一起擋（A）"; decisions, 1 Dec 2026, Agent 3 guard). `open_stage_owner` takes the owner name the caller read as its value (for 10.10). Proof: offline; B1 seam 2 queued by the advisor. For 10.10 (from the 10.1 review): a new Variation's Active Stage owner whose name holds a denylisted word is refused after V1's Submit, so V3 needs the partial-write ALERT path (or the owner read before V1); `set_variation_note` is pinned to a `textarea`, which live's New Variation form doesn't confirm (row 36 says textbox): a live `input` would be refused before the first Submit (safe), so 10.10's fake page and V.4 settle it.
-- [ ] **10.2** Client profile and `--client summit_variation` (live only, `enabled = false`); Summit's agent accounts gain Agent 3 · step · high
+- [x] **10.2** Client profile and `--client summit_variation` (live only, `enabled = false`); Summit's agent accounts gain Agent 3 · step · high
+  - Built 1 Dec 2026: `config/clients/summit_variation.toml` (`enabled = false`, `max_peeks_per_run = 5` draft for V.2/V.3), its own model, secrets, lock, download folders, kill switch, caps and account; a run past its kill switch stops ALERT CONFIG "client not built" until 10.3/10.9; Summit refuses an Agent 3 assignee (decisions, 1 Dec 2026, Agent 3 client profile). Proof: offline.
 - [ ] **10.3** The write path as a client choice (a job of two Notes) · step · refactor · high
 
 **Checkpoint V-A:** check green; Joey merged 10.1; B1 seam 2 green.
@@ -33,7 +34,9 @@ Build tasks 10.1-10.11, one PR each; Joey's steps V.0-V.5. B1 and Summit behavio
 
 **V-C Run, offline**
 - [ ] **10.9** Peek, decide-only, take and return for two Notes · step · high
+  - From 10.2 (review nit 1): `max_peeks_per_run` counts jobs peeked (SPEC: "for each job up to `max_peeks_per_run`"), so the run passes jobs, not Notes, to `cap_reached`; drop `cli.NOT_BUILT` and `client_for`'s refusal of `summit_variation` once its run path is built.
 - [ ] **10.10** The Variation writes V1-V5 · step · high
+  - From 10.2 (review nit 5): `core/trace.py` `Client` is `b1|summit`: add `summit_variation`, or Agent 3's `booked` events are dropped.
 - [ ] **10.11** Mac Mini wiring and runbook (:50) · step · medium · ask-first files
 
 **Checkpoint V-C:** every offline test SPEC lists green; B1 seam 2 booking cases green; `enabled = false`.
@@ -41,6 +44,7 @@ Build tasks 10.1-10.11, one PR each; Joey's steps V.0-V.5. B1 and Summit behavio
 **V-D Live, Joey** (each with its decisions entry; plan -> Joey's live steps V.1-V.5)
 - [ ] **V.1** Agent 3's secrets, pre-flight, My Notes empty · by hand
 - [ ] **V.2** Kill-switch PR, tag move, the spike (A3-4: a Note A and a Note B listed) · by hand
+  - Joey confirms `max_peeks_per_run` (10.2's draft is 5 jobs, about 10 Notes; review nit 1).
 - [ ] **V.3** Decide-only, every NOTE line read · by hand
 - [ ] **V.4** Booking run, cap 1, watched, each write checked in MySys · by hand
 - [ ] **V.5** launchd job and Healthchecks check, first hourly run watched · by hand

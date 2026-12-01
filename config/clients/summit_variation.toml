@@ -1,0 +1,20 @@
+# Agent 3's client profile: Summit variations (SPEC.md -> Agent 3: Summit
+# variations, The separate run; decisions, 30 Nov 2026, Agent 3: Summit
+# variations, and 1 Dec 2026, Agent 3 client profile). Client values only:
+# the live host, run window, trace and stale_read stay in config/live.toml;
+# the company table is Summit's (config/clients/summit.toml), never a copy.
+# No secrets here: Agent 3's pair comes from PO_AGENT_* env vars or keyring
+# at run time, set by Joey only.
+client = "summit_variation"
+sites = ["live"]                    # live only, no test-site phase (Joey, 30 Nov 2026)
+enabled = false                     # kill switch, with the site's; flipped on by its own PR (V.2)
+agent_user_name = "Agent 3 (Summit Variations)"
+source_filter = "support@prompteng.com.au"         # Note Pool Source filter (receiving mailbox)
+sender = "noreply@summithomesgroup.com.au"         # Note A (the PO): Source column must equal this
+request_sender_domain = "@summithomes.com.au"      # Note B (the request): Source must end with this
+locked_filter = "Unlocked"
+site_classification_owners = ["Punit Kerai", "Lalji Valani"]   # case a's stage owner (Joey: "100%")
+residential_stage_owner = "Benson Hui"
+request_note_assignee = "Benson Hui"
+max_notes_per_run = 1               # jobs booked per run (Joey: "ok"); raised only by its own PR
+max_peeks_per_run = 5               # jobs peeked per run (10 Notes); a draft, set from V.2 and V.3
