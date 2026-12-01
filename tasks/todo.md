@@ -27,7 +27,7 @@ Build tasks 10.1-10.11, one PR each; Joey's steps V.0-V.5. B1 and Summit behavio
 **V-B Decide, offline**
 - [x] **10.4** Agent 3 readers: items block, case a / case b / `NOT_RECERTIFICATION` · step · **review stop** · high
 - [ ] **10.5** Note Pool list: Note A, Note B, pairing, latest sent · step · high
-- [ ] **10.6** Tasks read for Variations: Owner, Variation button, Variation sub-rows (screen-map row 35) · step · high
+- [x] **10.6** Tasks read for Variations: Owner, Variation button, Variation sub-rows (screen-map row 35) · step · high
 - [ ] **10.7** Agent 3 decision engine and seam 1, `false PROCEED: 0` · step · high
 - [ ] **10.8** Agent 3 real-PO seam on Joey's 4 samples · step (laptop) · tests only
 
@@ -37,9 +37,11 @@ Build tasks 10.1-10.11, one PR each; Joey's steps V.0-V.5. B1 and Summit behavio
 - [ ] **10.9** Peek, decide-only, take and return for two Notes · step · high
   - From 10.2 (review nit 1): `max_peeks_per_run` counts jobs peeked (SPEC: "for each job up to `max_peeks_per_run`"), so the run passes jobs, not Notes, to `cap_reached`; drop `cli.NOT_BUILT` and `client_for`'s refusal of `summit_variation` once its run path is built.
   - From 10.3: drop `_note_loop`'s "two-Note job not built" refusal and open decide-only to the `variation` path; `_Progress` and `_return_after_stop` hold one Note: make them per job (take Note B then Note A, return both); a Note in two jobs (10.5's pairing should prevent it) is refused before any Note is opened; Agent 3's `jobs()` orders by latest sent Note A (the run keeps the client's order). The cap line "run cap reached: {left} notes left" counts jobs: name jobs for Agent 3 (10.3 review nit 1; B1's and Summit's text unchanged).
+  - From 10.6: the peek's Tasks read is `tasks.tasks_with_variations(driver.task_rows(window))`, taken from a settled table. `settled_project_tasks` settles on the Compaction Test numbers against the select's `[Compaction Test]` options, so a Summit project with none waits its full 15 s; settle Agent 3's read on its own target tasks (and, for 10.10, on the select's `↳ (tsk_<n> Variation) [<task>]` options), not on Compaction Test.
 - [ ] **10.10** The Variation writes V1-V5 · step · high
   - From 10.2 (review nit 5): `core/trace.py` `Client` is `b1|summit`: add `summit_variation`, or Agent 3's `booked` events are dropped.
   - From 10.3: drop `_note_loop`'s "Variation booker not built" refusal in the run that books and dispatch `_book` on `client.write_path()` (any other value still stops before the take).
+  - From 10.6: V1's recheck compares the re-read `TaskWithVariations` (task number, name, status, `variation_button`, Site Classification's `owner`) with the peek's; V2's "exactly one new sub-row" is the `variations` task numbers not in the peek's, read from a table settled on the new sub-row (the select lists Variations too).
 - [ ] **10.11** Mac Mini wiring and runbook (:50) · step · medium · ask-first files
 
 **Checkpoint V-C:** every offline test SPEC lists green; B1 seam 2 booking cases green; `enabled = false`.
