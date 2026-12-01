@@ -787,7 +787,7 @@ In this order. Any failure leaves **both** Notes untouched and prints one NOTE l
 | Already linked | both Note windows show Link to Project | `NOTE_ALREADY_LINKED` |
 | Attachment | Note A: exactly one `.pdf` | `NO_PDF`, `MULTIPLE_PDFS` |
 | PDF readable | both readers give text | `PDF_UNREADABLE` |
-| Case | case a or case b above, on both readers | `NOT_RECERTIFICATION` (new) |
+| Case | case a or case b above, on both readers | `NOT_RECERTIFICATION` (new) when neither reader finds one; one reader only: `READERS_DISAGREE` |
 | Readers agree | company line, PO and case equal on both | `READERS_DISAGREE` |
 | PO number | PDF PO = Note A title's PO; its part before `/` = Note B's client ref | `PO_MISMATCH` |
 | Company | Summit's company table: PDF company and title company known, project Company the same row | `COMPANY_UNKNOWN`, `COMPANY_MISMATCH` |
