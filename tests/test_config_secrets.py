@@ -231,6 +231,12 @@ def test_the_test_profile_keeps_its_own_values():
     assert config.project_document_type == "Client Documents"
 
 
+def test_the_test_site_agent_is_agent_1_b1_homes():
+    # The test site's account carries the live name too since Joey's test-site
+    # reset (decisions, 1 Dec 2026, test-site Agent 1 renamed).
+    assert load_config("test").agent_user_name == "Agent 1 (B1 Homes)"
+
+
 def test_load_config_reads_the_sites_own_file(tmp_path):
     (tmp_path / "live.toml").write_text(LIVE_TOML.read_text("utf-8"), "utf-8")
 

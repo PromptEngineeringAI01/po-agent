@@ -36,7 +36,7 @@ If it can't complete a PO safely, it sends the note back to the pool for a perso
 - **MySys** (third-party, browser only): Note Pool, Projects, Create New Task, Hold, Link to Project, Solved.
   - Live site: `prompt.mysys.com.au`
   - Test site: `test-prompt.mysys.com.au`
-- **Agent account:** "Agent 1 (B1 Homes)" on live (renamed from "Agent 1 (MySys Only)" on 30 Nov 2026; the test site keeps "Agent 1 (MySys Only)"). It can't delete anything, and it has every permission the workflow needs.
+- **Agent account:** "Agent 1 (B1 Homes)" (renamed from "Agent 1 (MySys Only)" on live on 30 Nov 2026 and on the test site on 1 Dec 2026). It can't delete anything, and it has every permission the workflow needs.
 
 ## Constraints
 
@@ -78,7 +78,7 @@ For testing only, Joey plays B1 Homes and places the trial PO requests (real B1 
 |---|---|---|
 | Pool to filter | PO Allocation Pool | **Agent Pool** |
 | Note title | `[B1 Homes] Order 2609034B/048` | Email body text, e.g. `Please find attached Purchase Order / Quotation file 2609034B_048_1.pdf` |
-| Note source | Sender's email (scottparkgroup.com.au) | Agent 1 (MySys Only), because Joey creates the notes |
+| Note source | Sender's email (scottparkgroup.com.au) | Agent 1 (B1 Homes) ("Agent 1 (MySys Only)" before 1 Dec 2026), because Joey creates the notes |
 | "Send Email Notification" | Unticked by agent | Ticked by default; agent unticks |
 
 Test POs and projects:
