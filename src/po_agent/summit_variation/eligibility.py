@@ -11,11 +11,15 @@ rows of page 1:
   (`request_sender`, the one rule open question A3-4 may correct), title
   starting `AMENDED REPORT` holding exactly one run of exactly 6 digits:
   the client ref.
-- Paired when Note B's client ref equals Note A's PO before its first `/`.
+- Paired when Note B's client ref equals Note A's PO before its first `/`
+  and their Dates are at most 2 hours apart, either order (Joey, 1 Dec
+  2026); further apart, both untouched, as unpaired.
 - Repeats: of the Note As with one client ref, and of the Note Bs with one,
   the latest sent (the list's Date, the email's received time) is the
-  job's; the older copies stay untouched. Two at the latest Date, or a copy
-  whose Date can't be read: the whole group untouched.
+  job's; the older copies stay untouched. Note As with different POs
+  under one client ref are one group: the latest PO wins (Joey, 1 Dec
+  2026). Two at the latest Date, or a copy whose Date can't be read: the
+  whole group untouched.
 - The chosen Note A and Note B must each read Project `---` and Assignee
   `---` (no first-run exception): a latest copy a person has picked up or
   linked leaves the job untouched, never an older copy booked instead.
@@ -24,7 +28,7 @@ Jobs come latest sent Note A first. Anything else: untouched, no NOTE line.
 
 import re
 from collections.abc import Sequence
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import NamedTuple
 
 from po_agent.core.client import EligibleNote
@@ -32,6 +36,9 @@ from po_agent.core.models import NotePoolRow
 from po_agent.summit.eligibility import UNASSIGNED, title_po
 
 REQUEST_TITLE_START = "AMENDED REPORT"
+# Note A and Note B pair only when their Dates are at most this far apart,
+# either order, 2:00 exactly included (Joey, 1 Dec 2026: "within 2 hours").
+PAIR_WINDOW = timedelta(hours=2)
 # A run of exactly 6 digits: no digit on either side.
 _SIX_DIGITS = re.compile(r"(?<![0-9])[0-9]{6}(?![0-9])")
 # The Date cell, "1 Dec 2026 09:15" (screen-map row 01): a 24-hour clock
@@ -146,6 +153,8 @@ def pairs(
         note_b = _latest(requests.get(ref, ()))
         if note_a is None or note_b is None:
             continue
+        if abs(note_a[0] - note_b[0]) > PAIR_WINDOW:
+            continue  # never an older copy inside the window instead
         found.append((note_a, note_b[1], ref))
     # Latest sent Note A first; one minute shared by two jobs: newer ID first.
     found.sort(
