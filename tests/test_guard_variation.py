@@ -802,10 +802,16 @@ def test_an_owner_reading_complete_is_refused(page, guard):
 
 @pytest.mark.parametrize("action", ["open_new_task_detail", "open_variation_detail"])
 def test_a_details_cell_reading_completed_layout_is_refused(page, guard, action):
+    # Under a Variation sub-row's header, so open_variation_detail's pin holds
+    # and only the denylist refuses it.
     page.set_content(
         window(
             "pln_10001 Fake Homes 1 Example Street",
             "<table><tbody>"
+            + header(
+                '<span class="badge">Variation</span> '
+                "<span>(tsk_200101 Variation)</span> " + button("Unassign")
+            )
             + details("Completed Layout", "Certification Passed")
             + "</tbody></table>",
         )
