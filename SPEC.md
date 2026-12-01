@@ -1,6 +1,6 @@
 # Spec: PO Agent MVP (test site, run on the office Mac Mini)
 
-**Status:** **Approved by Joey, 15 Oct 2026** · v1.90 (history: docs/spec-changelog.md)
+**Status:** **Approved by Joey, 15 Oct 2026** · v1.91 (history: docs/spec-changelog.md)
 **Active spec.** Build this first. The full v1 design stays in `docs/specs/spec.md` and is built after the MVP has proved the agent works (roadmap phase 2).
 **Built from:** `docs/intent.md`, `docs/decisions.md` (wins if anything disagrees), `docs/specs/spec.md` v1.2, `docs/specs/ADR-001-po-agent-architecture.md` (Accepted), `docs/specs/ADR-002-po-agent-hosting.md` (Accepted, CEO decision 3, 15 Oct 2026).
 
@@ -165,6 +165,8 @@ src/po_agent/
     company.py                  a company name or alias -> its creator-table row (trimmed, case-insensitive, whole name)
     decision.py                 Summit's decision engine = seam 1; no browser code (calls the project lookup it is given)
     models.py                   SummitProceed (the full PO, original assignee, previous task, the Documents names)
+  summit_variation/             Agent 3's rules (Summit variations); no browser code, as summit/
+    reader_rules.py             Note A's PDF patterns on both code readers' text: Summit's company line and PO, the items block's case a / case b (task 10.4)
 config/test.toml                test-site profile; no secrets
 config/live.toml                live profile; no secrets; ask-first for Claude (protect_paths)
 config/clients/summit.toml      Summit's client values and creator table (Client 2 -> The separate run); no secrets
@@ -773,6 +775,8 @@ Read the same way on both readers' text (Joey's 4 samples, `private/summit_varia
   - **Case a:** that item and exactly one more, `SITE REPORT`. Two Variations: Site Classification & Footing Details, then Residential Analysis (Joey's order).
   - Anything else (no re-certification item, any other priced item such as `COMPACTION TEST`, an item twice) is `NOT_RECERTIFICATION` (Joey: "it will always be re-certification, case a or b only"; anything else is never booked). Words matched in capitals, whole line start only, as Summit's compaction rule (Joey: "yes").
   - The pypdf layout glues price and unit to the name (`50.00EASITE REPORT`), as Summit compaction's; one reader finding a different case is `READERS_DISAGREE`.
+
+As built (task 10.4; decisions, 1 Dec 2026, Agent 3 readers): `summit_variation/reader_rules.py`. A priced row is any line in the block holding an amount (digits, a point, two digits); its name is read only in pdfplumber's `<name> <quantity> <unit> <price> <total>` or pypdf's `<quantity> <price> <total><unit><name>`, and must be exactly `STRUCTURAL DRAWINGS` or `SITE REPORT`, else it is another item (an odd layout never hides one). The re-certification line is a description line under the `STRUCTURAL DRAWINGS` row starting `RE-CERTIFICATION` then a space or the line's end. Case a takes the two items in either order. Neither reader finding case a or b is `NOT_RECERTIFICATION`; one reader finding a case the other doesn't, or a different one, is `READERS_DISAGREE` (as Summit's `NOT_COMPACTION`). Both readers agree on Joey's 4 samples: 3 case b, 1 case a.
 
 ### Decision checks and skip reasons
 

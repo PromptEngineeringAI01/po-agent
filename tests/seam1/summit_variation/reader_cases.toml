@@ -1,0 +1,265 @@
+# Agent 3 seam-1 reader cases (task 10.4; SPEC.md -> Agent 3: Summit
+# variations, PDF patterns). Fake values only: the PO 123456/020/03 (and
+# 654321/030/04 for a second one), fake supplier, street and phone lines.
+# Never a real Summit PO, client ref, address, title or body (SPEC.md ->
+# Agent 3 real data).
+#
+# [po] is one fake case-b PO (the re-certification item alone) as each
+# reader reads it. The layouts follow Joey's 4 sample POs, looked at as
+# masked shapes only: the company line on top, "Purchase Order No: <PO>"
+# under it, a DESCRIPTION header, an ITEM DESCRIPTION line, then the items
+# (a priced row and the description lines under it), then the totals.
+# pdfplumber keeps a row together, name first ("STRUCTURAL DRAWINGS 1.000
+# EA 99.00 99.00"), and runs note text onto the Sub Total line; pypdf reads
+# the columns apart, so the row starts with the quantity and glues the
+# unit and the name onto the total ("1.000  99.00 99.00EASTRUCTURAL
+# DRAWINGS"), and GST comes before the Total lines.
+#
+# A [[case]] changes only what it mutates. Each list holds [old, new] pairs
+# and each old must occur in the text it changes: pdf_replace changes both
+# texts (a change to the PDF itself), plumber_replace only pdfplumber's,
+# pypdf_replace only pypdf's (one reader reading the PDF differently);
+# empty names the reader that reads no text at all.
+#
+# expect_skip is check_pdf()'s skip reason; without it, the case expects the
+# reading: expect_company, expect_po and expect_case ("a" or "b"), written
+# out from SPEC, never computed. SPEC's names: case b is the
+# re-certification item alone (one Variation, Residential Analysis); case a
+# is that item and one SITE REPORT item (two Variations).
+
+[po]
+plumber = """
+Summit Homes Group
+Purchase Order No: 123456/020/03
+Fake heading words around a Purchase Order phrase
+To: Fake Supplier Order Date:01/01/2026
+Fake Engineering Pty Ltd
+Phone 00-000-000-000 Fake Road Fakeville 6999
+Email: fake@example.invalid Fake words
+DESCRIPTION Supplier Code Quantity Unit Unit Price Tax Total
+ITEM DESCRIPTION
+STRUCTURAL DRAWINGS 1.000 EA 99.00 99.00
+RE-CERTIFICATION SINGLE STOREY
+* HOME OR UNIT
+* VARIATION ONLY
+Fake note words for the supplier Sub Total: $99.00
+Fake words GST: $9.90
+Summit Homes 10 / 2 Fake Street Fakeville - 0000 0000 Order Total: $108.90
+Site Contact: Fake Person Job: Lot 100000
+Fake terms apply. Purchase Order fake terms
+"""
+pypdf = """
+Summit Homes Group
+Purchase Order No: 123456/020/03
+Fake heading words around a Purchase Order phrase
+Order Date:01/01/2026
+Fake Engineering Pty Ltd
+Fake Road Fakeville 6999
+To: Fake Supplier
+Phone 00-000-000-000
+Email: fake@example.invalid
+DESCRIPTION Quantity Unit Price Tax Total Supplier Code
+ITEM DESCRIPTION
+1.000  99.00 99.00EASTRUCTURAL DRAWINGS
+RE-CERTIFICATION SINGLE STOREY
+* HOME OR UNIT
+* VARIATION ONLY
+$99.00Sub Total:
+GST:
+Order Total:
+$9.90
+$108.90
+Fake note words for the supplier
+Fake words
+Summit Homes 10 / 2 Fake Street Fakeville - 0000 0000
+Site Contact: Fake Person
+Job: Lot 100000
+Fake terms apply. Purchase Order fake terms
+"""
+
+# --- the two cases ---
+
+[[case]]
+id = "case-b-recertification-alone"
+expect_company = "Summit Homes Group"
+expect_po = "123456/020/03"
+expect_case = "b"
+
+[[case]]
+id = "case-a-recertification-and-site-report"
+plumber_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\nSITE REPORT 1.000 EA 50.00 50.00\n"]]
+pypdf_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\n1.000  50.00 50.00EASITE REPORT\n"]]
+expect_company = "Summit Homes Group"
+expect_po = "123456/020/03"
+expect_case = "a"
+
+[[case]]
+id = "case-a-site-report-listed-first"
+plumber_replace = [["ITEM DESCRIPTION\n", "ITEM DESCRIPTION\nSITE REPORT 1.000 EA 50.00 50.00\n"]]
+pypdf_replace = [["ITEM DESCRIPTION\n", "ITEM DESCRIPTION\n1.000  50.00 50.00EASITE REPORT\n"]]
+expect_company = "Summit Homes Group"
+expect_po = "123456/020/03"
+expect_case = "a"
+
+[[case]]
+id = "case-a-description-lines-under-the-site-report-too"
+plumber_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\nSITE REPORT 1.000 EA 50.00 50.00\nFAKE SITE WORDS\n"]]
+pypdf_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\n1.000  50.00 50.00EASITE REPORT\nFAKE SITE WORDS\n"]]
+expect_company = "Summit Homes Group"
+expect_po = "123456/020/03"
+expect_case = "a"
+
+# --- not re-certification: any other item, an item twice, no item ---
+
+[[case]]
+id = "a-compaction-item-alone"
+pdf_replace = [
+  ["STRUCTURAL DRAWINGS", "COMPACTION TEST"],
+  ["RE-CERTIFICATION SINGLE STOREY\n* HOME OR UNIT\n* VARIATION ONLY\n", ""],
+]
+expect_skip = "NOT_RECERTIFICATION"
+
+[[case]]
+id = "a-compaction-item-beside-the-recertification"
+plumber_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\nCOMPACTION TEST 1.000 EA 50.00 50.00\n"]]
+pypdf_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\n1.000  50.00 50.00EACOMPACTION TEST\n"]]
+expect_skip = "NOT_RECERTIFICATION"
+
+[[case]]
+id = "an-extra-priced-item-beside-case-a"
+plumber_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\nSITE REPORT 1.000 EA 50.00 50.00\nFAKE OTHER ITEM 1.000 EA 20.00 20.00\n"]]
+pypdf_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\n1.000  50.00 50.00EASITE REPORT\n1.000  20.00 20.00EAFAKE OTHER ITEM\n"]]
+expect_skip = "NOT_RECERTIFICATION"
+
+[[case]]
+id = "an-extra-item-whose-name-has-more-words"
+plumber_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\nSITE REPORT EXTRA 1.000 EA 50.00 50.00\n"]]
+pypdf_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\n1.000  50.00 50.00EASITE REPORT EXTRA\n"]]
+expect_skip = "NOT_RECERTIFICATION"
+
+[[case]]
+id = "a-priced-line-in-neither-layout-is-another-item"
+pdf_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\nSITE REPORT 50.00\n"]]
+expect_skip = "NOT_RECERTIFICATION"
+
+[[case]]
+id = "the-recertification-item-twice"
+plumber_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\nSTRUCTURAL DRAWINGS 1.000 EA 99.00 99.00\nRE-CERTIFICATION SINGLE STOREY\n"]]
+pypdf_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\n1.000  99.00 99.00EASTRUCTURAL DRAWINGS\nRE-CERTIFICATION SINGLE STOREY\n"]]
+expect_skip = "NOT_RECERTIFICATION"
+
+[[case]]
+id = "the-site-report-twice"
+plumber_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\nSITE REPORT 1.000 EA 50.00 50.00\nSITE REPORT 1.000 EA 50.00 50.00\n"]]
+pypdf_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\n1.000  50.00 50.00EASITE REPORT\n1.000  50.00 50.00EASITE REPORT\n"]]
+expect_skip = "NOT_RECERTIFICATION"
+
+[[case]]
+id = "a-site-report-without-the-recertification"
+pdf_replace = [["RE-CERTIFICATION SINGLE STOREY\n* HOME OR UNIT\n* VARIATION ONLY\n", ""]]
+plumber_replace = [["STRUCTURAL DRAWINGS 1.000 EA 99.00 99.00", "SITE REPORT 1.000 EA 50.00 50.00"]]
+pypdf_replace = [["1.000  99.00 99.00EASTRUCTURAL DRAWINGS", "1.000  50.00 50.00EASITE REPORT"]]
+expect_skip = "NOT_RECERTIFICATION"
+
+[[case]]
+id = "structural-drawings-without-a-recertification-line"
+pdf_replace = [["RE-CERTIFICATION SINGLE STOREY", "NEW DESIGN SINGLE STOREY"]]
+expect_skip = "NOT_RECERTIFICATION"
+
+[[case]]
+id = "no-description-header"
+pdf_replace = [
+  ["DESCRIPTION Supplier Code", "Fake Supplier Code"],
+  ["DESCRIPTION Quantity", "Fake Quantity"],
+  ["ITEM DESCRIPTION", "ITEM WORDS"],
+]
+expect_skip = "NOT_RECERTIFICATION"
+
+# --- RE-CERTIFICATION anywhere but a description line's start ---
+
+[[case]]
+id = "recertification-inside-a-note-line"
+pdf_replace = [["RE-CERTIFICATION SINGLE STOREY", "NOTE: RE-CERTIFICATION SINGLE STOREY"]]
+expect_skip = "NOT_RECERTIFICATION"
+
+[[case]]
+id = "recertification-in-lower-case"
+pdf_replace = [["RE-CERTIFICATION SINGLE STOREY", "Re-certification single storey"]]
+expect_skip = "NOT_RECERTIFICATION"
+
+[[case]]
+id = "recertification-run-on-to-another-word"
+pdf_replace = [["RE-CERTIFICATION SINGLE STOREY", "RE-CERTIFICATIONS PENDING"]]
+expect_skip = "NOT_RECERTIFICATION"
+
+[[case]]
+id = "recertification-only-above-the-first-item"
+pdf_replace = [
+  ["RE-CERTIFICATION SINGLE STOREY\n* HOME", "NEW DESIGN SINGLE STOREY\n* HOME"],
+  ["ITEM DESCRIPTION\n", "ITEM DESCRIPTION\nRE-CERTIFICATION SINGLE STOREY\n"],
+]
+expect_skip = "NOT_RECERTIFICATION"
+
+[[case]]
+id = "recertification-only-under-the-site-report"
+pdf_replace = [["RE-CERTIFICATION SINGLE STOREY\n* HOME", "NEW DESIGN SINGLE STOREY\n* HOME"]]
+plumber_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\nSITE REPORT 1.000 EA 50.00 50.00\nRE-CERTIFICATION SINGLE STOREY\n"]]
+pypdf_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\n1.000  50.00 50.00EASITE REPORT\nRE-CERTIFICATION SINGLE STOREY\n"]]
+expect_skip = "NOT_RECERTIFICATION"
+
+[[case]]
+id = "recertification-only-under-the-totals"
+pdf_replace = [
+  ["RE-CERTIFICATION SINGLE STOREY\n* HOME", "NEW DESIGN SINGLE STOREY\n* HOME"],
+  ["Fake terms apply.", "RE-CERTIFICATION SINGLE STOREY\nFake terms apply."],
+]
+expect_skip = "NOT_RECERTIFICATION"
+
+# --- each reader's layout: one reader reading a different case ---
+
+[[case]]
+id = "only-pypdf-reads-the-site-report"
+pypdf_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\n1.000  50.00 50.00EASITE REPORT\n"]]
+expect_skip = "READERS_DISAGREE"
+
+[[case]]
+id = "only-pdfplumber-reads-the-site-report"
+plumber_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\nSITE REPORT 1.000 EA 50.00 50.00\n"]]
+expect_skip = "READERS_DISAGREE"
+
+[[case]]
+id = "only-pdfplumber-reads-a-case"
+pypdf_replace = [["RE-CERTIFICATION SINGLE STOREY", "NEW DESIGN SINGLE STOREY"]]
+expect_skip = "READERS_DISAGREE"
+
+[[case]]
+id = "only-pypdf-reads-a-case"
+plumber_replace = [["STRUCTURAL DRAWINGS 1.000", "COMPACTION TEST 1.000"]]
+expect_skip = "READERS_DISAGREE"
+
+[[case]]
+id = "readers-disagree-po"
+pypdf_replace = [["123456/020/03", "654321/030/04"]]
+expect_skip = "READERS_DISAGREE"
+
+[[case]]
+id = "readers-disagree-company"
+pypdf_replace = [["Summit Homes Group\nPurchase", "Summit Homes Fake\nPurchase"]]
+expect_skip = "READERS_DISAGREE"
+
+# --- the rows before and after the case: Summit's ---
+
+[[case]]
+id = "plumber-reads-no-text"
+empty = "plumber"
+expect_skip = "PDF_UNREADABLE"
+
+[[case]]
+id = "pypdf-reads-no-text"
+empty = "pypdf"
+expect_skip = "PDF_UNREADABLE"
+
+[[case]]
+id = "po-malformed-on-both"
+pdf_replace = [["123456/020/03", "123456-020-03"]]
+expect_skip = "PO_MISMATCH"

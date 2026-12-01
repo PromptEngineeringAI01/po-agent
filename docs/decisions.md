@@ -58,6 +58,20 @@ Source of truth for decisions behind `docs/intent.md`, `SPEC.md` (MVP) and `docs
 
 After `tasks/plan.md` is approved (the freeze point), add a dated entry here for every change to what the agent does in MySys or prints in its run output, and for anything that loosens a safety control, in the same commit as the `SPEC.md` changes (`tasks/plan.md` only when a task's plan changes; 5 Nov 2026). Tightening a dev-tooling rule needs only a clear commit message (24 Oct 2026, below).
 
+## 1 Dec 2026 - Agent 3 readers: case a, case b and `NOT_RECERTIFICATION` (task 10.4; carries out 30 Nov 2026, Agent 3: Summit variations; loosens nothing)
+
+- **What:** `src/po_agent/summit_variation/reader_rules.py` reads Note A's PDF on both code readers' text (B1's `PdfTexts`): the company line and the `Purchase Order No:` value by Summit's rules (`summit.reader_rules.read_text`, by import, never a copy), and the case the items block holds (SPEC -> Agent 3, PDF patterns). `check_pdf` applies SPEC's PDF rows in order: a reader with no text -> `PDF_UNREADABLE`; neither reader finds case a or case b -> `NOT_RECERTIFICATION`; the company, PO or case differs between the readers (one reader finding a case the other doesn't included, as Summit's `NOT_COMPACTION`) -> `READERS_DISAGREE`; no single well-formed PO -> `PO_MISMATCH`.
+- **Rules pinned** (Claude's reading of SPEC, on Joey's 4 samples as masked shapes; the safe side wherever SPEC is silent):
+  - The block is Summit's: after the first line starting `DESCRIPTION`, before the first line holding `Total:` or `GST:`.
+  - A **priced row** is any line in the block holding an amount (digits, a point, two digits). Its name is read only in the two layouts the samples show: pdfplumber's `<name> <quantity> <unit> <price> <total>` and pypdf's `<quantity> <price> <total><unit><name>` (the unit, 1-4 capitals, glued to the name). A priced row in neither layout, or of any other name, is another item, so an odd layout or a stray amount never hides an extra item: `NOT_RECERTIFICATION`.
+  - Names match exactly: `STRUCTURAL DRAWINGS` (with more words, it is another item), `SITE REPORT`.
+  - The re-certification line is a description line under the `STRUCTURAL DRAWINGS` row that starts `RE-CERTIFICATION`, in capitals, followed by a space or the line's end. The word inside a line, in lower case, run on to another word, above the first priced row, under the site report or under the totals never counts.
+  - **Case b** (one Variation): that item alone. **Case a** (two Variations): that item and one `SITE REPORT`, in either order (SPEC gives none; the order of the writes is the decision engine's). The site report may have description lines of its own. Anything else, an item twice included, is `NOT_RECERTIFICATION`.
+- **New skip reason:** `NOT_RECERTIFICATION` joins `SkipReason` in `core/models.py` (SPEC's "(new)"); the trace's outcome set follows it. `tests/test_models.py`'s skip-reason set gains it in this `test:` commit.
+- **Checked:** Joey's 4 samples (laptop, counts only): both readers agree on every field of all 4; 3 case b, 1 case a, as SPEC records; each PO equals its file name's.
+- **Run output and MySys:** unchanged; nothing calls these rules until the Agent 3 decision engine (10.7). Summit's readers are unchanged, and a test shows a case-a PO still reads `NOT_COMPACTION` in Summit's (Agent 2 leaves Note A untouched).
+- **Carried in:** `SPEC.md` v1.91 (Project Structure `summit_variation/` rows; Agent 3, PDF patterns "As built"); `docs/spec-changelog.md`; tests in `tests/seam1/summit_variation/`.
+
 ## 1 Dec 2026 - Agent 3 client profile and `--client summit_variation` (task 10.2; carries out 30 Nov 2026, Agent 3: Summit variations; loosens nothing)
 
 - **Why:** Agent 3 is a separate live-only run with its own login (SPEC -> Agent 3, The separate run). Its run path is built later (10.3, 10.9); this task gives it the config and plumbing every run passes first.
