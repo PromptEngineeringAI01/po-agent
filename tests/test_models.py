@@ -42,7 +42,7 @@ def proceed(**overrides: object) -> B1Proceed:
     return B1Proceed(**values)  # type: ignore[arg-type]
 
 
-# --- SkipReason: docs/specs/spec.md section 3 and SPEC.md -> Client 2 ---
+# --- SkipReason: docs/specs/spec.md section 3, SPEC.md -> Client 2 and Agent 3 ---
 
 
 def test_skip_reasons_are_exactly_the_spec_table() -> None:
@@ -66,6 +66,8 @@ def test_skip_reasons_are_exactly_the_spec_table() -> None:
         "COMPANY_UNKNOWN",
         "COMPANY_MISMATCH",
         "CREATOR_UNKNOWN",
+        # Agent 3's (SPEC.md -> Agent 3, Decision checks; task 10.4).
+        "NOT_RECERTIFICATION",
     }
 
 
