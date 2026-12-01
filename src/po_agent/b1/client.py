@@ -9,7 +9,7 @@ from re import Pattern
 from po_agent.b1 import decision, readers
 from po_agent.b1 import reader_rules as rules
 from po_agent.b1.decision import TitleRule
-from po_agent.core.client import EligibleNote
+from po_agent.core.client import TASK, EligibleNote, Job, WritePath, one_note_jobs
 from po_agent.core.config import Config
 from po_agent.core.models import (
     MySysLookup,
@@ -46,6 +46,9 @@ class B1Client:
     def eligible(self, rows: Sequence[NotePoolRow]) -> tuple[EligibleNote, ...]:
         return eligible_notes(rows, self.config.title_rule, self.config.pool_name)
 
+    def jobs(self, rows: Sequence[NotePoolRow]) -> tuple[Job, ...]:
+        return one_note_jobs(self.eligible(rows))  # one Note each, newest first
+
     def po_number(self, note: EligibleNote) -> str:
         return f"{note.internal_no}/{rules.PO_SUFFIX}"
 
@@ -81,3 +84,6 @@ class B1Client:
 
     def return_target(self, original: str) -> str:
         return self.config.pool_name  # the pool, whoever had it before
+
+    def write_path(self) -> WritePath:
+        return TASK  # the shared W1-W5 booker

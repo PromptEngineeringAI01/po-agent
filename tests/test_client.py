@@ -26,20 +26,23 @@ from po_agent.core.config import CONFIG_DIR, load_config, parse_client
 from po_agent.summit.client import SummitClient
 
 # The plan's list (9.4) of what the run loop asks a client, one member per
-# SPEC difference: the Note Pool filters; list eligibility (it reads the
-# Source cell once 9.11 reads it); the PO a NOTE line shows; the body rule;
-# the project rule (the client judges what the driver reads); the decision,
-# whose Proceed carries the Creator and the Documents file name; the W2
-# Documents Type; and the return target.
+# SPEC difference: the Note Pool filters; the jobs, from list eligibility
+# (it reads the Source cell once 9.11 reads it; a job of one Note for B1 and
+# Summit, of two for Agent 3: task 10.3); the PO a NOTE line shows; the body
+# rule; the project rule (the client judges what the driver reads); the
+# decision, whose Proceed carries the Creator and the Documents file name;
+# the W2 Documents Type; the return target; and the write path (task 10.3:
+# B1 and Summit the shared W1-W5 booker, Agent 3 the Variation booker).
 MEMBERS = {
     "filters",
-    "eligible",
+    "jobs",
     "po_number",
     "body_rule",
     "project_rule",
     "decide",
     "document_type",
     "return_target",
+    "write_path",
 }
 
 

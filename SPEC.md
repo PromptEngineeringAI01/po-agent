@@ -1,6 +1,6 @@
 # Spec: PO Agent MVP (test site, run on the office Mac Mini)
 
-**Status:** **Approved by Joey, 15 Oct 2026** · v1.91 (history: docs/spec-changelog.md)
+**Status:** **Approved by Joey, 15 Oct 2026** · v1.92 (history: docs/spec-changelog.md)
 **Active spec.** Build this first. The full v1 design stays in `docs/specs/spec.md` and is built after the MVP has proved the agent works (roadmap phase 2).
 **Built from:** `docs/intent.md`, `docs/decisions.md` (wins if anything disagrees), `docs/specs/spec.md` v1.2, `docs/specs/ADR-001-po-agent-architecture.md` (Accepted), `docs/specs/ADR-002-po-agent-hosting.md` (Accepted, CEO decision 3, 15 Oct 2026).
 
@@ -138,8 +138,8 @@ src/po_agent/
     output.py                   the ONLY module that prints (stdout contract below)
     runlog.py                   detailed JSON-lines log to logs/ (only with --detailed-log), its one traceback writer; feeds the trace
     trace.py                    the safe trace (7.3): allowlisted fields only, one file per day, 90 days
-    run.py                      Note loop, RUN_SUMMARY; asks the run's client (client.py), imports no client package
-    client.py                   the client interface (task 9.4; ADR-003 decision 2): Note Pool filters, list eligibility, NOTE line PO, body rule, project rule, decide, Documents Type, return target; core/ imports no client package except demo.py (tests/test_mysys_client_free.py)
+    run.py                      Note loop over the client's jobs, RUN_SUMMARY; asks the run's client (client.py), imports no client package
+    client.py                   the client interface (task 9.4; ADR-003 decision 2): Note Pool filters, jobs from list eligibility (one Note or two, task 10.3), NOTE line PO, body rule, project rule, decide, Documents Type, return target, write path (task 10.3); core/ imports no client package except demo.py (tests/test_mysys_client_free.py)
     demo.py                     supervised demo: one trial PO, Enter before every write (decisions, 27 Oct 2026)
     controls.py                 kill switch, Perth window, run cap, before_write, assignee check, stale-Note stop
     errors.py                   typed errors, their exit codes and ALERT kinds
@@ -182,6 +182,7 @@ private/                        GIT-IGNORED, laptop only: real data
   captures/                     Playwright CLI snapshots and screenshots (test), live screenshots
 docs/                           intent, decisions, workflow, Mac Mini setup, screen map, v1 spec pack
 .claude/settings.json, hooks/   permissions (incl. the Playwright CLI deny list; routine git and gh allowed, data-deleting git and gh api writes denied, other risky git and gh ask, decisions 19 Nov 2026) and hooks (added in M1; protect_paths writes outside the repo only to ~/.claude/plans/, the project memory folder, <temp>/claude/ and the desktop app's side-session notes folder (decisions, 24 Nov 2026); inside a Claude Code worktree at .claude/worktrees/<name>/ the repo rules apply from that worktree's root, decisions 30 Oct 2026)
+.claude/agents/                 sub-agents: pr-reviewer (high-risk second-model review), doc-reader (the advisor's read-only reader; tests/test_agents.py)
 .playwright/cli.config.json     Playwright CLI config for screen mapping (in-memory profile, live origin blocked)
 .github/workflows/check.yml     CI: uv sync --locked, check, gitleaks; no secrets
 ```
@@ -830,6 +831,8 @@ As Summit's separate run, with these values:
 | Run output | `RUN_SUMMARY` `"client": "summit_variation"`; one NOTE line per job, for Note A, shape unchanged, `po_number` the full PO |
 
 As built (task 10.2; decisions, 1 Dec 2026, Agent 3 client profile): `config/clients/summit_variation.toml` holds the values above, `enabled = false`, with the Note B domain as `request_sender_domain` (an `@` then a domain, so an address must end with it) and `max_peeks_per_run = 5` (jobs peeked, 10 Notes; a draft, set from V.2 and V.3 as Summit's S3). Each client file is validated by its own model, picked by its `client`; Agent 3's has no company table, no `any_assignee_before` and no `project_document_type`. Its secret pair, run lock, download folders (`po-agent-dl-summit_variation-<run_id>`, left alone by B1's and Summit's sweeps), kill switch, caps and account follow Summit's code paths. Until its run path is built (10.3, 10.9), a `summit_variation` spike or run that passes both kill switches stops `ALERT CONFIG` "client not built", exit 2, before its secrets are read or any browser opens (preflight still checks them); it never runs as B1 or Summit. Summit's agent accounts gain `Agent 3 (Summit Variations)` in `src/po_agent/summit/eligibility.py` (a test keeps it equal to Agent 3's file).
+
+As built (task 10.3; decisions, 1 Dec 2026, the write path as a client choice): the client interface hands the run loop jobs and names its write path. A job is the Note its NOTE line names (Note A) and, for Agent 3, the other Note (Note B), never the same Note; the run loop keeps the client's order. B1 and Summit: one Note per job, newest first by Note ID, write path `task` (the shared W1-W5 booker), unchanged. Agent 3: write path `variation`. Until 10.9 and 10.10, decide-only and the run that books refuse any write path but `task` before login, and a job of two Notes right after the Note Pool read, before any Note is opened: `ALERT CONFIG` "Variation booker not built" or "two-Note job not built", exit 2. The spike counts a job of two Notes once.
 
 ### Guard additions (their own PR; Joey merges, CLAUDE.md Must never #9)
 
