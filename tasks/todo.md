@@ -34,7 +34,9 @@ Build tasks 10.1-10.11, one PR each; Joey's steps V.0-V.5. B1 and Summit behavio
 
 **V-C Run, offline**
 - [ ] **10.9** Peek, decide-only, take and return for two Notes · step · high
+  - From 10.2 (review nit 1): `max_peeks_per_run` counts jobs peeked (SPEC: "for each job up to `max_peeks_per_run`"), so the run passes jobs, not Notes, to `cap_reached`; drop `cli.NOT_BUILT` and `client_for`'s refusal of `summit_variation` once its run path is built.
 - [ ] **10.10** The Variation writes V1-V5 · step · high
+  - From 10.2 (review nit 5): `core/trace.py` `Client` is `b1|summit`: add `summit_variation`, or Agent 3's `booked` events are dropped.
 - [ ] **10.11** Mac Mini wiring and runbook (:50) · step · medium · ask-first files
 
 **Checkpoint V-C:** every offline test SPEC lists green; B1 seam 2 booking cases green; `enabled = false`.
@@ -42,6 +44,7 @@ Build tasks 10.1-10.11, one PR each; Joey's steps V.0-V.5. B1 and Summit behavio
 **V-D Live, Joey** (each with its decisions entry; plan -> Joey's live steps V.1-V.5)
 - [ ] **V.1** Agent 3's secrets, pre-flight, My Notes empty · by hand
 - [ ] **V.2** Kill-switch PR, tag move, the spike (A3-4: a Note A and a Note B listed) · by hand
+  - Joey confirms `max_peeks_per_run` (10.2's draft is 5 jobs, about 10 Notes; review nit 1).
 - [ ] **V.3** Decide-only, every NOTE line read · by hand
 - [ ] **V.4** Booking run, cap 1, watched, each write checked in MySys · by hand
 - [ ] **V.5** launchd job and Healthchecks check, first hourly run watched · by hand
