@@ -21,7 +21,9 @@ MYSYS = SRC / "mysys"
 CORE = SRC / "core"
 # B1's demo stays B1's (SPEC.md keeps `demo` as is; plan 9.4).
 CORE_EXCEPT = ("demo.py",)
-CLIENTS = ("po_agent.b1", "po_agent.summit")
+# Agent 3's package (task 10.3): "po_agent.summit_variation" is not under
+# "po_agent.summit.", so it is named on its own.
+CLIENTS = ("po_agent.b1", "po_agent.summit", "po_agent.summit_variation")
 B1_LITERALS = ("Perth Scheduling", "/048", "B1 Homes")
 
 
@@ -124,7 +126,8 @@ def test_no_shared_module_pulls_in_a_client_package_on_import() -> None:
             "import importlib, sys",
             "for name in sys.argv[1:]:",
             "    importlib.import_module(name)",
-            "clients = (['po_agent', 'b1'], ['po_agent', 'summit'])",
+            "clients = (['po_agent', 'b1'], ['po_agent', 'summit'],",
+            "    ['po_agent', 'summit_variation'])",
             "print(' '.join(m for m in sys.modules if m.split('.')[:2] in clients))",
         ]
     )
@@ -142,6 +145,9 @@ def test_no_shared_module_pulls_in_a_client_package_on_import() -> None:
     [
         ("import po_agent.b1.decision", True),
         ("import po_agent.summit as s", True),
+        ("import po_agent.summit_variation.client", True),
+        ("from po_agent.summit_variation import client", True),
+        ("from po_agent import summit_variation", True),
         ("from po_agent.b1 import reader_rules as rules", True),
         ("from po_agent.b1.decision import Site", True),
         ("from po_agent import b1", True),
@@ -168,6 +174,7 @@ def test_the_import_scan_sees_every_way_to_import_a_client(
     [
         ("from ..b1.decision import decide", True),
         ("from ..summit import client", True),
+        ("from ..summit_variation.client import Paired", True),
         ("from .client import Client", False),
         ("from . import controls", False),
         ("from ..mysys import driver", False),
