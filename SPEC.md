@@ -192,7 +192,7 @@ docs/                           intent, decisions, workflow, Mac Mini setup, scr
 site = "test"
 base_url = "https://test-prompt.mysys.com.au/index.php?option=com_cweb&view=management&tmpl=component"
 pool_name = "Agent Pool"
-agent_user_name = "Agent 1 (B1 Homes)"   # renamed on the test site, 1 Dec 2026; login unchanged
+agent_user_name = "Agent 1 (B1 Homes)"   # display name, renamed on the test site too (decisions, 1 Dec 2026); login unchanged
 title_rule = "test-body-filename"
 enabled = true                    # kill switch: false on main → next run exits before login
 duplicate_ignores_cancelled = true   # test only: Joey resets the test site by cancelling tasks; never true on live

@@ -78,7 +78,7 @@ For testing only, Joey plays B1 Homes and places the trial PO requests (real B1 
 |---|---|---|
 | Pool to filter | PO Allocation Pool | **Agent Pool** |
 | Note title | `[B1 Homes] Order 2609034B/048` | Email body text, e.g. `Please find attached Purchase Order / Quotation file 2609034B_048_1.pdf` |
-| Note source | Sender's email (scottparkgroup.com.au) | Agent 1 (MySys Only), because Joey creates the notes |
+| Note source | Sender's email (scottparkgroup.com.au) | Agent 1 (B1 Homes) ("Agent 1 (MySys Only)" before 1 Dec 2026), because Joey creates the notes |
 | "Send Email Notification" | Unticked by agent | Ticked by default; agent unticks |
 
 Test POs and projects:
