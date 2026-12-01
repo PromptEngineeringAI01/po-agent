@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from po_agent.b1 import readers
-from po_agent.core.client import EligibleNote
+from po_agent.core.client import TASK, EligibleNote, Job, WritePath, one_note_jobs
 from po_agent.core.config import Config, SummitProfile
 from po_agent.core.models import (
     MySysLookup,
@@ -61,6 +61,9 @@ class SummitClient:
             any_assignee=first_run,
         )
 
+    def jobs(self, rows: Sequence[NotePoolRow]) -> tuple[Job, ...]:
+        return one_note_jobs(self.eligible(rows))  # one Note each, newest first
+
     def po_number(self, note: EligibleNote) -> str:
         # The title's full PO; its list eligibility kept only titles with one.
         return eligibility.title_po(note.title) or note.internal_no
@@ -106,3 +109,6 @@ class SummitClient:
         # lists, `---` by the Assignee Unlink (decisions, 27 Nov 2026), else
         # the Note stays with Agent 2 (task 9.13).
         return original
+
+    def write_path(self) -> WritePath:
+        return TASK  # the shared W1-W5 booker (task 9.14)

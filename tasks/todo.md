@@ -19,7 +19,8 @@ Build tasks 10.1-10.11, one PR each; Joey's steps V.0-V.5. B1 and Summit behavio
   - Built 1 Dec 2026: nine pinned actions, a new `WRONG_SCOPE` refusal, `complete` a contains match ("Completed Layout" refused too; Joey: "一起擋（A）"; decisions, 1 Dec 2026, Agent 3 guard). `open_stage_owner` takes the owner name the caller read as its value (for 10.10). Proof: offline; B1 seam 2 queued by the advisor. For 10.10 (from the 10.1 review): a new Variation's Active Stage owner whose name holds a denylisted word is refused after V1's Submit, so V3 needs the partial-write ALERT path (or the owner read before V1); `set_variation_note` is pinned to a `textarea`, which live's New Variation form doesn't confirm (row 36 says textbox): a live `input` would be refused before the first Submit (safe), so 10.10's fake page and V.4 settle it.
 - [x] **10.2** Client profile and `--client summit_variation` (live only, `enabled = false`); Summit's agent accounts gain Agent 3 · step · high
   - Built 1 Dec 2026: `config/clients/summit_variation.toml` (`enabled = false`, `max_peeks_per_run = 5` draft for V.2/V.3), its own model, secrets, lock, download folders, kill switch, caps and account; a run past its kill switch stops ALERT CONFIG "client not built" until 10.3/10.9; Summit refuses an Agent 3 assignee (decisions, 1 Dec 2026, Agent 3 client profile). Proof: offline.
-- [ ] **10.3** The write path as a client choice (a job of two Notes) · step · refactor · high
+- [x] **10.3** The write path as a client choice (a job of two Notes) · step · refactor · high
+  - Built 1 Dec 2026: `core/client.py` `Job` (`note`, `request_note`, never the same Note), the interface's `jobs(rows)` (in the order the run works them; B1 and Summit one Note each, newest first as before) and `write_path()` (`task` for B1 and Summit); `newest_first` moved to `core/client.py`. The run loop refuses any path but `task` before login and a job of two Notes before any Note is opened, `ALERT CONFIG` (decisions, 1 Dec 2026, the write path as a client choice). Proof: offline, mutants; B1 seam 2 queued by the advisor.
 
 **Checkpoint V-A:** check green; Joey merged 10.1; B1 seam 2 green.
 
@@ -35,8 +36,10 @@ Build tasks 10.1-10.11, one PR each; Joey's steps V.0-V.5. B1 and Summit behavio
 **V-C Run, offline**
 - [ ] **10.9** Peek, decide-only, take and return for two Notes · step · high
   - From 10.2 (review nit 1): `max_peeks_per_run` counts jobs peeked (SPEC: "for each job up to `max_peeks_per_run`"), so the run passes jobs, not Notes, to `cap_reached`; drop `cli.NOT_BUILT` and `client_for`'s refusal of `summit_variation` once its run path is built.
+  - From 10.3: drop `_note_loop`'s "two-Note job not built" refusal and open decide-only to the `variation` path; `_Progress` and `_return_after_stop` hold one Note: make them per job (take Note B then Note A, return both); a Note in two jobs (10.5's pairing should prevent it) is refused before any Note is opened; Agent 3's `jobs()` orders by latest sent Note A (the run keeps the client's order).
 - [ ] **10.10** The Variation writes V1-V5 · step · high
   - From 10.2 (review nit 5): `core/trace.py` `Client` is `b1|summit`: add `summit_variation`, or Agent 3's `booked` events are dropped.
+  - From 10.3: drop `_note_loop`'s "Variation booker not built" refusal in the run that books and dispatch `_book` on `client.write_path()` (any other value still stops before the take).
 - [ ] **10.11** Mac Mini wiring and runbook (:50) · step · medium · ask-first files
 
 **Checkpoint V-C:** every offline test SPEC lists green; B1 seam 2 booking cases green; `enabled = false`.
