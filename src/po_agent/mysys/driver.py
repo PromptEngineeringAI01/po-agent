@@ -383,8 +383,9 @@ def read_note_pool(
     """Page 1 of the list. Its row count must equal the footer's (or the page
     size, with more pages); else one more Refresh, then UnexpectedScreen.
     `with_source`: the Source column is read too, and a list without one is
-    UnexpectedScreen (Summit's eligible read, task 9.11); so is the Date
-    column if the list has one (task 10.5)."""
+    UnexpectedScreen (Summit's eligible read, task 9.11). It also reads the
+    Date column when the list has one; a list without it still reads, every
+    row's date None (task 10.5)."""
     columns = {**COLUMNS, **SOURCE_COLUMN} if with_source else COLUMNS
     optional = DATE_COLUMN if with_source else {}
     try:

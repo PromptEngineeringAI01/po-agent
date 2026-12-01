@@ -69,7 +69,7 @@ Project (top tab) → **Note Pool**.
 | combobox | page size | | Default **50**; footer "Page 1 of 1(N Items)" |
 
 **Read:** find the Note's row by the subject text and take the **ID cell** (e.g. `300001`).
-**Date cell:** `<day> <Mon> <year> <hh>:<mm>` (e.g. `1 Dec 2026 09:15`; test site and live alike, minutes only). For an email Note it is the email's **received** time (Joey, 1 Dec 2026). Not the list's order: live lists by ID, and a lower ID can hold a later Date. Read beside Source when the list shows it (task 10.5).
+**Date cell:** `<day> <Mon> <year> <hh>:<mm>` (e.g. `1 Dec 2026 09:15`, an afternoon `1 Dec 2026 14:36`; test site and live alike, 24-hour clock with two-digit hours, minutes only). For an email Note it is the email's **received** time (Joey, 1 Dec 2026). Not the list's order: live lists by ID, and a lower ID can hold a later Date. Read beside Source when the list shows it (task 10.5).
 **Test-site findings:**
 - The same PO can have **two Notes**: an older one titled only `Please find attached …` (title = body), and a newer one titled `[B1 Homes] Order 2600001B/048` with body `Please find attached …`; Subject/Note shows `[B1 Homes] Order 2600001B/048 Please find attached Purchase Order / Quotation file 2600001B_048_1.pdf`. Filtering by Agent Pool can hide a copy assigned elsewhere. `SPEC.md` → MySys screen rules: the first copy processed is booked, any other skips `DUPLICATE_TASK`.
 - A Note that is linked shows the project in the **Project** column and **B1 Homes** in **Company**; the **Task** column stays `---`.

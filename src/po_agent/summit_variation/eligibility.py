@@ -34,7 +34,10 @@ from po_agent.summit.eligibility import UNASSIGNED, title_po
 REQUEST_TITLE_START = "AMENDED REPORT"
 # A run of exactly 6 digits: no digit on either side.
 _SIX_DIGITS = re.compile(r"(?<![0-9])[0-9]{6}(?![0-9])")
-# The Date cell, "1 Dec 2026 09:15" (screen-map row 01; test site and live).
+# The Date cell, "1 Dec 2026 09:15" (screen-map row 01): a 24-hour clock
+# with two-digit hours on the test site and live (afternoons read 14:36,
+# 14:52). Any other shape (AM/PM, "2:15", seconds) is not read: its group
+# stays untouched rather than be ordered on a guess (10.5 review).
 _DATE = re.compile(r"([0-9]{1,2}) ([A-Z][a-z]{2}) ([0-9]{4}) ([0-9]{2}):([0-9]{2})")
 _MONTHS = {
     month: number
