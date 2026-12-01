@@ -5,7 +5,8 @@ Pure functions, no browser code, as `summit/decision.py`. `decide()` applies
 SPEC's table in its order, cheap first, so a PDF that isn't a
 re-certification costs no project search: both Notes' link; Note A's one
 PDF; the PDF rows on both readers' text (`reader_rules.check_pdf`, 10.4);
-the PDF's PO against Note A's title and Note B's client ref; the title's
+the PDF's PO against Note A's title and Note B's client ref (as paired and
+as its title reads); the title's
 and the PDF's company in Summit's table; then the one project lookup:
 Summit's project rule and Client Internal No., the three companies on one
 row, the target tasks, their Variation buttons and case a's stage owner.
@@ -15,6 +16,7 @@ requests). Summit's title parts, project match and company table are
 reused from `summit/`, never copied.
 """
 
+import re
 from collections.abc import Callable, Sequence
 
 from po_agent.b1.readers import PdfTexts
@@ -37,9 +39,26 @@ from po_agent.summit_variation.models import (
     VariationTarget,
 )
 
+# Note B's title (SPEC.md -> Agent 3, Two Notes per job): it starts
+# `AMENDED REPORT` and holds exactly one run of exactly 6 digits, the client
+# ref. 10.5's `eligibility.client_ref` reads the list cell by the same rule;
+# one of the two goes once both are on main (tasks/todo.md, 10.9).
+_REQUEST_TITLE_START = "AMENDED REPORT"
+_SIX_DIGITS = re.compile(r"(?<![0-9])[0-9]{6}(?![0-9])")
+
 
 def _skip(reason: SkipReason) -> Skip:
     return Skip(reason=reason)
+
+
+def request_client_ref(title: str) -> str:
+    """Note B's client ref read from its title, "" when the title doesn't
+    start `AMENDED REPORT` or holds no or several runs of exactly 6
+    digits."""
+    if not title.startswith(_REQUEST_TITLE_START):
+        return ""
+    runs = _SIX_DIGITS.findall(title)
+    return runs[0] if len(runs) == 1 else ""
 
 
 def target_task(
@@ -67,8 +86,9 @@ def decide(
     profile: VariationProfile,
 ) -> Skip | VariationProceed:
     """SPEC's Agent 3 decision table in order on Note A's window as read
-    (`note`, its title too), Note B's (`request`) and its client ref (the
-    job's list read, 10.5), both readers' text of Note A's PDF, Summit's
+    (`note`, its title too), Note B's (`request`, its title too) and its
+    client ref (the job's list read, 10.5; its title must hold the same),
+    both readers' text of Note A's PDF, Summit's
     company table and Agent 3's client file (the stage owners). `lookup` is
     the read-only project read in MySys, Agent 3's Tasks read included:
     called once, and only when every Note, PDF, PO and company check before
@@ -87,6 +107,9 @@ def decide(
         return _skip(SkipReason.NOT_RECERTIFICATION)
     title_company, title_po = title_parts(note.title)
     if not title_po or reading.po_number != title_po:
+        return _skip(SkipReason.PO_MISMATCH)
+    # Note B's client ref as the job paired it and as its title reads now.
+    if not client_ref or request_client_ref(request.title) != client_ref:
         return _skip(SkipReason.PO_MISMATCH)
     if reading.po_number.split("/")[0] != client_ref:
         return _skip(SkipReason.PO_MISMATCH)
