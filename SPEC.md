@@ -1,6 +1,6 @@
 # Spec: PO Agent MVP (test site, run on the office Mac Mini)
 
-**Status:** **Approved by Joey, 15 Oct 2026** · v1.93 (history: docs/spec-changelog.md)
+**Status:** **Approved by Joey, 15 Oct 2026** · v1.95 (history: docs/spec-changelog.md)
 **Active spec.** Build this first. The full v1 design stays in `docs/specs/spec.md` and is built after the MVP has proved the agent works (roadmap phase 2).
 **Built from:** `docs/intent.md`, `docs/decisions.md` (wins if anything disagrees), `docs/specs/spec.md` v1.2, `docs/specs/ADR-001-po-agent-architecture.md` (Accepted), `docs/specs/ADR-002-po-agent-hosting.md` (Accepted, CEO decision 3, 15 Oct 2026).
 
@@ -167,6 +167,8 @@ src/po_agent/
     models.py                   SummitProceed (the full PO, original assignee, previous task, the Documents names)
   summit_variation/             Agent 3's rules (Summit variations); no browser code, as summit/
     reader_rules.py             Note A's PDF patterns on both code readers' text: Summit's company line and PO, the items block's case a / case b (task 10.4)
+    decision.py                 Agent 3's decision engine = seam 1; no browser code (calls the project lookup it is given; task 10.7)
+    models.py                   VariationProceed and VariationTarget: both Notes, the case, the full PO, the target tasks as peeked and their stage owners; not the shared Proceed (task 10.7)
 config/test.toml                test-site profile; no secrets
 config/live.toml                live profile; no secrets; ask-first for Claude (protect_paths)
 config/clients/summit.toml      Summit's client values and creator table (Client 2 -> The separate run); no secrets
@@ -800,6 +802,8 @@ In this order. Any failure leaves **both** Notes untouched and prints one NOTE l
 | Stage owner | case a: the Site Classification task's Owner is `Punit Kerai` or `Lalji Valani` (Joey: "it will only be those 2 people. 100%"); its Variation's stage goes to that Owner | `OWNER_UNKNOWN` (new) |
 
 No duplicate check against MySys (Joey, asked for an extra guard on the same PO and the same Note text: "book the latest note, skip first one"): no PO-number duplicate check, because one PO can carry several Variation requests (Joey: "the po number can be the same even it's different variation request"). What stops a job being booked twice: both Notes leave the list once done (Note A Solved, Note B on Benson Hui); a run that stops after a Submit leaves both Notes with Agent 3, and the stale-Note stop holds every later Agent 3 run until a person moves them.
+
+As built (task 10.7; decisions, 1 Dec 2026, Agent 3 decision engine): `summit_variation/decision.py`, pure, cheap first: both Notes' link; Note A's one `.pdf` (Summit's attachment rule: a second attachment of any kind is `MULTIPLE_PDFS`); 10.4's `check_pdf`; Note A's title PO (Summit's title parts) and Note B's client ref (the job's list read, 10.5, which Note B's window title must hold too: it starts `AMENDED REPORT` with exactly one run of exactly 6 digits, else `PO_MISMATCH`) against the PDF's PO, the client ref equal to the PO's whole first group; the title's and the PDF's company in Summit's table (`config/clients/summit.toml`, never copied); then the one project lookup: Summit's project match and Client Internal No., then the three companies on one row (`COMPANY_MISMATCH` comes after the project match, which gives the project's company, as Summit's), then every target task, then every target's Variation button, then case a's stage owner. The target tasks are read from the lookup's Agent 3 Tasks read (`MySysLookup.variation_tasks`, 10.6's `tasks_with_variations`, which the peek fills, 10.9; empty for B1 and Summit). Task names and owners match exactly, case-sensitive, as the guard and the stage-owner option do. A Cancelled task of a target name is ignored and the one live task of that name is used (Joey, 1 Dec 2026: "用正常的那個", use the normal one; decisions, 1 Dec 2026, Agent 3: a Cancelled target task is ignored); two live tasks of the name, or any task of the name whose status wasn't read, is `TASK_NOT_FOUND`. Its PROCEED, `VariationProceed` (`summit_variation/models.py`, built only by `decision.py`), carries Note A's and Note B's IDs, the case, the pln, the client ref, the full PO, Note B's body (each Variation's Note), Note A's PDF and the target tasks in write order, each the task exactly as peeked (number, name, status, Task Creator, Owner, Variation button, Variation sub-rows) with its stage owner (Site Classification & Footing Details: its Owner; Residential Analysis: `residential_stage_owner`); every value is checked again there. It is not the shared `Proceed`, so it can never reach the W1-W5 booker. Not wired into a run until 10.9.
 
 ### The take and the writes
 

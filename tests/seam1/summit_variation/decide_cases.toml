@@ -1,0 +1,501 @@
+# Agent 3 seam-1 decision cases (task 10.7; SPEC.md -> Agent 3: Summit
+# variations, Decision checks and skip reasons; Proceed content: tasks/plan.md
+# 10.7). Fake values only: the PO 123456/020/03, the client ref 123456, fake
+# plns and task numbers, fake staff names, a fake street. Company names come
+# from Summit's committed creator table (config/clients/summit.toml) and the
+# staff user names from Agent 3's client file, which SPEC allows. Never a
+# real Summit PO, client ref, address, title or body.
+#
+# [note] is Note A (the PO) as its window reads, [request] Note B (the
+# AMENDED REPORT request) and its client ref as the job's list read gives it
+# (10.5). [lookup] is the project lookup with Agent 3's Tasks read (10.6):
+# each top-level task's number, name, status, Task Creator, Owner, Variation
+# button and Variation sub-rows. The PDF text is reader_cases.toml's [po], a
+# case-b PO (the re-certification item alone); pdf = "a" adds one SITE
+# REPORT item on both readers ([case_a]).
+#
+# A [[case]] changes only what it mutates:
+# - title, attachments, linked replace Note A's; request_title,
+#   request_linked, client_ref replace Note B's;
+# - pdf, pdf_replace / plumber_replace / pypdf_replace / empty change the PDF
+#   text as in reader_cases.toml;
+# - search_rows, more_pages, internal_no, tasks replace the lookup's.
+#
+# expect_skip is decide()'s skip reason. Without it, the case PROCEEDs with
+# expect_case, expect_pln, expect_po and expect_targets: the target tasks in
+# write order (case a: Site Classification & Footing Details, then
+# Residential Analysis; Joey's order), each with its task number, name and
+# stage owner. All written out from SPEC, never computed.
+
+[note]
+title = "Summit Homes Group - Lot 1 Fake Street Fakeville - PO: 123456/020/03 - READY"
+attachments = ["fake-123456_020_03.pdf"]
+linked = false
+
+[request]
+title = "AMENDED REPORT - 123456 - Lot 1 Fake Street Fakeville"
+body = "Fake request line\nFake change words\n\nFake Disclaimer"
+linked = false
+client_ref = "123456"
+
+[case_a]
+plumber_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\nSITE REPORT 1.000 EA 50.00 50.00\n"]]
+pypdf_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\n1.000  50.00 50.00EASITE REPORT\n"]]
+
+[lookup]
+more_pages = false
+internal_no = "123456"
+search_rows = [{ pln = "pln_30001", client_ref_no = "123456", company = "Summit Homes Group" }]
+tasks = [
+  { task_no = "tsk_400001", name = "Site Classification & Footing Details", status = "Complete", task_creator = "Fake Creator One", owner = "Punit Kerai", variation_button = true, variations = [] },
+  { task_no = "tsk_400002", name = "Residential Analysis", status = "Complete", task_creator = "Fake Creator Two", owner = "Fake Engineer", variation_button = true, variations = [] },
+  { task_no = "tsk_400003", name = "Site Start", status = "Complete", task_creator = "Fake Creator Three", owner = "Fake Staff", variation_button = false, variations = [] },
+]
+
+# --- PROCEED: case b, one Variation on Residential Analysis ---
+
+[[case]]
+id = "case-b"
+expect_case = "b"
+expect_pln = "pln_30001"
+expect_po = "123456/020/03"
+expect_targets = [{ task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Benson Hui" }]
+
+[[case]]
+id = "case-b-needs-no-site-classification-task"
+tasks = [
+  { task_no = "tsk_400002", name = "Residential Analysis", status = "Complete", task_creator = "Fake Creator Two", owner = "Fake Engineer", variation_button = true, variations = [] },
+]
+expect_case = "b"
+expect_pln = "pln_30001"
+expect_po = "123456/020/03"
+expect_targets = [{ task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Benson Hui" }]
+
+[[case]]
+# The stage owner and Variation button rows are case a's Site Classification
+# task's only: case b never reads them.
+id = "case-b-ignores-the-site-classification-owner-and-button"
+tasks = [
+  { task_no = "tsk_400001", name = "Site Classification & Footing Details", status = "Complete", task_creator = "Fake Creator One", owner = "", variation_button = false, variations = [] },
+  { task_no = "tsk_400002", name = "Residential Analysis", status = "Complete", task_creator = "Fake Creator Two", owner = "Fake Engineer", variation_button = true, variations = [] },
+]
+expect_case = "b"
+expect_pln = "pln_30001"
+expect_po = "123456/020/03"
+expect_targets = [{ task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Benson Hui" }]
+
+[[case]]
+# SPEC: no duplicate check against MySys (one PO can carry several Variation
+# requests): a Compaction Test task not Cancelled and earlier Variations on
+# the target task don't block (Summit's DUPLICATE_TASK is not Agent 3's).
+id = "no-duplicate-check-against-mysys"
+tasks = [
+  { task_no = "tsk_400002", name = "Residential Analysis", status = "Complete", task_creator = "Fake Creator Two", owner = "Fake Engineer", variation_button = true, variations = [{ task_no = "tsk_400010", lodged_by = "Agent 3 (Summit Variations)", task_creator = "Fake Creator Two" }] },
+  { task_no = "tsk_400004", name = "Compaction Test", status = "Open", task_creator = "Compactions", owner = "Fake Tester", variation_button = false, variations = [] },
+]
+expect_case = "b"
+expect_pln = "pln_30001"
+expect_po = "123456/020/03"
+expect_targets = [{ task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Benson Hui" }]
+
+[[case]]
+# "exact name": a longer name is another task; a Cancelled task of another
+# name doesn't count either way.
+id = "case-b-other-names-and-cancelled-others-ignored"
+tasks = [
+  { task_no = "tsk_400005", name = "Residential Analysis Review", status = "Complete", task_creator = "Fake Creator Two", owner = "Fake Engineer", variation_button = true, variations = [] },
+  { task_no = "tsk_400006", name = "Site Start", status = "Cancelled", task_creator = "Fake Creator Three", owner = "Fake Staff", variation_button = false, variations = [] },
+  { task_no = "tsk_400002", name = "Residential Analysis", status = "In Progress", task_creator = "Fake Creator Two", owner = "Fake Engineer", variation_button = true, variations = [] },
+]
+expect_case = "b"
+expect_pln = "pln_30001"
+expect_po = "123456/020/03"
+expect_targets = [{ task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Benson Hui" }]
+
+[[case]]
+id = "company-names-trimmed-any-case"
+title = "  summit HOMES group  - Lot 1 Fake Street Fakeville - PO: 123456/020/03 - ISSUED"
+search_rows = [{ pln = "pln_30001", client_ref_no = " 123456 ", company = " SUMMIT homes GROUP " }]
+expect_case = "b"
+expect_pln = "pln_30001"
+expect_po = "123456/020/03"
+expect_targets = [{ task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Benson Hui" }]
+
+# --- PROCEED: case a, Site Classification first, then Residential Analysis ---
+
+[[case]]
+id = "case-a"
+pdf = "a"
+expect_case = "a"
+expect_pln = "pln_30001"
+expect_po = "123456/020/03"
+expect_targets = [
+  { task_no = "tsk_400001", name = "Site Classification & Footing Details", stage_owner = "Punit Kerai" },
+  { task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Benson Hui" },
+]
+
+[[case]]
+# Write order is Joey's, whatever the table's order; the other owner named.
+id = "case-a-write-order-not-table-order-other-owner"
+pdf = "a"
+tasks = [
+  { task_no = "tsk_400002", name = "Residential Analysis", status = "Complete", task_creator = "Fake Creator Two", owner = "Fake Engineer", variation_button = true, variations = [] },
+  { task_no = "tsk_400007", name = "Site Classification & Footing Details", status = "Complete", task_creator = "Fake Creator One", owner = "Lalji Valani", variation_button = true, variations = [] },
+]
+expect_case = "a"
+expect_pln = "pln_30001"
+expect_po = "123456/020/03"
+expect_targets = [
+  { task_no = "tsk_400007", name = "Site Classification & Footing Details", stage_owner = "Lalji Valani" },
+  { task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Benson Hui" },
+]
+
+# --- PROCEED: a Cancelled task of a target name is ignored, the live one used ---
+# Joey, 1 Dec 2026, relayed by the advisor: "用正常的那個" (use the normal one).
+
+[[case]]
+id = "case-b-cancelled-residential-analysis-beside-the-live-one"
+tasks = [
+  { task_no = "tsk_400008", name = "Residential Analysis", status = "Cancelled", task_creator = "Fake Creator Old", owner = "Fake Old Engineer", variation_button = true, variations = [{ task_no = "tsk_400011", lodged_by = "Fake Person", task_creator = "Fake Creator Old" }] },
+  { task_no = "tsk_400002", name = "Residential Analysis", status = "Complete", task_creator = "Fake Creator Two", owner = "Fake Engineer", variation_button = true, variations = [] },
+]
+expect_case = "b"
+expect_pln = "pln_30001"
+expect_po = "123456/020/03"
+expect_targets = [{ task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Benson Hui" }]
+
+[[case]]
+# The live Site Classification task's Owner is the stage owner, never the
+# Cancelled one's; a Cancelled one without a button doesn't matter either.
+id = "case-a-cancelled-site-classification-beside-the-live-one"
+pdf = "a"
+tasks = [
+  { task_no = "tsk_400001", name = "Site Classification & Footing Details", status = "Complete", task_creator = "Fake Creator One", owner = "Lalji Valani", variation_button = true, variations = [] },
+  { task_no = "tsk_400012", name = "Site Classification & Footing Details", status = "Cancelled", task_creator = "Fake Creator Old", owner = "Punit Kerai", variation_button = false, variations = [] },
+  { task_no = "tsk_400002", name = "Residential Analysis", status = "Complete", task_creator = "Fake Creator Two", owner = "Fake Engineer", variation_button = true, variations = [] },
+]
+expect_case = "a"
+expect_pln = "pln_30001"
+expect_po = "123456/020/03"
+expect_targets = [
+  { task_no = "tsk_400001", name = "Site Classification & Footing Details", stage_owner = "Lalji Valani" },
+  { task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Benson Hui" },
+]
+
+# --- Already linked: either Note window shows no Link to Project ---
+
+[[case]]
+id = "note-a-already-linked"
+linked = true
+expect_skip = "NOTE_ALREADY_LINKED"
+
+[[case]]
+id = "note-b-already-linked"
+request_linked = true
+expect_skip = "NOTE_ALREADY_LINKED"
+
+# --- Attachment: Note A, exactly one .pdf ---
+
+[[case]]
+id = "no-attachment"
+attachments = []
+expect_skip = "NO_PDF"
+
+[[case]]
+id = "attachment-not-a-pdf"
+attachments = ["fake-123456_020_03.docx"]
+expect_skip = "NO_PDF"
+
+[[case]]
+id = "two-attachments"
+attachments = ["fake-123456_020_03.pdf", "fake-other.pdf"]
+expect_skip = "MULTIPLE_PDFS"
+
+# --- PDF readable, case, readers agree (10.4's check_pdf) ---
+
+[[case]]
+id = "a-reader-reads-no-text"
+empty = "pypdf"
+expect_skip = "PDF_UNREADABLE"
+
+[[case]]
+id = "not-a-recertification"
+pdf_replace = [
+  ["STRUCTURAL DRAWINGS", "COMPACTION TEST"],
+  ["RE-CERTIFICATION SINGLE STOREY\n* HOME OR UNIT\n* VARIATION ONLY\n", ""],
+]
+expect_skip = "NOT_RECERTIFICATION"
+
+[[case]]
+id = "case-a-on-one-reader-only"
+plumber_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\nSITE REPORT 1.000 EA 50.00 50.00\n"]]
+expect_skip = "READERS_DISAGREE"
+
+[[case]]
+id = "readers-read-different-companies"
+pypdf_replace = [["Summit Homes Group\nPurchase", "Summit New Homes\nPurchase"]]
+expect_skip = "READERS_DISAGREE"
+
+# --- PO number: PDF PO = Note A title's; its part before "/" = Note B's client ref ---
+
+[[case]]
+id = "title-po-differs"
+title = "Summit Homes Group - Lot 1 Fake Street Fakeville - PO: 123456/020/04 - READY"
+expect_skip = "PO_MISMATCH"
+
+[[case]]
+id = "title-without-a-po"
+title = "Summit Homes Group - Lot 1 Fake Street Fakeville - READY"
+expect_skip = "PO_MISMATCH"
+
+[[case]]
+id = "note-b-client-ref-differs"
+request_title = "AMENDED REPORT - 654321 - Lot 1 Fake Street Fakeville"
+client_ref = "654321"
+expect_skip = "PO_MISMATCH"
+
+[[case]]
+# The client ref is the PO's whole first group, not a prefix of it.
+id = "note-b-client-ref-a-prefix-only"
+request_title = "AMENDED REPORT - 12345 - Lot 1 Fake Street Fakeville"
+client_ref = "12345"
+expect_skip = "PO_MISMATCH"
+
+[[case]]
+# Note B's window title is read again: it must hold the client ref the job
+# was paired by (10.7 review).
+id = "note-b-title-holds-another-client-ref"
+request_title = "AMENDED REPORT - 654321 - Lot 1 Fake Street Fakeville"
+expect_skip = "PO_MISMATCH"
+
+[[case]]
+id = "note-b-title-not-an-amended-report"
+request_title = "REVISED REPORT - 123456 - Lot 1 Fake Street Fakeville"
+expect_skip = "PO_MISMATCH"
+
+[[case]]
+id = "note-b-title-holds-two-six-digit-runs"
+request_title = "AMENDED REPORT - 123456 - Lot 1 Fake Street Fakeville 654321"
+expect_skip = "PO_MISMATCH"
+
+[[case]]
+# Other numbers in the address have other lengths (SPEC, Two Notes per job).
+id = "note-b-title-ref-last-other-numbers-other-lengths"
+request_title = "AMENDED REPORT BRICK CHANGE - Lot 12 Fake Street Fakeville 6999 - 123456"
+expect_case = "b"
+expect_pln = "pln_30001"
+expect_po = "123456/020/03"
+expect_targets = [{ task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Benson Hui" }]
+
+[[case]]
+id = "note-b-without-a-client-ref"
+request_title = "AMENDED REPORT - Lot 1 Fake Street Fakeville"
+client_ref = ""
+expect_skip = "PO_MISMATCH"
+
+# --- Company: Summit's table ---
+
+[[case]]
+id = "title-company-unknown"
+title = "Fake Builders - Lot 1 Fake Street Fakeville - PO: 123456/020/03 - READY"
+expect_skip = "COMPANY_UNKNOWN"
+
+[[case]]
+id = "pdf-company-unknown"
+pdf_replace = [["Summit Homes Group\nPurchase", "Fake Builders\nPurchase"]]
+expect_skip = "COMPANY_UNKNOWN"
+
+[[case]]
+id = "title-company-another-row"
+title = "Summit New Homes - Lot 1 Fake Street Fakeville - PO: 123456/020/03 - READY"
+search_rows = [{ pln = "pln_30001", client_ref_no = "123456", company = "Summit New Homes" }]
+expect_skip = "COMPANY_MISMATCH"
+
+[[case]]
+id = "project-company-another-row"
+search_rows = [{ pln = "pln_30001", client_ref_no = "123456", company = "Summit New Homes" }]
+expect_skip = "COMPANY_MISMATCH"
+
+# --- Project: Summit's rule (Client Ref No., Summit company, Client Internal No.) ---
+
+[[case]]
+id = "no-project"
+search_rows = []
+expect_skip = "PROJECT_NOT_FOUND"
+
+[[case]]
+id = "only-a-non-summit-project"
+search_rows = [{ pln = "pln_30001", client_ref_no = "123456", company = "Fake Builders" }]
+expect_skip = "PROJECT_NOT_FOUND"
+
+[[case]]
+id = "two-projects"
+search_rows = [
+  { pln = "pln_30001", client_ref_no = "123456", company = "Summit Homes Group" },
+  { pln = "pln_30002", client_ref_no = "123456", company = "Summit Homes Group" },
+]
+expect_skip = "PROJECT_AMBIGUOUS"
+
+[[case]]
+id = "a-second-results-page"
+more_pages = true
+expect_skip = "PROJECT_AMBIGUOUS"
+
+[[case]]
+id = "client-internal-no-differs"
+internal_no = "123457"
+expect_skip = "UNEXPECTED_SCREEN"
+
+# --- Target tasks: exactly one top-level task of that exact name, not Cancelled ---
+
+[[case]]
+id = "no-residential-analysis"
+tasks = [
+  { task_no = "tsk_400001", name = "Site Classification & Footing Details", status = "Complete", task_creator = "Fake Creator One", owner = "Punit Kerai", variation_button = true, variations = [] },
+]
+expect_skip = "TASK_NOT_FOUND"
+
+[[case]]
+id = "residential-analysis-cancelled"
+tasks = [
+  { task_no = "tsk_400002", name = "Residential Analysis", status = "Cancelled", task_creator = "Fake Creator Two", owner = "Fake Engineer", variation_button = true, variations = [] },
+]
+expect_skip = "TASK_NOT_FOUND"
+
+[[case]]
+id = "residential-analysis-twice"
+tasks = [
+  { task_no = "tsk_400002", name = "Residential Analysis", status = "Complete", task_creator = "Fake Creator Two", owner = "Fake Engineer", variation_button = true, variations = [] },
+  { task_no = "tsk_400008", name = "Residential Analysis", status = "Complete", task_creator = "Fake Creator Two", owner = "Fake Engineer", variation_button = true, variations = [] },
+]
+expect_skip = "TASK_NOT_FOUND"
+
+[[case]]
+# Two live tasks of the name, a Cancelled one beside them: still two.
+id = "residential-analysis-twice-live-and-one-cancelled"
+tasks = [
+  { task_no = "tsk_400008", name = "Residential Analysis", status = "Cancelled", task_creator = "Fake Creator Two", owner = "Fake Engineer", variation_button = true, variations = [] },
+  { task_no = "tsk_400002", name = "Residential Analysis", status = "Complete", task_creator = "Fake Creator Two", owner = "Fake Engineer", variation_button = true, variations = [] },
+  { task_no = "tsk_400009", name = "Residential Analysis", status = "In Progress", task_creator = "Fake Creator Two", owner = "Fake Engineer", variation_button = true, variations = [] },
+]
+expect_skip = "TASK_NOT_FOUND"
+
+[[case]]
+# Any row of the name whose status wasn't read may be the live one.
+id = "residential-analysis-live-and-one-status-unknown"
+tasks = [
+  { task_no = "tsk_400002", name = "Residential Analysis", status = "Complete", task_creator = "Fake Creator Two", owner = "Fake Engineer", variation_button = true, variations = [] },
+  { task_no = "tsk_400008", name = "Residential Analysis", status = "", task_creator = "", owner = "", variation_button = true, variations = [] },
+]
+expect_skip = "TASK_NOT_FOUND"
+
+[[case]]
+# Safe side: a status not read (details row missing) may be Cancelled.
+id = "residential-analysis-status-unknown"
+tasks = [
+  { task_no = "tsk_400002", name = "Residential Analysis", status = "", task_creator = "", owner = "", variation_button = true, variations = [] },
+]
+expect_skip = "TASK_NOT_FOUND"
+
+[[case]]
+id = "residential-analysis-name-in-another-case"
+tasks = [
+  { task_no = "tsk_400002", name = "Residential analysis", status = "Complete", task_creator = "Fake Creator Two", owner = "Fake Engineer", variation_button = true, variations = [] },
+]
+expect_skip = "TASK_NOT_FOUND"
+
+[[case]]
+id = "case-a-no-site-classification"
+pdf = "a"
+tasks = [
+  { task_no = "tsk_400002", name = "Residential Analysis", status = "Complete", task_creator = "Fake Creator Two", owner = "Fake Engineer", variation_button = true, variations = [] },
+]
+expect_skip = "TASK_NOT_FOUND"
+
+[[case]]
+id = "case-a-site-classification-cancelled"
+pdf = "a"
+tasks = [
+  { task_no = "tsk_400001", name = "Site Classification & Footing Details", status = "Cancelled", task_creator = "Fake Creator One", owner = "Punit Kerai", variation_button = true, variations = [] },
+  { task_no = "tsk_400002", name = "Residential Analysis", status = "Complete", task_creator = "Fake Creator Two", owner = "Fake Engineer", variation_button = true, variations = [] },
+]
+expect_skip = "TASK_NOT_FOUND"
+
+[[case]]
+# Row order: every target task is found before any Variation button is read.
+id = "case-a-no-button-on-site-classification-and-no-residential-analysis"
+pdf = "a"
+tasks = [
+  { task_no = "tsk_400001", name = "Site Classification & Footing Details", status = "Complete", task_creator = "Fake Creator One", owner = "Punit Kerai", variation_button = false, variations = [] },
+]
+expect_skip = "TASK_NOT_FOUND"
+
+# --- Variation button: each target task's header shows one ---
+
+[[case]]
+id = "residential-analysis-without-a-variation-button"
+tasks = [
+  { task_no = "tsk_400002", name = "Residential Analysis", status = "Complete", task_creator = "Fake Creator Two", owner = "Fake Engineer", variation_button = false, variations = [] },
+]
+expect_skip = "NO_VARIATION_BUTTON"
+
+[[case]]
+id = "case-a-site-classification-without-a-variation-button"
+pdf = "a"
+tasks = [
+  { task_no = "tsk_400001", name = "Site Classification & Footing Details", status = "Complete", task_creator = "Fake Creator One", owner = "Punit Kerai", variation_button = false, variations = [] },
+  { task_no = "tsk_400002", name = "Residential Analysis", status = "Complete", task_creator = "Fake Creator Two", owner = "Fake Engineer", variation_button = true, variations = [] },
+]
+expect_skip = "NO_VARIATION_BUTTON"
+
+[[case]]
+# Row order: every Variation button is read before the stage owner.
+id = "case-a-owner-unknown-and-no-button-on-residential-analysis"
+pdf = "a"
+tasks = [
+  { task_no = "tsk_400001", name = "Site Classification & Footing Details", status = "Complete", task_creator = "Fake Creator One", owner = "", variation_button = true, variations = [] },
+  { task_no = "tsk_400002", name = "Residential Analysis", status = "Complete", task_creator = "Fake Creator Two", owner = "Fake Engineer", variation_button = false, variations = [] },
+]
+expect_skip = "NO_VARIATION_BUTTON"
+
+# --- Stage owner: case a, the Site Classification task's Owner is one of the two ---
+
+[[case]]
+id = "case-a-owner-empty"
+pdf = "a"
+tasks = [
+  { task_no = "tsk_400001", name = "Site Classification & Footing Details", status = "Complete", task_creator = "Fake Creator One", owner = "", variation_button = true, variations = [] },
+  { task_no = "tsk_400002", name = "Residential Analysis", status = "Complete", task_creator = "Fake Creator Two", owner = "Fake Engineer", variation_button = true, variations = [] },
+]
+expect_skip = "OWNER_UNKNOWN"
+
+[[case]]
+id = "case-a-owner-someone-else"
+pdf = "a"
+tasks = [
+  { task_no = "tsk_400001", name = "Site Classification & Footing Details", status = "Complete", task_creator = "Fake Creator One", owner = "Fake Engineer", variation_button = true, variations = [] },
+  { task_no = "tsk_400002", name = "Residential Analysis", status = "Complete", task_creator = "Fake Creator Two", owner = "Fake Engineer", variation_button = true, variations = [] },
+]
+expect_skip = "OWNER_UNKNOWN"
+
+[[case]]
+# The owner is matched exactly: the stage owner option and the guard's
+# owner span are matched by exact text.
+id = "case-a-owner-in-another-case"
+pdf = "a"
+tasks = [
+  { task_no = "tsk_400001", name = "Site Classification & Footing Details", status = "Complete", task_creator = "Fake Creator One", owner = "punit kerai", variation_button = true, variations = [] },
+  { task_no = "tsk_400002", name = "Residential Analysis", status = "Complete", task_creator = "Fake Creator Two", owner = "Fake Engineer", variation_button = true, variations = [] },
+]
+expect_skip = "OWNER_UNKNOWN"
+
+[[case]]
+# Benson Hui is Residential Analysis's stage owner, not a Site
+# Classification owner.
+id = "case-a-owner-the-residential-stage-owner"
+pdf = "a"
+tasks = [
+  { task_no = "tsk_400001", name = "Site Classification & Footing Details", status = "Complete", task_creator = "Fake Creator One", owner = "Benson Hui", variation_button = true, variations = [] },
+  { task_no = "tsk_400002", name = "Residential Analysis", status = "Complete", task_creator = "Fake Creator Two", owner = "Fake Engineer", variation_button = true, variations = [] },
+]
+expect_skip = "OWNER_UNKNOWN"

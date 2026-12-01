@@ -66,8 +66,11 @@ def test_skip_reasons_are_exactly_the_spec_table() -> None:
         "COMPANY_UNKNOWN",
         "COMPANY_MISMATCH",
         "CREATOR_UNKNOWN",
-        # Agent 3's (SPEC.md -> Agent 3, Decision checks; task 10.4).
+        # Agent 3's (SPEC.md -> Agent 3, Decision checks; tasks 10.4, 10.7).
         "NOT_RECERTIFICATION",
+        "TASK_NOT_FOUND",
+        "NO_VARIATION_BUTTON",
+        "OWNER_UNKNOWN",
     }
 
 
@@ -279,6 +282,7 @@ def test_only_a_client_decision_engine_constructs_a_proceed() -> None:
         if builds_a_proceed(ast.parse(path.read_text(encoding="utf-8")))
     )
     assert "b1/decision.py" in builders
+    assert "summit_variation/decision.py" in builders
     assert [p for p in builders if not DECISION_ENGINE.fullmatch(p)] == []
 
 
@@ -308,6 +312,7 @@ def test_the_proceed_scan_sees_every_way_to_build_one(
     [
         ("b1/decision.py", True),
         ("summit/decision.py", True),
+        ("summit_variation/decision.py", True),
         ("b1/booker.py", False),
         ("core/decision.py", False),
         ("mysys/decision.py", False),

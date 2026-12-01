@@ -1,0 +1,147 @@
+"""Agent 3's decision engine (task 10.7; SPEC.md -> Agent 3: Summit
+variations, Decision checks and skip reasons).
+
+Pure functions, no browser code, as `summit/decision.py`. `decide()` applies
+SPEC's table in its order, cheap first, so a PDF that isn't a
+re-certification costs no project search: both Notes' link; Note A's one
+PDF; the PDF rows on both readers' text (`reader_rules.check_pdf`, 10.4);
+the PDF's PO against Note A's title and Note B's client ref (as paired and
+as its title reads); the title's
+and the PDF's company in Summit's table; then the one project lookup:
+Summit's project rule and Client Internal No., the three companies on one
+row, the target tasks, their Variation buttons and case a's stage owner.
+The first failing check decides; anything uncertain is a skip. No
+duplicate check against MySys (SPEC: one PO can carry several Variation
+requests). Summit's title parts, project match and company table are
+reused from `summit/`, never copied.
+"""
+
+from collections.abc import Callable, Sequence
+
+from po_agent.b1.readers import PdfTexts
+from po_agent.core.config import Company, VariationProfile
+from po_agent.core.models import (
+    MySysLookup,
+    NoteSnapshot,
+    Skip,
+    SkipReason,
+    TaskWithVariations,
+)
+from po_agent.mysys.tasks import CANCELLED
+from po_agent.summit.company import fold, row_for
+from po_agent.summit.decision import match_project, title_parts
+from po_agent.summit_variation import reader_rules as rules
+from po_agent.summit_variation.eligibility import client_ref as title_client_ref
+from po_agent.summit_variation.models import (
+    SITE_CLASSIFICATION,
+    TARGETS_BY_CASE,
+    VariationProceed,
+    VariationTarget,
+)
+
+
+def _skip(reason: SkipReason) -> Skip:
+    return Skip(reason=reason)
+
+
+def target_task(
+    tasks: Sequence[TaskWithVariations], name: str
+) -> TaskWithVariations | None:
+    """The one top-level task named exactly `name` that is not Cancelled;
+    Cancelled ones of that name are ignored (Joey, 1 Dec 2026: "use the
+    normal one"). None when there is no such task or more than one, or when
+    any task of that name has a status not read (it may be the live one)."""
+    named = [task for task in tasks if task.name == name]
+    statuses = [task.status.strip() for task in named]
+    if not all(statuses):
+        return None
+    live = [
+        task
+        for task, status in zip(named, statuses, strict=True)
+        if status != CANCELLED
+    ]
+    return live[0] if len(live) == 1 else None
+
+
+def decide(
+    note: NoteSnapshot,
+    request: NoteSnapshot,
+    client_ref: str,
+    texts: PdfTexts,
+    lookup: Callable[[], MySysLookup],
+    *,
+    companies: Sequence[Company],
+    profile: VariationProfile,
+) -> Skip | VariationProceed:
+    """SPEC's Agent 3 decision table in order on Note A's window as read
+    (`note`, its title too), Note B's (`request`, its title too) and its
+    client ref (the job's list read, 10.5; its title must hold the same),
+    both readers' text of Note A's PDF, Summit's
+    company table and Agent 3's client file (the stage owners). `lookup` is
+    the read-only project read in MySys, Agent 3's Tasks read included:
+    called once, and only when every Note, PDF, PO and company check before
+    it passes."""
+    if note.project_linked or request.project_linked:
+        return _skip(SkipReason.NOTE_ALREADY_LINKED)
+    names = note.attachment_names
+    if len(names) > 1:  # any second attachment, as Summit's
+        return _skip(SkipReason.MULTIPLE_PDFS)
+    if not names or not names[0].lower().endswith(".pdf"):
+        return _skip(SkipReason.NO_PDF)
+    reading = rules.check_pdf(texts)
+    if isinstance(reading, Skip):
+        return reading
+    if reading.case is None:  # check_pdf gives a case or a skip
+        return _skip(SkipReason.NOT_RECERTIFICATION)
+    title_company, title_po = title_parts(note.title)
+    if not title_po or reading.po_number != title_po:
+        return _skip(SkipReason.PO_MISMATCH)
+    # Note B's client ref as the job paired it and as its title reads now
+    # (10.5's Note B title rule, SPEC.md -> Agent 3, Two Notes per job).
+    if not client_ref or title_client_ref(request.title) != client_ref:
+        return _skip(SkipReason.PO_MISMATCH)
+    if reading.po_number.split("/")[0] != client_ref:
+        return _skip(SkipReason.PO_MISMATCH)
+    title_row = row_for(title_company, companies)
+    pdf_row = row_for(reading.company, companies)
+    if title_row is None or pdf_row is None:
+        return _skip(SkipReason.COMPANY_UNKNOWN)
+
+    found = lookup()
+    matched = match_project(found.search_rows, found.more_pages, client_ref, companies)
+    if isinstance(matched, Skip):
+        return matched
+    pln, project_row = matched
+    if fold(found.project_internal_no) != fold(client_ref):
+        return _skip(SkipReason.UNEXPECTED_SCREEN)
+    if not title_row.name == pdf_row.name == project_row.name:
+        return _skip(SkipReason.COMPANY_MISMATCH)
+
+    tasks: list[TaskWithVariations] = []
+    for name in TARGETS_BY_CASE[reading.case]:
+        task = target_task(found.variation_tasks, name)
+        if task is None:
+            return _skip(SkipReason.TASK_NOT_FOUND)
+        tasks.append(task)
+    if not all(task.variation_button for task in tasks):
+        return _skip(SkipReason.NO_VARIATION_BUTTON)
+    targets = []
+    for task in tasks:
+        owner = profile.residential_stage_owner
+        if task.name == SITE_CLASSIFICATION:
+            if task.owner not in profile.site_classification_owners:
+                return _skip(SkipReason.OWNER_UNKNOWN)
+            owner = task.owner
+        targets.append(VariationTarget(task=task, stage_owner=owner))
+    return VariationProceed(
+        note_id=note.note_id,
+        request_note_id=request.note_id,
+        case=reading.case,
+        pln=pln,
+        internal_no=client_ref,
+        po_number=reading.po_number,
+        request_body=request.body,
+        pdf_file_name=names[0],
+        pdf_bytes=texts.data,
+        targets=tuple(targets),
+    )
