@@ -279,3 +279,69 @@ def test_uv_lock_is_skipped(tmp_path):
     assert fails(lines) == [
         "real-data: FAIL: tests/test_h.py:1: a number from private/"
     ]
+
+
+# --- review findings (10.5 process PR) ------------------------------------------
+
+
+def test_a_postcode_before_the_state_fails_too(tmp_path):
+    # MySys writes "Suburb 6xxx WA" as well as "Suburb WA 6xxx".
+    repo = make_repo(tmp_path)
+    stage(
+        repo,
+        {
+            "tests/test_i.py": (
+                f'A = "Lot 1 Fake St, Faketown {POSTCODE} WA"\n'
+                'B = "Lot 1 Fake St, Sampleville 6000 WA"\n'
+            )
+        },
+    )
+    code, lines = run(repo, "--staged")
+    assert code == 1
+    assert fails(lines) == [
+        "real-data: FAIL: tests/test_i.py:1: a postcode that is not a fake"
+        " (use 6000, 6998 or 6999)",
+    ]
+
+
+def test_a_hash_in_uv_lock_doesnt_make_a_value_public(tmp_path):
+    # uv.lock's hashes hold digit runs of every kind; a private number that
+    # happens to sit inside one is still not public.
+    repo = make_repo(tmp_path, {"uv.lock": f'hash = "sha256:ab{LOT}cd"\n'})
+    add_private(repo)
+    stage(repo, {"tests/test_j.py": f"X = {LOT}\n"})
+    code, lines = run(repo, "--staged")
+    assert code == 1
+    assert fails(lines) == [
+        "real-data: FAIL: tests/test_j.py:1: a number from private/"
+    ]
+
+
+def test_git_diff_prefix_settings_dont_hide_lines(tmp_path):
+    # diff.mnemonicPrefix writes "+++ i/<path>", diff.noprefix "+++ <path>".
+    repo = make_repo(tmp_path)
+    git(repo, "config", "diff.mnemonicPrefix", "true")
+    git(repo, "config", "diff.noprefix", "true")
+    stage(repo, {"tests/test_k.py": f'X = "{STATE_POSTCODE}"\n'})
+    code, lines = run(repo, "--staged")
+    assert code == 1
+    assert len(fails(lines)) == 1
+
+
+def test_a_new_file_name_counts_too_and_is_masked(tmp_path):
+    # The name is public once pushed; the finding masks the matched parts, so
+    # the output never holds the value either.
+    repo = make_repo(tmp_path)
+    add_private(repo)
+    stage(repo, {f"tests/fixtures/{SUBURB.lower()}_{LOT}.toml": "x = 1\n"})
+    code, lines = run(repo, "--staged")
+    assert code == 1
+    assert fails(lines) == [
+        "real-data: FAIL: tests/fixtures/***_***.toml: a number from private/"
+        " (in the file name)",
+        "real-data: FAIL: tests/fixtures/***_***.toml: an address or Note-title"
+        " word from private/ (in the file name)",
+    ]
+    output = "\n".join(lines)
+    assert SUBURB.lower() not in output
+    assert LOT not in output
