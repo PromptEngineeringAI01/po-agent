@@ -6,17 +6,17 @@ How Claude looks at live MySys by itself, read only, for fixtures, the screen ma
 
 1. **Create the read-only account** in MySys (admin): a user whose role can view Projects and Notes but cannot create, edit, Assign, Link, Solve, Hold or upload anything.
 2. **Check it can't write**, signed in as that user: a project window shows no Create New Task button, and a Note window shows no Assign, Link or Solved control. If any shows, fix the role; don't press it to test. Open one Note and check its status and assignee are unchanged afterwards.
-3. **Record its display name** (the name MySys shows for the signed-in user) in the "Account" line below, in a small docs PR. Staff user names may be committed (decisions, 23 Nov 2026).
+3. **Its name** is in the "Account" line below (staff user names may be committed: decisions, 23 Nov 2026). If MySys shows the signed-in user under another display name, Claude stops at its account check and Joey adds that name here in a small docs PR.
 4. **Sign in in the pane:** if the pane is signed in to live as any other account (an Agent account from the 10 Nov lookups or V.0), sign out of it first. Then sign in as the read-only user. Do this again whenever the sign-in expires; Claude asks when it sees the login page.
-5. **Install the hook change** (`tasks/live-readonly-look.patch`, below) in your own PR. Until it is merged the pane can't open live, and until steps 1-4 are done Claude doesn't use this.
+5. **Install the hook change** (`tasks/live-readonly-look.patch`, below) in your own PR. Until it is merged the pane can't open live, and until steps 2, 4 and 5 are done Claude doesn't use this.
 
-Account: *(not set yet: Joey fills in the display name after step 3)*
+Account: user name `AgentReadOnly` (Joey, 2 Dec 2026). Its password is Joey's alone: he types it in the pane; it goes nowhere else.
 
 ## Claude: each look
 
 - **Where:** only the laptop's built-in pane (`mcp__Claude_Browser__*`). Never Playwright CLI, the agent's code, a test, Claude in Chrome or the Mac Mini.
 - **Open:** `navigate` or `preview_start` to live's start page, exactly config/live.toml's `base_url` (the hook allows nothing else on MySys). The login page means the sign-in expired: stop, ask Joey to sign in, and type nothing.
-- **Account check first:** before any click, read the signed-in user's name on the page. Not exactly the Account above, or not found: stop, touch nothing, tell Joey.
+- **Account check first:** before any click, read the signed-in user's name on the page. Not exactly the Account above (`AgentReadOnly`), or not found: stop, touch nothing, tell Joey.
 - **May:** read (`find`, `read_page`, `get_page_text`, screenshots); type a search term (an internal number, PO number or client ref) into a list's search box; click a search button, a result row, a tab, a paging control, or a Note in a list to open its window.
 - **Never:** a button that saves, submits or writes (Create New Task, Assign, Link, Solved, Hold, Submit, an upload), any other field, a filter or select, anything in CLAUDE.md Must never #2, or a MySys window's close (X). To clear the screen, open the start page again or close the pane tab. A filter Joey wants changed, he changes by hand.
 - **Values:** screenshots and page text only in `private/captures/live/<task>/` (laptop). Chat, messages to sessions, side-session notes, commits, PRs and `action_summary` text name only file paths and fake values: "Types the search term", never the value.
