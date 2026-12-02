@@ -53,6 +53,7 @@ from test_summit_take_return import (
 from po_agent.core import runlog
 from po_agent.core.errors import (
     AccuracyBreach,
+    GuardRefusal,
     PartialWrite,
     UnexpectedScreen,
     WriteNotStarted,
@@ -123,6 +124,7 @@ def fake_project(
     row_creator: str = CREATOR,
     detail: dict[str, object] | None = None,
     stage_options: list[str] | None = None,
+    owner_before: str = "Fake Admin",
     owner_after: str | None = None,
 ) -> str:
     """The project window, New Variation (hidden until the task's Variation)
@@ -137,7 +139,7 @@ def fake_project(
     Task Creator `row_creator`. The detail shows what was submitted unless
     `detail` names another po_number, notes or files. The dialog's options
     are `stage_options`; its Submit makes the owner the chosen name, or
-    `owner_after`."""
+    `owner_after`; before it the Active Stage owner reads `owner_before`."""
     data = json.dumps(
         {
             "mangle": mangle,
@@ -146,6 +148,7 @@ def fake_project(
             "rowCreator": row_creator,
             "detail": detail or {},
             "stageOptions": STAGE_OPTIONS if stage_options is None else stage_options,
+            "ownerBefore": owner_before,
             "ownerAfter": owner_after,
             "agent": AGENT,
             "binding": STAGE_OWNER_BINDING,
@@ -174,7 +177,7 @@ def fake_project(
   <div id="tasks"><table><tbody id="task_rows">
     <tr><td><span>({TASK})</span> <span>| Residential Analysis</span> <button onclick="openForm()">Variation</button><button>Unassign</button></td></tr>
     <tr>{details_cells("Fake Admin", OWNER, "Certification Passed")}</tr>
-    <tr><td>↳ <span class="badge">Variation</span> <span>({OLDER} Variation)</span> <button>Unassign</button></td></tr>
+    <tr><td><i class="icon-share-alt"></i> <span class="badge">Variation</span> <span>({OLDER} Variation)</span> <button>Unassign</button></td></tr>
     <tr id="older_details">{details_cells("Fake Admin", OWNER, "Certification Passed")}</tr>
     <tr><td><span>(tsk_300003)</span> <span>| Site Classification &amp; Footing Details</span> <button>Cancel</button><button>Unassign</button><button>Hold</button></td></tr>
     <tr>{details_cells("Fake Admin", "Punit Kerai", "Inspection Analysis")}</tr>
@@ -223,8 +226,8 @@ function submitVariation() {{
     for (let i = 0; i < FAKE.newRows; i++) {{
       const task = 'tsk_' + (400001 + i);
       after.insertAdjacentHTML('afterend',
-        '<tr><td>↳ <span class="badge">Variation</span> <span>(' + task + ' Variation)</span> <button>Cancel</button><button>Unassign</button><button>Hold</button></td></tr>'
-        + '<tr><td>' + FAKE.lodgedBy + '</td><td onclick="openDetail(\\'' + task + '\\')">' + FAKE.rowCreator + '</td><td>02 Dec</td><td>Prompt Engineering Pty Ltd</td><td>Under Analysis</td><td>Unassigned</td><td>5</td><td>0</td><td>09 Dec</td><td>Under Analysis</td></tr>');
+        '<tr><td><i class="icon-share-alt"></i> <span class="badge">Variation</span> <span>(' + task + ' Variation)</span> <button>Cancel</button><button>Unassign</button><button>Hold</button></td></tr>'
+        + '<tr><td>' + FAKE.lodgedBy + '</td><td onclick="openDetail(\\'' + task + '\\')">' + FAKE.rowCreator + '</td><td>02 Dec</td><td>Prompt Engineering Pty Ltd</td><td>Under Analysis</td><td>' + FAKE.ownerBefore + '</td><td>5</td><td>0</td><td>09 Dec</td><td>Under Analysis</td></tr>');
       after = after.nextElementSibling.nextElementSibling;
       const option = document.createElement('option');
       option.textContent = '↳ (' + task + ' Variation) [Residential Analysis]';
@@ -240,8 +243,8 @@ function openDetail(task) {{
   const owner = document.createElement('span');
   owner.className = 'btn btn-mini';
   owner.setAttribute('data-bind', FAKE.binding);
-  owner.title = 'Unassigned';
-  owner.innerHTML = '<b>Unassigned</b>';
+  owner.title = FAKE.ownerBefore;
+  owner.innerHTML = '<b>' + FAKE.ownerBefore + '</b>';
   owner.onclick = openAssign;
   const view = byId('task_view');
   view.innerHTML =
@@ -496,9 +499,10 @@ def test_v3_assigns_the_stage_to_the_owners_one_option_and_reads_it_back(page, g
     variation.set_stage_owner(guard, page, window, OWNER)
 
     assert (
-        body_data(page, "stageChosen") == "Benson Hui (Team Leader)|--- Select Pool ---"
+        body_data(page, "stage-chosen")
+        == "Benson Hui (Team Leader)|--- Select Pool ---"
     )
-    assert body_data(page, "stageSubmits") == "1"
+    assert body_data(page, "stage-submits") == "1"
     assert actions(guard)[-3:] == [
         "open_stage_owner",
         "select_stage_owner",
@@ -539,7 +543,20 @@ def test_an_owner_not_once_among_the_options_is_a_partial_write_and_nothing_is_c
         variation.set_stage_owner(guard, page, window, OWNER)
 
     assert "select_stage_owner" not in actions(guard)
-    assert body_data(page, "stageSubmits") == "0"
+    assert body_data(page, "stage-submits") == "0"
+
+
+def test_an_owner_reading_unassigned_is_never_pressed(page, guard):
+    # Row 38: a stage can read "Unassigned"; the guard's denylist holds
+    # "Unassign", so V3 stops there, nothing chosen (decisions, 2 Dec 2026:
+    # safe side, Joey to confirm sparing it for `open_stage_owner`).
+    window = detail_of(page, guard, owner_before="Unassigned")
+
+    with pytest.raises(GuardRefusal):
+        variation.set_stage_owner(guard, page, window, OWNER)
+
+    assert body_data(page, "stage-opens") is None
+    assert "select_stage_owner" not in actions(guard)
 
 
 def test_an_owner_not_read_back_after_submit_is_an_accuracy_breach(page, guard):
