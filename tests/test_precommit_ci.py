@@ -70,6 +70,16 @@ def test_precommit_runs_the_repo_data_rule(precommit_hooks):
     assert hook["always_run"] is True
 
 
+def test_precommit_runs_the_real_data_check_on_staged_lines(precommit_hooks):
+    # Before a commit exists, so real client data never reaches the public
+    # repo (decisions, 2 Dec 2026, process: real data checked).
+    repo, hook = precommit_hooks["real-data"]
+    assert repo["repo"] == "local"
+    assert hook["entry"].split()[-2:] == ["scripts/real_data.py", "--staged"]
+    assert hook["pass_filenames"] is False
+    assert hook["always_run"] is True
+
+
 # --- gitleaks ---
 
 

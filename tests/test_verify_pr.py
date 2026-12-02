@@ -364,6 +364,23 @@ def test_this_script_and_its_tests_never_write_them_whole():
 # --- rule 5: dependency files -------------------------------------------------
 
 
+def test_real_client_data_fails_commit_by_commit(tmp_path):
+    # scripts/real_data.py's rules, on every commit of the branch: a value
+    # added and then replaced is still in the pushed history.
+    repo = make_repo(tmp_path)
+    postcode = 6000 + 372
+    first = commit(
+        repo, "test: pin", {"tests/test_x.py": f"T = 'Faketown WA {postcode}'\n"}
+    )
+    commit(repo, "test: fake value", {"tests/test_x.py": "T = 'Faketown WA 6999'\n"})
+    code, lines = run(repo, body("Low"))
+    assert code == 1
+    assert fails(lines) == [
+        f"FAIL: real client data in an added line: {first} tests/test_x.py:1:"
+        " a postcode that is not a fake (use 6000, 6998 or 6999)"
+    ]
+
+
 def test_dependency_file_changes_warn(tmp_path):
     repo = make_repo(tmp_path)
     commit(repo, "chore: deps", {"uv.lock": "x = 1\n", "pyproject.toml": "x = 1\n"})
