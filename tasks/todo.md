@@ -32,6 +32,7 @@ Build tasks 10.1-10.11, one PR each; Joey's steps V.0-V.5. B1 and Summit behavio
 - [x] **10.7** Agent 3 decision engine and seam 1, `false PROCEED: 0` · step · high
   - Built 1 Dec 2026: `summit_variation/decision.py` and `models.py` (`VariationProceed`, `VariationTarget`), the three new skip reasons, `MySysLookup.variation_tasks`; a Cancelled task of a target name is ignored, the one live task used (Joey); two live, or a status not read, is `TASK_NOT_FOUND` (decisions, 1 Dec 2026, Agent 3 decision engine). Proof: seam 1 `false PROCEED: 0`.
 - [ ] **10.8** Agent 3 real-PO seam on Joey's 4 samples · step (laptop) · tests only
+  - Live screenshots can come from Claude's read-only look once Joey's setup is done (by hand: `docs/live-readonly-look.md` steps 1-5, the read-only account and `tasks/live-readonly-look.patch`; decisions, 2 Dec 2026, live read-only look).
 
 **Checkpoint V-B:** Agent 3 seam 1 and the real-PO seam `false PROCEED: 0`.
 

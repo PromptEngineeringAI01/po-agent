@@ -58,6 +58,7 @@ module = [
     "guard_check",
     "heartbeat_check",
     "macmini_status",
+    "real_data",
     "risk",
     "verify_pr",
     "po_agent",
