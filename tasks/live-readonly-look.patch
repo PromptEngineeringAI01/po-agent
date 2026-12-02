@@ -1,19 +1,25 @@
 diff --git a/.claude/hooks/guard_browser.py b/.claude/hooks/guard_browser.py
-index 2748e48..fe2a86f 100644
+index 2748e48..6e9e550 100644
 --- a/.claude/hooks/guard_browser.py
 +++ b/.claude/hooks/guard_browser.py
-@@ -15,6 +15,6 @@
+@@ -15,14 +15,21 @@
    read_network_requests are not listed: page scripts, direct field values and
 -  network bodies are outside the 10 Nov live-lookup exception. Clicks and
 -  typing pass: the hook sees only a ref or a point, so it can't tell a search
 -  click from a write, and that exception needs them; its narrow list and Joey
 -  watching the pane stay the control.
+-- navigate and preview_start take only a web address (http, https, no
+-  scheme), "back" or "forward": a javascript:, data: or file: URL would run in
+-  the open page.
 +  network bodies are outside the live exception. Clicks and typing pass: the
 +  hook sees only a ref or a point, so it can't tell a search click from a
 +  write, and the live read-only look needs them (decisions, 2 Dec 2026); the
 +  read-only MySys account Joey signs in with is the control there.
- - navigate and preview_start take only a web address (http, https, no
-@@ -24,5 +24,9 @@
++- navigate and preview_start take only an http:// or https:// address,
++  "back" or "forward": a javascript:, data: or file: URL would run in the
++  open page, and a relative or scheme-less one would resolve against an open
++  live tab (2 Dec 2026 review).
+ - No browser tool or WebFetch input may name a MySys host, live or test,
    however it is spelled (percent-encoded, any case, fullwidth or ideographic
 -  dots and letters, invisible format characters): Claude never opens MySys
 -  itself (Joey logs in; Must never #3), and seam 2 reaches the test site only
@@ -24,9 +30,11 @@ index 2748e48..fe2a86f 100644
 +  preview_start may open live's start page, the `base_url` of
 +  config/live.toml character for character, so Claude can reopen it in the
 +  pane where Joey signed in with the read-only account. Nothing added to it,
-+  no other MySys page, never the test site, and nowhere else in an input.
++  no other MySys page, never the test site, and nowhere else in an input. In
++  a browser_batch, only reading follows it (READ_AFTER_LIVE), so Claude reads
++  the signed-in name before any click, typing or key.
  - `browser_batch` is checked item by item; a batch inside a batch is blocked.
-@@ -36,6 +40,8 @@
+@@ -36,6 +43,8 @@
  import sys
 +import tomllib
  import unicodedata
@@ -36,13 +44,22 @@ index 2748e48..fe2a86f 100644
 -from urllib.parse import unquote
 +from urllib.parse import unquote, urlsplit
  
-@@ -72,2 +78,5 @@
+@@ -67,2 +76,8 @@
+ URL_TOOLS = frozenset({"navigate", "preview_start"})
++# What may follow opening live's start page in a browser_batch: reading only
++# (computer only for these actions); a URL tool only to open it again.
++READ_AFTER_LIVE = frozenset({"get_page_text", "read_page", "find", "tabs_context"})
++LOOK_ACTIONS = frozenset({"screenshot", "zoom"})
++# A MySys host as live's start page has it: one label, not the test site.
++LIVE_HOST_SHAPE = re.compile(r"[a-z0-9]+\.mysys\.com\.au")
+ MCP_NAME = re.compile(r"mcp__(.+?)__(.+)")
+@@ -72,2 +87,5 @@
  DOTS = str.maketrans({"。": ".", "｡": "."})
 +# Live's start page comes from config/live.toml (edits there ask Joey,
 +# protect_paths.py), so the live host is named in no new file.
 +LIVE_TOML = Path(__file__).resolve().parents[2] / "config" / "live.toml"
  
-@@ -107,4 +116,5 @@
+@@ -107,4 +125,5 @@
          raise Blocked(
 -            "a MySys address in a browser tool or WebFetch: Claude never opens "
 -            "MySys itself; Joey logs in (Must never #3)"
@@ -50,21 +67,20 @@ index 2748e48..fe2a86f 100644
 +            "page, exactly as in config/live.toml, may be opened, and Joey "
 +            "signs in (Must never #3)"
          )
-@@ -112,2 +122,51 @@
+@@ -112,2 +131,61 @@
  
 +def live_start() -> str:
 +    """config/live.toml's base_url, only in the shape live's start page has:
-+    https, a MySys host that isn't the test site, /index.php, no fragment.
++    https, a one-label MySys host (so not the test site, no port, no user
++    info), /index.php, no fragment.
 +    Anything else (a missing file included) raises, so the hook fails closed."""
 +    url = tomllib.loads(LIVE_TOML.read_text(encoding="utf-8"))["base_url"]
 +    if not isinstance(url, str):
 +        raise Blocked("config/live.toml's base_url isn't text")
 +    parts = urlsplit(url)
-+    host = parts.hostname or ""
 +    if not (
 +        parts.scheme == "https"
-+        and MYSYS.search(host)
-+        and not host.startswith("test-")
++        and LIVE_HOST_SHAPE.fullmatch(parts.netloc)
 +        and parts.path == "/index.php"
 +        and not parts.fragment
 +    ):
@@ -72,13 +88,24 @@ index 2748e48..fe2a86f 100644
 +    return url
 +
 +
++def opens_live_start(name: str, tool_input: Any) -> bool:
++    """A navigate or preview_start to live's start page."""
++    if name not in URL_TOOLS or not isinstance(tool_input, dict):
++        return False
++    url = tool_input.get("url")
++    return (
++        isinstance(url, str)
++        and bool(MYSYS.search(plain(url)))
++        and (url == live_start())
++    )
++
++
 +def without_live_start(name: str, tool_input: Any) -> Any:
 +    """The tool input with the url left out when it is live's start page in
 +    a navigate or preview_start; a batch's items likewise. The rest of the
 +    input is still checked for MySys."""
 +    if name in URL_TOOLS and isinstance(tool_input, dict):
-+        url = tool_input.get("url")
-+        if isinstance(url, str) and MYSYS.search(plain(url)) and url == live_start():
++        if opens_live_start(name, tool_input):
 +            return {k: v for k, v in tool_input.items() if k != "url"}
 +        return tool_input
 +    if name == BATCH and isinstance(tool_input, dict):
@@ -102,13 +129,46 @@ index 2748e48..fe2a86f 100644
 +
 +
  def check_url(tool_input: Any) -> None:
-@@ -169,3 +228,3 @@
+@@ -122,4 +200,6 @@
+         return
+-    if ":" in url:
+-        raise Blocked("only http and https addresses: another scheme runs in the page")
++    raise Blocked(
++        "only http:// and https:// addresses: another scheme runs in the page, "
++        "and a relative one resolves against the open tab"
++    )
+ 
+@@ -141,2 +221,3 @@
+         raise Blocked("a browser_batch without a list of actions")
++    live_open = False
+     for item in actions:
+@@ -150,3 +231,18 @@
+             item_name = mcp.group(2)
+-        check_pane(item_name, item.get("input"), in_batch=True)
++        item_input = item.get("input")
++        check_pane(item_name, item_input, in_batch=True)
++        if opens_live_start(item_name, item_input):
++            live_open = True
++        elif live_open and not reads_only(item_name, item_input):
++            raise Blocked(
++                "only reading may follow live's start page in a browser_batch: "
++                "Claude checks the signed-in name before any click, typing or key"
++            )
++
++
++def reads_only(name: str, tool_input: Any) -> bool:
++    if name in READ_AFTER_LIVE:
++        return True
++    action = tool_input.get("action") if isinstance(tool_input, dict) else None
++    return name == "computer" and action in LOOK_ACTIONS
+ 
+@@ -169,3 +265,3 @@
      if server == PANE_SERVER:
 -        check_no_mysys(tool_input)
 +        check_no_mysys(without_live_start(name, tool_input))
          check_pane(name, tool_input)
 diff --git a/tests/test_hooks.py b/tests/test_hooks.py
-index 1f14de7..721f9d7 100644
+index 1f14de7..4aa5da2 100644
 --- a/tests/test_hooks.py
 +++ b/tests/test_hooks.py
 @@ -18,5 +18,8 @@
@@ -134,7 +194,7 @@ index 1f14de7..721f9d7 100644
 +    "base_url"
 +]
  
-@@ -785,2 +794,49 @@
+@@ -785,2 +794,87 @@
      "pane preview live": (PANE + "preview_start", {"url": f"https://{LIVE_HOST}"}),
 +    # Live's start page only as config/live.toml spells it, and only as a url
 +    "live start page plus a query": (
@@ -183,8 +243,50 @@ index 1f14de7..721f9d7 100644
 +        ),
 +    ),
 +    "webfetch live start page": ("WebFetch", {"url": LIVE_START, "prompt": "x"}),
++    # Only http(s):// addresses: a relative or scheme-less one would resolve
++    # against an open live tab (2 Dec 2026 review)
++    "pane navigate without a scheme": (PANE + "navigate", {"url": "docs.python.org"}),
++    "pane navigate relative path": (
++        PANE + "navigate",
++        {"url": "/index.php?option=com_cweb&task=solve"},
++    ),
++    "pane navigate relative query": (PANE + "navigate", {"url": "?task=solve"}),
++    "pane navigate relative file": (PANE + "navigate", {"url": "index.php?task=x"}),
++    "pane navigate protocol-relative": (PANE + "navigate", {"url": "//example.com/"}),
++    "pane preview relative": (PANE + "preview_start", {"url": "?task=solve"}),
++    # A live navigate in a batch is followed only by reading (2 Dec 2026 review)
++    "batch opens live then clicks": (
++        PANE + "browser_batch",
++        batch(
++            ("navigate", {"url": LIVE_START}),
++            ("computer", {"action": "left_click", "coordinate": [10, 10]}),
++        ),
++    ),
++    "batch opens live then types": (
++        PANE + "browser_batch",
++        batch(
++            ("preview_start", {"url": LIVE_START}),
++            ("computer", {"action": "type", "text": "12345"}),
++        ),
++    ),
++    "batch opens live then presses a key": (
++        PANE + "browser_batch",
++        batch(
++            (PANE + "navigate", {"url": LIVE_START}),
++            ("get_page_text", {}),
++            ("computer", {"action": "key", "text": "Enter"}),
++        ),
++    ),
++    "batch opens live then navigates back": (
++        PANE + "browser_batch",
++        batch(("navigate", {"url": LIVE_START}), ("navigate", {"url": "back"})),
++    ),
      "batch navigates to MySys": (
-@@ -886,2 +942,13 @@
+@@ -876,3 +970,2 @@
+     "pane navigate forward": (PANE + "navigate", {"url": "forward"}),
+-    "pane navigate without a scheme": (PANE + "navigate", {"url": "docs.python.org"}),
+     "pane preview by name": (PANE + "preview_start", {"name": "docs"}),
+@@ -886,2 +979,19 @@
      "webfetch docs": ("WebFetch", {"url": DOCS_URL, "prompt": "x"}),
 +    # The live read-only look: live's start page, exactly, in Joey's sign-in
 +    "pane navigate live start page": (PANE + "navigate", {"url": LIVE_START}),
@@ -192,13 +294,19 @@ index 1f14de7..721f9d7 100644
 +    "batch opens live start page and reads it": (
 +        PANE + "browser_batch",
 +        batch(
++            ("computer", {"action": "left_click", "ref": "ref_1"}),
 +            ("navigate", {"url": LIVE_START}),
 +            (PANE + "navigate", {"url": LIVE_START}),
 +            ("get_page_text", {}),
++            ("read_page", {}),
++            ("find", {"query": "AgentReadOnly"}),
++            ("computer", {"action": "screenshot"}),
++            ("computer", {"action": "zoom", "region": [0, 0, 10, 10]}),
++            ("tabs_context", {}),
 +        ),
 +    ),
      # Tools outside the hook's matcher pass if it is ever called for them
-@@ -905,2 +972,39 @@
+@@ -905,2 +1015,89 @@
  
 +def test_live_start_is_on_the_live_host():
 +    parts = urlsplit(LIVE_START)
@@ -207,6 +315,56 @@ index 1f14de7..721f9d7 100644
 +        LIVE_HOST,
 +        "/index.php",
 +    )
++
++
++def hook_copy(tmp_path: Path, base_url: str | None) -> Path:
++    """guard_browser.py in a fresh tree, with a config/live.toml holding
++    `base_url` (none at all when None)."""
++    hooks = tmp_path / ".claude" / "hooks"
++    hooks.mkdir(parents=True)
++    shutil.copy(HOOKS / "guard_browser.py", hooks)
++    if base_url is not None:
++        config = tmp_path / "config"
++        config.mkdir()
++        (config / "live.toml").write_text(f'base_url = "{base_url}"' + chr(10), "utf-8")
++    return hooks / "guard_browser.py"
++
++
++def run_copy(hook: Path, payload: dict) -> subprocess.CompletedProcess:
++    return subprocess.run(
++        [sys.executable, str(hook)],
++        input=json.dumps(payload),
++        capture_output=True,
++        encoding="utf-8",
++        errors="replace",
++        timeout=60,
++    )
++
++
++BAD_LIVE_STARTS = {
++    "test site": LIVE_START.replace(LIVE_HOST, "test-" + LIVE_HOST, 1),
++    "with a port": LIVE_START.replace(LIVE_HOST, LIVE_HOST + ":8443", 1),
++    "another subdomain": LIVE_START.replace(LIVE_HOST, "x." + LIVE_HOST, 1),
++    "with user info": LIVE_START.replace(LIVE_HOST, "a@" + LIVE_HOST, 1),
++    "over http": LIVE_START.replace("https://", "http://", 1),
++    "another path": LIVE_START.replace("/index.php", "/x.php", 1),
++    "with a fragment": LIVE_START + "#x",
++}
++
++
++@pytest.mark.parametrize(
++    "base_url", BAD_LIVE_STARTS.values(), ids=BAD_LIVE_STARTS.keys()
++)
++def test_guard_browser_refuses_a_live_start_of_the_wrong_shape(tmp_path, base_url):
++    hook = hook_copy(tmp_path, base_url)
++    payload = tool_call(PANE + "navigate", {"url": base_url})
++    assert_blocked(run_copy(hook, payload), "guard_browser")
++
++
++def test_guard_browser_allows_a_copy_with_the_real_live_start(tmp_path):
++    hook = hook_copy(tmp_path, LIVE_START)
++    payload = tool_call(PANE + "navigate", {"url": LIVE_START})
++    assert_allowed(run_copy(hook, payload))
 +
 +
 +def test_guard_browser_fails_closed_on_live_start_without_config(tmp_path):
