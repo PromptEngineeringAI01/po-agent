@@ -48,7 +48,3 @@ Today each batch of test-site runs waits for Joey's reset (`docs/workflow.md` 6.
 - **Moving extra Notes out of the Agent Pool** is the existing pool return (an Assign), already guarded.
 
 Suggested order if Joey wants it: map the New Note form (by hand, Claude observing), then a spec slice and a decisions entry for the test-site-only Cancel exception, then a `po-agent reset --site test` command built like any other task, with seam 2 runs as its proof. Until then: one reset per batch, at its end.
-
-### Live screens for fixtures
-
-`live-read-only.md` (options A, B, C; recommendation A, a view-only MySys user that Joey signs in).
