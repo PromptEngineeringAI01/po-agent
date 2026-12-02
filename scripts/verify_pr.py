@@ -81,7 +81,8 @@ DEPENDENCY_FILES = ("uv.lock", "pyproject.toml")
 # review, so it may change only code no run reaches yet. Agent 3's folder is
 # that code until the PR that first lifts any part of its run's refusal;
 # that PR touches the run path, so it is never dormant itself.
-DORMANT = re.compile(r"\bhigh,?\s+dormant\b", re.IGNORECASE)
+# Right after the stated level: "**High, dormant**" or "High**, dormant".
+DORMANT = re.compile(r"\W{0,4}dormant\b", re.IGNORECASE)
 DORMANT_ELIGIBLE = ("src/po_agent/summit_variation/",)
 NEVER_DORMANT_PREFIXES = ("src/", "scripts/", "config/")
 SECTIONS = ("Intent", "What changed", "Risk", "Testing")
@@ -255,13 +256,14 @@ def body_findings(body: str, computed: str, paths: Iterable[str] = ()) -> list[s
                 findings.append(
                     f"FAIL: stated risk {stated} is below the computed {computed}"
                 )
-        if DORMANT.search(found["risk"]):
-            findings += [
-                f"FAIL: Risk says high, dormant, but {path} is never dormant"
-                " (docs/workflow.md step 6)"
-                for path in sorted(paths)
-                if never_dormant(path)
-            ]
+            # The stated level only: prose that names the rule isn't a claim.
+            if stated == "high" and DORMANT.match(found["risk"], level.end()):
+                findings += [
+                    f"FAIL: Risk says high, dormant, but {path} is never dormant"
+                    " (docs/workflow.md step 6)"
+                    for path in sorted(paths)
+                    if never_dormant(path)
+                ]
     return findings
 
 
