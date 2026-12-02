@@ -36,7 +36,7 @@ class SkipReason(StrEnum):
     """Skip reasons: docs/specs/spec.md section 3 (no Claude reasons since
     decisions, 2 Nov 2026), Summit's three (SPEC.md -> Client 2, Decision
     checks; task 9.9) and Agent 3's (SPEC.md -> Agent 3, Decision checks;
-    tasks 10.4, 10.7). The trace's closed outcome set follows."""
+    tasks 10.4, 10.7, 10.9). The trace's closed outcome set follows."""
 
     PROJECT_NOT_FOUND = "PROJECT_NOT_FOUND"
     NO_PDF = "NO_PDF"
@@ -60,6 +60,7 @@ class SkipReason(StrEnum):
     TASK_NOT_FOUND = "TASK_NOT_FOUND"  # Agent 3: no single target task
     NO_VARIATION_BUTTON = "NO_VARIATION_BUTTON"  # Agent 3: no Variation button
     OWNER_UNKNOWN = "OWNER_UNKNOWN"  # Agent 3: Site Classification Owner
+    NO_REQUEST_BODY = "NO_REQUEST_BODY"  # Agent 3: Note B's body empty or unreadable
 
 
 class Frozen(BaseModel):

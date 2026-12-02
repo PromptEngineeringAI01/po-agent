@@ -64,14 +64,23 @@ import argparse
 import shutil
 from collections.abc import Sequence
 from contextlib import AbstractContextManager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import NamedTuple
 
 from playwright.sync_api import Locator, Page
 
 from po_agent.core import controls, output
-from po_agent.core.client import TASK, Client, EligibleNote, Job
+from po_agent.core.client import (
+    TASK,
+    VARIATION,
+    Client,
+    EligibleNote,
+    Job,
+    JobProceed,
+    TwoNoteClient,
+    WritePath,
+)
 from po_agent.core.client import newest_first as newest_first  # moved (10.3)
 from po_agent.core.config import ClientProfile, Config
 from po_agent.core.errors import (
@@ -82,6 +91,7 @@ from po_agent.core.errors import (
     PartialWrite,
     PoAgentError,
     UnexpectedScreen,
+    WriteNotStarted,
     identifier,
 )
 from po_agent.core.models import (
@@ -200,9 +210,13 @@ def spike(
 
 @dataclass
 class _Progress:
-    note_id: str | None = None  # the Note being worked on
-    taken: bool = False  # it may be assigned to the agent
-    original: str = ""  # its "Assignee:" as read before the take
+    """The job being worked on (task 10.9: per job, not per Note)."""
+
+    note_id: str | None = None  # the job's Note: its NOTE line and ALERT name it
+    original: str = ""  # its "Assignee:" as the peek read it
+    # Each Note of the job that may be assigned to the agent, in take order,
+    # with its "Assignee:" as read before the take: where a stop returns it.
+    held: dict[str, str] = field(default_factory=dict)
     # The booker's own error once it is past the Submit click, kept where it
     # was raised: a later cleanup error must not hide it (4.5 review).
     submitted: BaseException | None = None
@@ -335,11 +349,16 @@ def _note_loop(
     (`_peek_note`, 9.12) and, in the run that books, takes a PROCEED only
     after it (9.13). The client's jobs are worked in its order (B1's and
     Summit's newest first). Until built, any write path but the W1-W5
-    booker stops before any login, and a job of two Notes before any Note
-    is opened (task 10.3; 10.9, 10.10)."""
+    booker stops before any login, unless it is the Variation path of a
+    client that decides a job of two Notes (Agent 3, task 10.9); a job not
+    on its client's path, or a Note in two jobs, stops before any Note is
+    opened (task 10.3; 10.9). Agent 3's run that books takes both Notes
+    and then, until 10.10, stops before any form opens: "Variation booker
+    not built", both Notes returned."""
     filters = client.filters()
     client.project_rule()
-    if client.write_path() != TASK:
+    path = client.write_path()
+    if not (path == TASK or (path == VARIATION and isinstance(client, TwoNoteClient))):
         raise ConfigError("Variation booker not built")
     guard = ActionGuard()
     log = RunLog(summary.run_id, guard, logs, trace)
@@ -383,21 +402,42 @@ def _note_loop(
                 log.flush(note_id=None, step="0")
             except OSError:
                 pass  # the run goes on
-            if any(job.request_note is not None for job in ordered):
-                raise ConfigError("two-Note job not built")
+            _check_jobs(ordered, path)
             for done, job in enumerate(ordered):
                 note = job.note
                 if controls.cap_reached(
                     config, started, done, profile=profile, booked=summary.booked
                 ):
-                    output.info(
-                        "run cap reached: {left} notes left for the next run",
-                        left=len(ordered) - done,
-                    )
+                    if path == VARIATION:  # Agent 3's caps count jobs
+                        output.info(
+                            "run cap reached: {left} jobs left for the next run",
+                            left=len(ordered) - done,
+                        )
+                    else:
+                        output.info(
+                            "run cap reached: {left} notes left for the next run",
+                            left=len(ordered) - done,
+                        )
                     break
                 try:
                     with driver.note_downloads(page, downloads):
-                        if profile is not None:
+                        if job.request_note is not None:
+                            if not isinstance(client, TwoNoteClient):
+                                raise ConfigError("two-Note job not built")
+                            line = _peek_job(
+                                guard,
+                                page,
+                                config,
+                                client,
+                                login,
+                                log,
+                                job,
+                                job.request_note,
+                                progress,
+                                config_dir,
+                                profile,
+                            )
+                        elif profile is not None:
                             line = _peek_note(
                                 guard,
                                 page,
@@ -427,7 +467,7 @@ def _note_loop(
                     # At the W1 check, nothing written: the Note stays with
                     # the person, and the next Note gets a fresh browser.
                     _close_context(page)
-                    progress.taken = False
+                    progress.held = {}
                     line = _untouched(client, note)
                     page = browser.fresh()
                 output.note(line)
@@ -447,22 +487,16 @@ def _note_loop(
             summary.partial += 1
         # The return first: nothing else in here may stop it. Ctrl+C or a
         # system exit skips it, and the ALERT still names the Note. From the
-        # Submit click on it is never returned.
-        returned = not progress.taken or (
-            not submitted
-            and isinstance(error, Exception)
-            and _return_after_stop(
-                guard,
-                agent,
-                client,
-                options,
-                login,
-                log,
-                progress.note_id,
-                progress.original,
-                profile,
+        # Submit click on it is never returned. A job of two Notes returns
+        # each Note the agent may hold (task 10.9).
+        kept = list(progress.held)
+        if kept and not submitted and isinstance(error, Exception):
+            kept = _return_after_stop(
+                guard, agent, client, options, login, log, progress.held, profile
             )
-        )
+        returned = not kept
+        # The ALERT names the one Note not returned, else the job's Note.
+        stuck = kept[0] if len(kept) == 1 else progress.note_id
         try:
             log.event(
                 "error",
@@ -492,13 +526,13 @@ def _note_loop(
         if not returned and profile is None:  # B1's goes back to its pool
             raise UnexpectedScreen(
                 "run stopped; Note not returned to the pool",
-                note_id=progress.note_id,
+                note_id=stuck,
             ) from error
         if not returned:  # to its original assignee: a user, a pool or --- (Unlink)
             # The stop's reason (CREATOR_UNKNOWN at W1) tells why it stays.
             raise UnexpectedScreen(
                 "run stopped; Note not returned",
-                note_id=progress.note_id,
+                note_id=stuck,
                 reason=error.reason if isinstance(error, PoAgentError) else None,
             ) from error
         if progress.note_id is None:
@@ -586,7 +620,7 @@ def _one_note(
     for B1)."""
     agent = account(config, profile).agent
     note_id = progress.note_id = note.note_id
-    progress.taken = False
+    progress.held = {}
     po_number = client.po_number(note)
     window = driver.find_note_again(guard, page, *login, note_id)
     assignee = progress.original = driver.read_assignee(window)
@@ -594,7 +628,7 @@ def _one_note(
     log.event("assignee_check", note_id=note_id, step="2", ok=in_pool)
     if not in_pool:  # a person has it: never taken
         return _untouched(client, note)
-    progress.taken = True
+    progress.held[note_id] = assignee
     driver.take_note(guard, window, agent, log, note_id)
     decision = _decide(guard, page, client, login, log, note, window)
     if isinstance(decision, Skip) and decision.reason is SkipReason.UNEXPECTED_SCREEN:
@@ -619,12 +653,12 @@ def _one_note(
     still_ours = driver.read_assignee(window) == agent
     log.event("assignee_check", note_id=note_id, step="return", ok=still_ours)
     if not still_ours:  # a person has it now: left with them
-        progress.taken = False
+        progress.held = {}
         return _untouched(client, note)
     driver.return_note(
         guard, window, agent, client.return_target(assignee), log, note_id
     )
-    progress.taken = False
+    progress.held = {}
     if isinstance(decision, Proceed):
         reason, pln = DECIDE_ONLY, decision.pln
     else:
@@ -659,7 +693,7 @@ def _peek_note(
     Client Internal No. that differs stops the run, as B1's. In the run
     that books, a PROCEED goes on to the take (`_take_and_book`)."""
     note_id = progress.note_id = note.note_id
-    progress.taken = False
+    progress.held = {}
     window = driver.find_note_again(guard, page, *login, note_id)
     original = progress.original = driver.read_assignee(window)
     decision = _decide(guard, page, client, login, log, note, window, original)
@@ -726,7 +760,7 @@ def _take_and_book(
     log.event("assignee_check", note_id=note_id, step="2", ok=same)
     if not same:  # a person has it now: never taken
         return _untouched(client, note)
-    progress.taken = True
+    progress.held[note_id] = progress.original
     driver.take_note(guard, window, agent, log, note_id)
     if not driver.is_unlinked(window, log, note_id):
         raise UnexpectedScreen(
@@ -781,7 +815,7 @@ def _book_note(
         if _submitted(error):
             progress.submitted = error
         raise
-    progress.taken = False  # booked: linked and Solved, never returned
+    progress.held = {}  # booked: linked and Solved, never returned
     try:
         # Flushes W5's guard actions, then the trace's booked event for the
         # next runs' hold re-check.
@@ -891,29 +925,242 @@ def _return_after_stop(
     options: argparse.Namespace,
     login: tuple[str, str, str],
     log: RunLog,
-    note_id: str | None,
-    original: str,
+    held: dict[str, str],
     profile: ClientProfile | None,
-) -> bool:
-    """One return through the normal path in a fresh browser context
-    ("Finding a Note again"): B1's to its pool; a client file's client's
-    to the original assignee (`original`, "Assignee:" as read before the
-    take; task 9.13). True when the Note is no longer with the agent
-    afterwards; never raises."""
-    if note_id is None:
-        return False
+) -> list[str]:
+    """One return per Note the agent may hold (`held`: each Note and its
+    "Assignee:" as read before the take), through the normal path in one
+    fresh browser context ("Finding a Note again"): B1's to its pool; a
+    client file's client's to the original assignee (task 9.13; Agent 3's
+    two Notes to `---`, task 10.9). A Note a person has taken meanwhile is
+    left with them. The Notes still with the agent afterwards, in `held`'s
+    order (all of them when the browser fails to open or close); never
+    raises."""
+    kept = list(held)
     try:
-        target = client.return_target(original)
         with driver.open_browser(
             headed=options.headed, slow_mo=options.slow_mo
         ) as page:
-            window = driver.find_note_again(guard, page, *login, note_id)
-            if driver.read_assignee(window) != agent:
-                pass  # a person has it now: left with them
-            elif profile is None:  # B1: its pool, as before there were two clients
-                driver.return_note(guard, window, agent, target, log, note_id)
-            else:
-                driver.return_to_assignee(guard, window, agent, target, log, note_id)
+            for note_id, original in held.items():
+                try:
+                    target = client.return_target(original)
+                    window = driver.find_note_again(guard, page, *login, note_id)
+                    if driver.read_assignee(window) != agent:
+                        pass  # a person has it now: left with them
+                    elif profile is None:  # B1: its pool, as before two clients
+                        driver.return_note(guard, window, agent, target, log, note_id)
+                    else:
+                        driver.return_to_assignee(
+                            guard, window, agent, target, log, note_id
+                        )
+                except Exception:  # noqa: BLE001 - this Note is "not returned"
+                    continue
+                kept.remove(note_id)
     except Exception:  # noqa: BLE001 - never raises: any failure is "not returned"
-        return False
-    return True
+        return list(held)
+    return kept
+
+
+def _check_jobs(jobs: Sequence[Job], path: WritePath) -> None:
+    """Before any Note is opened (task 10.9): no Note in two jobs (10.5's
+    pairing gives none), a job of two Notes only on the Variation path and
+    a job of one only on the task path."""
+    note_ids = [
+        note.note_id
+        for job in jobs
+        for note in (job.note, job.request_note)
+        if note is not None
+    ]
+    if len(set(note_ids)) != len(note_ids):
+        raise ConfigError("a Note in two jobs")
+    for job in jobs:
+        if job.request_note is not None and path != VARIATION:
+            raise ConfigError("two-Note job not built")
+        if job.request_note is None and path == VARIATION:
+            raise ConfigError("a job of one Note on the Variation path")
+
+
+def _peek_job(
+    guard: ActionGuard,
+    page: Page,
+    config: Config,
+    client: TwoNoteClient,
+    login: tuple[str, str, str],
+    log: RunLog,
+    job: Job,
+    request: EligibleNote,
+    progress: _Progress,
+    config_dir: Path | None,
+    profile: ClientProfile | None,
+) -> output.Note:
+    """SPEC.md -> Agent 3, The peek, for a job of two Notes, read-only:
+    Note B (`request`) found again and opened, its "Assignee:" (`---`),
+    Link to Project and email body (an unreadable body is read as empty:
+    NO_REQUEST_BODY); then Note A (the job's Note) the same, its
+    attachments and its one PDF downloaded (its email text is not used);
+    then the project, its Tasks read settled on the client's target tasks;
+    then the decision. Note B no longer listed, or either Note not `---`:
+    the job is untouched, NOTE_TAKEN (Joey, 2 Dec 2026). Nothing is taken
+    in decide-only (`config_dir` None); in the run that books a PROCEED
+    goes on to the take (`_take_job`)."""
+    note = job.note
+    progress.note_id = note.note_id
+    progress.held = {}
+    window = driver.find_listed_note(guard, page, *login, request.note_id)
+    free = (
+        window is not None and driver.read_assignee(window).strip() == driver.UNASSIGNED
+    )
+    log.event("assignee_check", note_id=request.note_id, step="2", ok=free)
+    if window is None or not free:  # gone, or a person has it
+        return _untouched(client, note)
+    request_linked = not driver.is_unlinked(window, log, request.note_id)
+    body = ""
+    if not request_linked:
+        try:
+            body = driver.note_body(window, client.body_rule(""))
+        except UnexpectedScreen:
+            body = ""  # unreadable: the decision skips it (Joey, 2 Dec 2026)
+    window = driver.find_note_again(guard, page, *login, note.note_id)
+    original = progress.original = driver.read_assignee(window)
+    free = original.strip() == driver.UNASSIGNED
+    log.event("assignee_check", note_id=note.note_id, step="2", ok=free)
+    if not free:  # a person has it
+        return _untouched(client, note)
+    linked = not driver.is_unlinked(window, log, note.note_id)
+    names: tuple[str, ...] = ()
+    pdf = None
+    if not (linked or request_linked):
+        names = driver.attachment_names(window)
+        pdf = driver.download_pdf(guard, page, window)
+    decision = client.decide_job(
+        NoteSnapshot(
+            note_id=note.note_id,
+            title=note.title,
+            body="",
+            attachment_names=names,
+            project_linked=linked,
+            assignee=original,
+        ),
+        NoteSnapshot(
+            note_id=request.note_id,
+            title=request.title,
+            body=body,
+            attachment_names=(),
+            project_linked=request_linked,
+            assignee=driver.UNASSIGNED,
+        ),
+        job,
+        pdf.data if pdf else None,
+        lambda: driver.project_lookup(
+            guard,
+            page,
+            *login,
+            note.internal_no,
+            client.project_rule(),
+            variation_targets=client.target_tasks(),
+        ),
+    )
+    if isinstance(decision, Skip) and decision.reason is SkipReason.UNEXPECTED_SCREEN:
+        raise UnexpectedScreen(
+            "project not as searched", note_id=note.note_id, step="8"
+        )
+    if isinstance(decision, Skip):
+        reason, pln = decision.reason.value, None
+    elif config_dir is not None:
+        return _take_job(
+            guard,
+            page,
+            config,
+            client,
+            login,
+            log,
+            note,
+            request,
+            progress,
+            decision,
+            config_dir,
+            profile,
+        )
+    else:
+        reason, pln = DECIDE_ONLY, decision.pln
+    log.event("skip", note_id=note.note_id, step="decide", ok=True, reason=reason)
+    return output.Note(
+        note_id=note.note_id,
+        outcome="untouched",
+        reason=reason,
+        po_number=client.po_number(note),
+        pln=pln,
+    )
+
+
+def _take_job(
+    guard: ActionGuard,
+    page: Page,
+    config: Config,
+    client: Client,
+    login: tuple[str, str, str],
+    log: RunLog,
+    note: EligibleNote,
+    request: EligibleNote,
+    progress: _Progress,
+    proceed: JobProceed,
+    config_dir: Path,
+    profile: ClientProfile | None,
+) -> output.Note:
+    """SPEC.md -> Agent 3, The take: the kill switch re-read (KillSwitch:
+    nothing taken); Note B, then Note A: found again, "Assignee:" still
+    `---` as peeked, Agent 3 takes it (Summit's take: Send Email unticked
+    and read back, one Assign, read back), Link to Project still shown.
+    Either Note gone or changed: a Note already taken goes back and the
+    job is "untouched" NOTE_TAKEN. Then the Variation writes, 10.10's:
+    until built, a stop before any form opens, after which the stop path
+    returns both Notes (`_return_after_stop`)."""
+    if (proceed.note_id, proceed.request_note_id) != (note.note_id, request.note_id):
+        raise WriteNotStarted("decision not for this job", note_id=note.note_id)
+    agent = account(config, profile).agent
+    check = controls.assignee_check(guard, page, login, agent, log)
+    gate = controls.Controls(
+        config.site, config_dir, check, client=client_name(profile)
+    )
+    gate.before_take(note.note_id)
+    for each in (request, note):
+        window = driver.find_listed_note(guard, page, *login, each.note_id)
+        same = (
+            window is not None
+            and driver.read_assignee(window).strip() == driver.UNASSIGNED
+        )
+        log.event("assignee_check", note_id=each.note_id, step="2", ok=same)
+        if window is None or not same:  # gone, or a person has it: not taken
+            _give_back(guard, page, agent, client, login, log, progress)
+            return _untouched(client, note)
+        progress.held[each.note_id] = driver.UNASSIGNED
+        driver.take_note(guard, window, agent, log, each.note_id)
+        if not driver.is_unlinked(window, log, each.note_id):
+            raise UnexpectedScreen(
+                "Link to Project not shown after the take",
+                note_id=each.note_id,
+                step="2a",
+            )
+    raise ConfigError("Variation booker not built", note_id=note.note_id, step="V1")
+
+
+def _give_back(
+    guard: ActionGuard,
+    page: Page,
+    agent: str,
+    client: Client,
+    login: tuple[str, str, str],
+    log: RunLog,
+    progress: _Progress,
+) -> None:
+    """Each Note of the job the agent took goes back to its original
+    assignee, found again first: one a person has taken meanwhile is left
+    with them. A return that fails raises: the stop path then tries once
+    more in a fresh browser context."""
+    for note_id, original in list(progress.held.items()):
+        window = driver.find_note_again(guard, page, *login, note_id)
+        if driver.read_assignee(window) == agent:
+            driver.return_to_assignee(
+                guard, window, agent, client.return_target(original), log, note_id
+            )
+        del progress.held[note_id]

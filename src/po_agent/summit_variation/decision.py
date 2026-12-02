@@ -3,11 +3,11 @@ variations, Decision checks and skip reasons).
 
 Pure functions, no browser code, as `summit/decision.py`. `decide()` applies
 SPEC's table in its order, cheap first, so a PDF that isn't a
-re-certification costs no project search: both Notes' link; Note A's one
-PDF; the PDF rows on both readers' text (`reader_rules.check_pdf`, 10.4);
-the PDF's PO against Note A's title and Note B's client ref (as paired and
-as its title reads); the title's
-and the PDF's company in Summit's table; then the one project lookup:
+re-certification costs no project search: both Notes' link; Note B's body
+(task 10.9); Note A's one PDF; the PDF rows on both readers' text
+(`reader_rules.check_pdf`, 10.4); the PDF's PO against Note A's title and
+Note B's client ref (as paired and as its title reads); the title's and
+the PDF's company in Summit's table; then the one project lookup:
 Summit's project rule and Client Internal No., the three companies on one
 row, the target tasks, their Variation buttons and case a's stage owner.
 The first failing check decides; anything uncertain is a skip. No
@@ -83,6 +83,10 @@ def decide(
     it passes."""
     if note.project_linked or request.project_linked:
         return _skip(SkipReason.NOTE_ALREADY_LINKED)
+    # Each Variation's Note: an empty or unreadable body (the peek reads an
+    # unreadable one as "") books nothing (Joey, 2 Dec 2026).
+    if not request.body.strip():
+        return _skip(SkipReason.NO_REQUEST_BODY)
     names = note.attachment_names
     if len(names) > 1:  # any second attachment, as Summit's
         return _skip(SkipReason.MULTIPLE_PDFS)

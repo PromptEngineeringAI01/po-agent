@@ -18,7 +18,7 @@ Found on the test site in 1.8 (25-27 Oct 2026, observed only):
 """
 
 import re
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -52,6 +52,7 @@ from po_agent.core.models import (
     ProjectTask,
     SearchRow,
     Skip,
+    TaskWithVariations,
 )
 from po_agent.core.runlog import RunLog
 from po_agent.core.trace import Booking
@@ -697,9 +698,26 @@ def find_note_again(
 ) -> Locator:
     """search_note, then the one row whose ID cell equals the Note ID,
     opened. The reopened window has Send Email ticked again."""
+    window = find_listed_note(guard, page, base_url, username, password, note_id)
+    if window is None:
+        raise UnexpectedScreen("Note not found again", note_id=note_id)
+    return window
+
+
+def find_listed_note(
+    guard: ActionGuard,
+    page: Page,
+    base_url: str,
+    username: str,
+    password: str,
+    note_id: str,
+) -> Locator | None:
+    """As find_note_again, but None when the list doesn't show the Note
+    once: Agent 3's Note B, which a person may have Solved, Discarded or
+    moved, leaves its job untouched (Joey, 2 Dec 2026; task 10.9)."""
     panel, listing = search_note(guard, page, base_url, username, password, note_id)
     if not found_once(listing, note_id):
-        raise UnexpectedScreen("Note not found again", note_id=note_id)
+        return None
     return open_note(guard, page, panel, note_id)
 
 
@@ -1277,6 +1295,7 @@ def note_downloads(page: Page, folder: Path) -> Iterator[None]:
 
 SELECT_TASK = "-- Select Task --"
 TASK_OPTION = re.compile(r"^\((tsk_\d+)\) \[Compaction Test\]$")
+NAMED_TASK_OPTION = re.compile(r"^\((tsk_\d+)\) \[(.+)\]$")  # any name (row 35)
 
 
 def task_rows(window: Locator) -> list[list[str]]:
@@ -1359,6 +1378,70 @@ def settled_project_tasks(window: Locator) -> tuple[ProjectTask, ...]:
     raise UnexpectedScreen("task table did not settle")
 
 
+def _named_task_options(window: Locator, names: Sequence[str]) -> set[str]:
+    """The numbers of the top-level tasks named one of `names` in the
+    window's "-- Select Task --" select (row 35: `(tsk_<n>) [<task>]`; a
+    Variation's `↳ (tsk_<n> Variation) [<task>]` never matches)."""
+    placeholder = window.page.locator("option").filter(has_text=_exact(SELECT_TASK))
+    select = window.locator("select").filter(has=placeholder)
+    if select.count() != 1:
+        raise UnexpectedScreen("task select not found once")
+    options = set()
+    for text in select.locator("option").all_inner_texts():
+        match = NAMED_TASK_OPTION.fullmatch(" ".join(text.split()))
+        if match and match.group(2) in names:
+            options.add(match.group(1))
+    return options
+
+
+VariationRead = tuple[tuple[ProjectTask, ...], tuple[TaskWithVariations, ...]]
+
+
+def settled_variation_tasks(window: Locator, names: Sequence[str]) -> VariationRead:
+    """Agent 3's peek (task 10.9): every task and Agent 3's Tasks read
+    (`tasks.tasks_with_variations`), both from the same rows of one settled
+    table. The settling rule is settled_project_tasks's, keyed on the
+    tasks named one of `names` (Agent 3's target tasks) against the
+    select's options of those names instead of on Compaction Test: a
+    project with a target task settles once two reads agree, without the
+    full 15 s a project with no Compaction Test would cost (10.6
+    carry-over); with none, only after the full wait, as there. B1's and
+    Summit's read stays settled_project_tasks."""
+    whole_reads: list[VariationRead] = []
+    none_throughout = True
+
+    def read() -> VariationRead | None:
+        """Both reads once the table is whole, else None."""
+        nonlocal none_throughout
+        try:
+            rows = task_rows(window)
+            both = (
+                task_table.project_tasks(rows),
+                task_table.tasks_with_variations(rows),
+            )
+            targets = {t.task_no for t in both[1] if t.name in names}
+            whole = targets == _named_task_options(window, names)
+        except (UnexpectedScreen, PlaywrightError):
+            both, targets, whole = ((), ()), set(), False  # a half-rendered row
+        if not (whole and not targets):
+            none_throughout = False
+        else:
+            whole_reads.append(both)
+        return both if whole else None
+
+    def has_target(both: VariationRead) -> bool:
+        return any(task.name in names for task in both[1])
+
+    both = wait.settled(wait.within(window.page), read, has_target)
+    if both is not None:
+        return both
+    if none_throughout and (
+        len(whole_reads) == 1 or whole_reads[-1] == whole_reads[-2]
+    ):
+        return whole_reads[-1]
+    raise UnexpectedScreen("task table did not settle")
+
+
 def project_lookup(
     guard: ActionGuard,
     page: Page,
@@ -1367,10 +1450,21 @@ def project_lookup(
     password: str,
     internal_no: str,
     rule: ProjectRule,
+    *,
+    variation_targets: Sequence[str] = (),
 ) -> MySysLookup:
-    """Steps 8-10's reads (see _lookup_and_window)."""
+    """Steps 8-10's reads (see _lookup_and_window). `variation_targets`:
+    Agent 3's target task names; the Tasks read then settles on them and
+    fills `variation_tasks` from the same rows (task 10.9)."""
     lookup, _ = _lookup_and_window(
-        guard, page, base_url, username, password, internal_no, rule
+        guard,
+        page,
+        base_url,
+        username,
+        password,
+        internal_no,
+        rule,
+        variation_targets=variation_targets,
     )
     return lookup
 
@@ -1449,6 +1543,7 @@ def _lookup_and_window(
     rule: ProjectRule,
     *,
     decided_pln: str | None = None,
+    variation_targets: Sequence[str] = (),
 ) -> tuple[MySysLookup, Locator | None]:
     """Steps 8-10's reads: reload (the Note window would cover the results,
     row 25), Project -> Projects, the demo's search (Enter), every row on
@@ -1457,7 +1552,8 @@ def _lookup_and_window(
     name; B1's Compaction Test ones in `tasks`). With no single match
     nothing is opened, the project fields stay empty and the window is
     None. With `decided_pln` (W1's reopen), a match
-    that isn't it is WriteNotStarted before anything is opened."""
+    that isn't it is WriteNotStarted before anything is opened. With
+    `variation_targets` (Agent 3's peek), settled_variation_tasks."""
     from po_agent.mysys import booking  # booking imports this module
 
     reload_home(guard, page, base_url, username, password)
@@ -1481,12 +1577,19 @@ def _lookup_and_window(
     if decided_pln is not None and pln != decided_pln:
         raise WriteNotStarted("project not as decided", step="W1")
     project = booking.open_project(guard, page, panel, pln)
-    project_tasks = settled_project_tasks(project)
+    variation_tasks: tuple[TaskWithVariations, ...] = ()
+    if variation_targets:
+        project_tasks, variation_tasks = settled_variation_tasks(
+            project, variation_targets
+        )
+    else:  # B1's and Summit's read
+        project_tasks = settled_project_tasks(project)
     lookup = MySysLookup(
         search_rows=search_rows,
         more_pages=more_pages,
         project_internal_no=booking.client_internal_no(project),
         address=_labelled(project, "Address:"),
         project_tasks=project_tasks,
+        variation_tasks=variation_tasks,
     )
     return lookup, project
