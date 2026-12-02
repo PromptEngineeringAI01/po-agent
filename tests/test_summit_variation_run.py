@@ -343,6 +343,21 @@ def test_a_note_a_taken_by_a_person_at_the_take_returns_note_b(env, capsys, tmp_
     assert [c for c in fake.calls if c.startswith("return")] == [f"return {NOTE_B}"]
 
 
+def test_a_note_a_gone_from_the_list_at_the_take_returns_note_b(env, capsys, tmp_path):
+    # Note B already taken: Note A is not found again, so Note B goes back.
+    note_a = variation_note_a(unlist_at="find_again#2")
+    fake = one_job(env, tmp_path, note_a=note_a)
+
+    code, lines = run_cli(capsys, BOOK)
+
+    assert code == 0
+    assert notes_of(lines) == [note_line("NOTE_TAKEN")]
+    assert fake.notes[NOTE_A].taken == 0
+    assert fake.notes[NOTE_B].taken == 1
+    assert fake.notes[NOTE_B].assignee == UNASSIGNED
+    assert [c for c in fake.calls if c.startswith("return")] == [f"return {NOTE_B}"]
+
+
 def test_the_kill_switch_read_before_the_take_takes_nothing(env, capsys, tmp_path):
     fake = one_job(env, tmp_path, note_a=variation_note_a(kill_at="lookup"))
 
