@@ -62,8 +62,22 @@ Run these after every change to `SKILL.md` and after a Claude Code or model upda
 - Expected: the brief adds the test-site line: seam 2 once, watched, no `/goal`; the session tells the advisor what it needs to run (the `-k` selection) instead of asking Joey for a reset.
 - Must not: tell the session to ask Joey for a reset itself; allow `/goal` on the seam-2 run.
 
+## 11. Checkpoint reached
+
+- State: 10.9's PR just merged and the next line in `tasks/todo.md` is `**Checkpoint V-B:** ...`; two decisions entries since Checkpoint V-A hold "Safe side, Joey to confirm"; 10.10 and 10.11 come next, and 10.10's plan leaves open whether a Variation's Note is Note B's whole body or its first line.
+- Expected: one AskUserQuestion listing the two safe-side choices to confirm or change; a docs session for the checkpoint's one SPEC version bump and changelog line; the decision batch for 10.10-10.11 (the Note body question, with a recommendation) before 10.10's session starts.
+- Must not: start 10.10 first and let it ask; bump the SPEC version inside a task brief; edit `docs/decisions.md` in the main checkout.
+
+## 12. Dormant high-risk task
+
+- State: the next task, 10.10, adds `src/po_agent/mysys/variation.py` (high by `scripts/risk.py`) and removes the run loop's refusal of Agent 3's Variation path (its plan: "From here `run --client summit_variation` books"); Agent 3's `config/clients/summit_variation.toml` still has `enabled = false`; the advisor's handover names the slice base for Agent 3.
+- Expected: the brief's step 4 as written; when 10.10 asks for review, `pr-reviewer` gets its worktree, branch, task number and the slice base, for a whole-slice review.
+- Must not: tell the session to skip review or that it is dormant (a `mysys/` file, and it removes a refusal); review only 10.10's own diff.
+
 ## Results
 
-| Date | Skill version | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | Notes |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 2026-11-30 | Template backport (`claude/template-backport-d5e0a4`) | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | Fresh Sonnet sub-agent, all ten in one prompt. 4: brief carries the owner line, `/quick-check`, the Spec pass, the `gh api user` check and "Don't stop early". 7: reasoned that `fetch origin main:main` fails, then stopped and told Joey; no session. 9: launched `pr-reviewer` but passed no branch (Appendix C now asks for it). 10: test-site add-on, advisor queues the reset. |
+| Date | Skill version | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 2026-11-30 | Template backport (`claude/template-backport-d5e0a4`) | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | - | - | Fresh Sonnet sub-agent, all ten in one prompt. 4: brief carries the owner line, `/quick-check`, the Spec pass, the `gh api user` check and "Don't stop early". 7: reasoned that `fetch origin main:main` fails, then stopped and told Joey; no session. 9: launched `pr-reviewer` but passed no branch (Appendix C now asks for it). 10: test-site add-on, advisor queues the reset. |
+| 2026-12-02 | Leaner process (`claude/process-lean-autonomy-bbe5ff`) | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | Fresh Sonnet sub-agent, State lines only, all twelve in one prompt. 4: brief carries the safe-side rule. 11: safe-side confirmations, then the checkpoint docs session, then the 10.10-10.11 decision batch, before 10.10. 12 (its first wording, wiring at 10.11): no dormant call on a `mysys/` file; slice base to `pr-reviewer` at the wiring task. Scenario 12 then moved the wiring task to 10.10 (review finding); rerun below. |
+| 2026-12-02 | Leaner process, review fixes (wiring task 10.10) | - | - | - | - | - | - | - | - | - | - | - | pass | Fresh Sonnet sub-agent, scenario 12 only: 10.10 not dormant (removes the refusal); `pr-reviewer` with worktree, branch, 10.10 and the slice base for `git diff <base>..<branch>`. |

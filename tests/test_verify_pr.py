@@ -364,6 +364,23 @@ def test_this_script_and_its_tests_never_write_them_whole():
 # --- rule 5: dependency files -------------------------------------------------
 
 
+def test_real_client_data_fails_commit_by_commit(tmp_path):
+    # scripts/real_data.py's rules, on every commit of the branch: a value
+    # added and then replaced is still in the pushed history.
+    repo = make_repo(tmp_path)
+    postcode = 6000 + 372
+    first = commit(
+        repo, "test: pin", {"tests/test_x.py": f"T = 'Faketown WA {postcode}'\n"}
+    )
+    commit(repo, "test: fake value", {"tests/test_x.py": "T = 'Faketown WA 6999'\n"})
+    code, lines = run(repo, body("Low"))
+    assert code == 1
+    assert fails(lines) == [
+        f"FAIL: real client data in an added line: {first} tests/test_x.py:1:"
+        " a postcode that is not a fake (use 6000, 6998 or 6999)"
+    ]
+
+
 def test_dependency_file_changes_warn(tmp_path):
     repo = make_repo(tmp_path)
     commit(repo, "chore: deps", {"uv.lock": "x = 1\n", "pyproject.toml": "x = 1\n"})
@@ -473,6 +490,19 @@ def test_safety_sensitive_files_are_flagged_for_review(tmp_path):
     )
 
 
+def test_the_real_data_check_is_flagged_for_review(tmp_path):
+    # A script that grades a PR (decisions, 2 Dec 2026, leaner process).
+    repo = make_repo(tmp_path)
+    commit(repo, "chore: x", {"scripts/real_data.py": "x = 1\n"})
+    assert run(repo, body("High")) == (
+        0,
+        [
+            "REVIEW: safety-sensitive file changed: scripts/real_data.py",
+            "verify_pr: 0 fail, 0 warn",
+        ],
+    )
+
+
 def test_over_400_lines_is_flagged_for_review(tmp_path):
     repo = make_repo(tmp_path)
     commit(repo, "docs: big", {"docs/big.md": "x\n" * 401})
@@ -489,3 +519,62 @@ def test_400_lines_is_not_flagged(tmp_path):
     repo = make_repo(tmp_path)
     commit(repo, "docs: big", {"docs/big.md": "x\n" * 400})
     assert run(repo, body("Low")) == (0, ["verify_pr: 0 fail, 0 warn"])
+
+
+# --- "high, dormant" (decisions, 2 Dec 2026, leaner process) -------------------
+
+
+def test_a_dormant_pr_may_touch_only_agent_3s_folder_tests_and_docs(tmp_path):
+    repo = make_repo(tmp_path)
+    commit(
+        repo,
+        "feat: x",
+        {"src/po_agent/summit_variation/x.py": "X = 1\n", "docs/x.md": "x\n"},
+    )
+    commit(repo, "test: x", {"tests/test_x.py": "X = 1\n"})
+    code, lines = run(repo, body("High, dormant"))
+    assert code == 0, lines
+    assert fails(lines) == []
+
+
+def test_a_dormant_pr_on_a_never_dormant_path_fails(tmp_path):
+    never = (
+        "src/po_agent/mysys/variation.py",  # every MySys write
+        "src/po_agent/summit/decision.py",  # an enabled client's logic
+        "src/po_agent/core/run.py",  # the run controls
+        "src/po_agent/core/output.py",  # shared code an enabled run reaches
+        "src/po_agent/cli.py",  # where the refusal lives
+        "config/clients/summit_variation.toml",  # the kill switch
+        "scripts/check.py",  # a script that grades a PR
+    )
+    repo = make_repo(tmp_path)
+    commit(repo, "feat: x", {path: "X = 1\n" for path in never})
+    code, lines = run(repo, body("High, dormant"))
+    assert code == 1
+    assert fails(lines) == [
+        f"FAIL: Risk says high, dormant, but {path} is never dormant"
+        " (docs/workflow.md step 6)"
+        for path in sorted(never)
+    ]
+
+
+def test_a_high_pr_not_called_dormant_may_touch_them(tmp_path):
+    repo = make_repo(tmp_path)
+    commit(repo, "feat: x", {"src/po_agent/mysys/variation.py": "X = 1\n"})
+    code, lines = run(repo, body("High (not a dormant slice)"))
+    assert code == 0, lines
+
+
+def test_only_the_stated_level_says_dormant(tmp_path):
+    # A Risk that states "High" and then names the dormant rule in prose is
+    # not a dormant PR (PR 236's own Risk did).
+    repo = make_repo(tmp_path)
+    commit(repo, "feat: x", {"scripts/verify_pr.py": "X = 1\n"})
+    prose = 'High** (risk.py). Until the patch, a "high, dormant" PR still waits'
+    code, lines = run(repo, body(prose))
+    assert fails(lines) == [], lines
+    code, lines = run(repo, body("High**, dormant (both lines cited"))
+    assert fails(lines) == [
+        "FAIL: Risk says high, dormant, but scripts/verify_pr.py is never dormant"
+        " (docs/workflow.md step 6)"
+    ]
