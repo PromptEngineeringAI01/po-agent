@@ -519,3 +519,47 @@ def test_400_lines_is_not_flagged(tmp_path):
     repo = make_repo(tmp_path)
     commit(repo, "docs: big", {"docs/big.md": "x\n" * 400})
     assert run(repo, body("Low")) == (0, ["verify_pr: 0 fail, 0 warn"])
+
+
+# --- "high, dormant" (decisions, 2 Dec 2026, leaner process) -------------------
+
+
+def test_a_dormant_pr_may_touch_only_agent_3s_folder_tests_and_docs(tmp_path):
+    repo = make_repo(tmp_path)
+    commit(
+        repo,
+        "feat: x",
+        {"src/po_agent/summit_variation/x.py": "X = 1\n", "docs/x.md": "x\n"},
+    )
+    commit(repo, "test: x", {"tests/test_x.py": "X = 1\n"})
+    code, lines = run(repo, body("High, dormant"))
+    assert code == 0, lines
+    assert fails(lines) == []
+
+
+def test_a_dormant_pr_on_a_never_dormant_path_fails(tmp_path):
+    never = (
+        "src/po_agent/mysys/variation.py",  # every MySys write
+        "src/po_agent/summit/decision.py",  # an enabled client's logic
+        "src/po_agent/core/run.py",  # the run controls
+        "src/po_agent/core/output.py",  # shared code an enabled run reaches
+        "src/po_agent/cli.py",  # where the refusal lives
+        "config/clients/summit_variation.toml",  # the kill switch
+        "scripts/check.py",  # a script that grades a PR
+    )
+    repo = make_repo(tmp_path)
+    commit(repo, "feat: x", {path: "X = 1\n" for path in never})
+    code, lines = run(repo, body("High, dormant"))
+    assert code == 1
+    assert fails(lines) == [
+        f"FAIL: Risk says high, dormant, but {path} is never dormant"
+        " (docs/workflow.md step 6)"
+        for path in sorted(never)
+    ]
+
+
+def test_a_high_pr_not_called_dormant_may_touch_them(tmp_path):
+    repo = make_repo(tmp_path)
+    commit(repo, "feat: x", {"src/po_agent/mysys/variation.py": "X = 1\n"})
+    code, lines = run(repo, body("High (not a dormant slice)"))
+    assert code == 0, lines

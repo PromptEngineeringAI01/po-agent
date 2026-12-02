@@ -176,3 +176,22 @@ def test_the_real_data_check_is_high(risk):
     # A script that grades a PR, so a PR can't loosen it unseen (decisions,
     # 2 Dec 2026, leaner process).
     assert risk.classify("scripts/real_data.py") == "high"
+
+
+@pytest.mark.parametrize(
+    ("path", "level"),
+    (
+        # Agent 3's code (opus review of PR 236): high, like summit/.
+        ("src/po_agent/summit_variation/decision.py", "high"),
+        ("src/po_agent/summit_variation/pool.py", "high"),
+        ("src/po_agent/summit_variation/sub/x.py", "high"),
+        # Lookalikes: whole folder names only.
+        ("src/po_agent/summit_variations/x.py", "medium"),
+        ("src/po_agent/summit_variation.py", "medium"),
+        ("src/po_agent/summit_variationx/x.py", "medium"),
+        ("tests/summit_variation/test_x.py", "low"),
+        ("docs/src/po_agent/summit_variation/x.md", "low"),
+    ),
+)
+def test_agent_3s_folder_is_high(risk, path, level):
+    assert risk.classify(path) == level

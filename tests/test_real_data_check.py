@@ -345,3 +345,121 @@ def test_a_new_file_name_counts_too_and_is_masked(tmp_path):
     output = "\n".join(lines)
     assert SUBURB.lower() not in output
     assert LOT not in output
+
+
+# --- opus review of PR 236 ----------------------------------------------------
+
+
+def add_lots(repo: Path) -> dict[str, str]:
+    """Lot numbers the year and run excuses used to let through, in a private
+    Note title; returns them by name."""
+    lots = {
+        "run": str(20 + 3),  # a 2-digit run up: one step
+        "year": str(2000 + 34),  # a 4-digit lot in the year range
+        "single": str(3 + 4),  # one digit
+        "joined": str(60 + 1),  # written "Lot61", no space
+    }
+    write(
+        repo,
+        {
+            "private/fixtures/lots.toml": (
+                "[[case]]\n"
+                f'note_title = "Lot {lots["run"]} Lot {lots["year"]}'
+                f' Lot {lots["single"]} Lot{lots["joined"]}"\n'
+            )
+        },
+    )
+    return lots
+
+
+def test_a_lot_number_is_never_excused_as_a_fake(tmp_path):
+    repo = make_repo(tmp_path)
+    add_private(repo)
+    lots = add_lots(repo)
+    stage(
+        repo,
+        {
+            "tests/test_l.py": (
+                f'A = "Lot {lots["run"]}"\n'
+                f'B = "Lot {lots["year"]}"\n'
+                f'C = "lot {lots["single"]}"\n'
+                f'D = "Lot{lots["joined"]}"\n'
+                f'E = "x_lot{lots["run"]}"\n'
+            )
+        },
+    )
+    code, lines = run(repo, "--staged")
+    assert code == 1
+    assert fails(lines) == [
+        f"real-data: FAIL: tests/test_l.py:{n}: a lot number from private/"
+        for n in range(1, 6)
+    ]
+    # A bare number still gets the year and run excuses.
+    stage(repo, {"tests/test_l.py": f"YEAR = {lots['year']}\nRUN = 2345\n"})
+    code, lines = run(repo, "--staged")
+    assert code == 0, lines
+
+
+def test_a_lines_path_is_masked_too(tmp_path):
+    repo = make_repo(tmp_path)
+    add_private(repo)
+    stage(
+        repo,
+        {
+            f"tests/fixtures/{SUBURB.lower()}_{LOT}.toml": f"x = {LOT}\n",
+            f"tests/fixtures/lot{SHORT_LOT}.toml": "x = 1\n",
+        },
+    )
+    code, lines = run(repo, "--staged")
+    assert code == 1
+    assert fails(lines) == [
+        "real-data: FAIL: tests/fixtures/***_***.toml: a number from private/"
+        " (in the file name)",
+        "real-data: FAIL: tests/fixtures/***_***.toml: an address or Note-title"
+        " word from private/ (in the file name)",
+        "real-data: FAIL: tests/fixtures/lot***.toml: a lot number from private/"
+        " (in the file name)",
+        "real-data: FAIL: tests/fixtures/***_***.toml:1: a number from private/",
+    ]
+    output = "\n".join(lines)
+    for value in (SUBURB.lower(), LOT, f"lot{SHORT_LOT}"):
+        assert value not in output
+
+
+def test_a_value_typed_while_resolving_a_merge_fails(tmp_path):
+    repo = make_repo(tmp_path, {"tests/data.txt": "x = 1\n"})
+    commit(repo, "test: two", {"tests/data.txt": "x = 2\n"})
+    git(repo, "switch", "-q", "main")
+    commit(repo, "test: three", {"tests/data.txt": "x = 3\n"})
+    git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    git(repo, "switch", "-q", "feature")
+    subprocess.run(
+        ["git", "-C", str(repo), "merge", "-q", "main"],
+        capture_output=True,
+        env=git_env(),
+    )  # a conflict: resolved by hand below
+    write(repo, {"tests/data.txt": f"x = {LOT}\n"})
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "--no-edit")
+    merge = git(repo, "rev-parse", "HEAD")[:7]
+    add_private(repo)
+    code, lines = run(repo, "feature")
+    assert code == 1
+    assert fails(lines) == [
+        f"real-data: FAIL: {merge} tests/data.txt:1: a number from private/"
+    ]
+
+
+def test_a_clean_merge_adds_nothing(tmp_path):
+    # main's own lines arrive through the merge; they are main's, not the
+    # branch's, and the base tree makes them public.
+    repo = make_repo(tmp_path)
+    commit(repo, "test: a", {"tests/a.txt": "a\n"})
+    git(repo, "switch", "-q", "main")
+    commit(repo, "docs: public", {"docs/b.md": f"pln {CLIENT_REF}\n"})
+    git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    git(repo, "switch", "-q", "feature")
+    git(repo, "merge", "-q", "--no-edit", "main")
+    add_private(repo)
+    code, lines = run(repo, "feature")
+    assert code == 0, lines
