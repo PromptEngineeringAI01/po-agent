@@ -36,6 +36,7 @@ InfoMessage = Literal[
     "outside the run window: run not started",
     "run lock held: run not started",
     "run cap reached: {left} notes left for the next run",
+    "run cap reached: {left} jobs left for the next run",  # Agent 3 (10.9)
     "hold re-check: {checked} checked, {lost} not on hold",
     "hold re-check cap reached: {left} tasks not checked",
     "demo: note found",

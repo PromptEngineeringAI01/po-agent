@@ -22,11 +22,15 @@ SPEC lists, nothing for a client not yet known (ADR-003's rule of three):
 - the write path (`write_path`, task 10.3): B1's and Summit's the shared
   W1-W5 booker (`mysys/booker.py`), Agent 3's the Variation booker (10.10).
   The client names it; `core/run.py`, which imports `mysys/`, runs it.
+
+A client whose jobs are two Notes (Agent 3, task 10.9) is a
+`TwoNoteClient`: its decision takes both Notes (`decide_job`) and names
+the target tasks the peek's project read settles on (`target_tasks`).
 """
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from typing import Literal, Protocol
+from typing import Literal, Protocol, runtime_checkable
 
 from po_agent.core.models import (
     BodyRule,
@@ -58,6 +62,7 @@ class EligibleNote:
 # -> Agent 3, The take and the writes; 10.10).
 WritePath = Literal["task", "variation"]
 TASK: WritePath = "task"
+VARIATION: WritePath = "variation"
 
 
 @dataclass(frozen=True)
@@ -147,4 +152,45 @@ class Client(Protocol):
     def write_path(self) -> WritePath:
         """Which booker writes a PROCEED: `TASK`, the shared W1-W5 booker, or
         "variation", Agent 3's (not built until 10.10)."""
+        ...
+
+
+class JobProceed(Protocol):
+    """A job of two Notes' PROCEED as the run loop reads it (Agent 3's
+    `VariationProceed`, built only by its decision engine): the Note its
+    NOTE line names, the other Note and the project. Never the shared
+    `Proceed`, so it never reaches the W1-W5 booker."""
+
+    @property
+    def note_id(self) -> str: ...
+
+    @property
+    def request_note_id(self) -> str: ...
+
+    @property
+    def pln(self) -> str: ...
+
+
+@runtime_checkable
+class TwoNoteClient(Client, Protocol):
+    """A client whose jobs are two Notes (Agent 3, task 10.9; SPEC.md ->
+    Agent 3, The peek): what the peek's project read settles on, and the
+    decision on both Notes."""
+
+    def target_tasks(self) -> tuple[str, ...]:
+        """The task names the peek's Tasks read settles on and reads with
+        their Variations (`driver.settled_variation_tasks`)."""
+        ...
+
+    def decide_job(
+        self,
+        note: NoteSnapshot,
+        request: NoteSnapshot,
+        job: Job,
+        pdf: bytes | None,
+        lookup: Callable[[], MySysLookup],
+    ) -> Skip | JobProceed:
+        """Every check on both Note windows as read (`note`: the job's Note,
+        `request`: its other Note), the PDF's bytes (None when none was
+        downloaded) and the project `lookup` (called at most once). Pure."""
         ...

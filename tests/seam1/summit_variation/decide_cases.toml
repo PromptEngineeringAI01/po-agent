@@ -16,7 +16,7 @@
 #
 # A [[case]] changes only what it mutates:
 # - title, attachments, linked replace Note A's; request_title,
-#   request_linked, client_ref replace Note B's;
+#   request_linked, request_body, client_ref replace Note B's;
 # - pdf, pdf_replace / plumber_replace / pypdf_replace / empty change the PDF
 #   text as in reader_cases.toml;
 # - search_rows, more_pages, internal_no, tasks replace the lookup's.
@@ -193,6 +193,26 @@ expect_skip = "NOTE_ALREADY_LINKED"
 id = "note-b-already-linked"
 request_linked = true
 expect_skip = "NOTE_ALREADY_LINKED"
+
+[[case]]
+# A link decides first: a linked Note is never booked, body or not.
+id = "linked-before-an-empty-body"
+linked = true
+request_body = ""
+expect_skip = "NOTE_ALREADY_LINKED"
+
+# --- Request body: Note B's email body, each Variation's Note (Joey, 2 Dec 2026) ---
+
+[[case]]
+# Empty, as the peek gives an unreadable body too (task 10.9).
+id = "note-b-body-empty"
+request_body = ""
+expect_skip = "NO_REQUEST_BODY"
+
+[[case]]
+id = "note-b-body-blank"
+request_body = " \n\t "
+expect_skip = "NO_REQUEST_BODY"
 
 # --- Attachment: Note A, exactly one .pdf ---
 

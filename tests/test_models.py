@@ -71,6 +71,8 @@ def test_skip_reasons_are_exactly_the_spec_table() -> None:
         "TASK_NOT_FOUND",
         "NO_VARIATION_BUTTON",
         "OWNER_UNKNOWN",
+        # Agent 3's peek: Note B's body empty or unreadable (task 10.9).
+        "NO_REQUEST_BODY",
     }
 
 

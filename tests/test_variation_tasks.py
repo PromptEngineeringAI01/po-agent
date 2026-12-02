@@ -12,14 +12,16 @@ Price,) Status; a Variation sub-row `(tsk_<n> Variation)` with its own
 details row, under its task. Values are fake.
 """
 
+import time
 from collections.abc import Iterator
 
 import pytest
 from playwright.sync_api import Browser, Page
 from pydantic import ValidationError
 
-from po_agent.core.models import TaskWithVariations, VariationSubRow
-from po_agent.mysys import driver, tasks
+from po_agent.core.errors import UnexpectedScreen
+from po_agent.core.models import ProjectTask, TaskWithVariations, VariationSubRow
+from po_agent.mysys import booking, driver, tasks, wait
 
 RESIDENTIAL = "Residential Analysis"
 SITE_CLASS = "Site Classification & Footing Details"
@@ -314,6 +316,13 @@ def test_a_sub_rows_variation_badge_is_not_its_tasks_button():
     assert found.variation_button is False
 
 
+@pytest.mark.parametrize("rows", [[], [SPACER], [["Fake text with no task"]]])
+def test_a_table_with_no_task_header_reads_as_no_task(rows):
+    # The settled read reads the table before its rows render (row 10):
+    # no task, not an error (task 10.9; found while building it).
+    assert tasks.tasks_with_variations(rows) == ()
+
+
 def test_a_task_with_no_variations_has_none():
     rows = [
         [f"(tsk_200001) | {RESIDENTIAL}\nVariation\nUnassign"],
@@ -462,3 +471,98 @@ def test_a_test_site_shaped_page_reads_the_same_columns(page):
         ("tsk_200002", SITE_CLASS, "Lalji Valani", True, "Certification Passed"),
         ("tsk_200001", RESIDENTIAL, "Benson Hui", False, "Under Analysis"),
     ]
+
+
+# --- the peek's settled read for Agent 3 (task 10.9) --------------------------------
+# The project window's Tasks table settles on Agent 3's target tasks against
+# the "-- Select Task --" select's `(tsk_<n>) [<task>]` options (row 35),
+# not on Compaction Test: a Summit project with none would wait the full
+# 15 s (10.6 carry-over). Every task and Agent 3's read come from the same
+# rows.
+
+TARGETS = (SITE_CLASS, RESIDENTIAL)
+
+
+def variation_project_page(*, options: tuple[str, ...], rows: str, late_ms: int) -> str:
+    """A project window (row 07: its heading and Create New Task) whose task
+    rows render `late_ms` after it shows; its select lists `options` as row
+    35 shows them."""
+    choices = "".join(f"<option>{option}</option>" for option in options)
+    return f"""
+<div><div>
+  <h3>pln_10001 Fake Company Lot 1 Fake Street</h3>
+  <select><option selected>-- Select Task --</option>{choices}</select>
+  <button>Create New Task</button>
+  <table><tbody id="tasks"></tbody></table>
+</div><div><span title="Close">close</span></div></div>
+<script>setTimeout(() => {{
+  document.getElementById('tasks').innerHTML = `{rows}`;
+}}, {late_ms});</script>"""
+
+
+RESIDENTIAL_ROWS = f"""
+<tr><td><div><span>(tsk_200001)</span> <span>| {RESIDENTIAL}</span>
+  <div>{buttons_html("Variation", "Unassign")}</div></div></td></tr>
+{details_html(live_details("---", CREATOR, "Benson Hui", "Certification Passed"))}
+<tr><td><div><span>↳</span> <span class="badge">Variation</span>
+  <span>(tsk_200101 Variation)</span>
+  <div>{buttons_html("Unassign")}</div></div></td></tr>
+{details_html(live_details(ADMIN, CREATOR, "Benson Hui", "Certification Passed"))}"""
+
+
+def test_a_project_without_compaction_test_settles_on_its_target_tasks(
+    page, monkeypatch
+):
+    monkeypatch.setattr(wait, "LOAD_TIMEOUT_MS", 8000)
+    page.set_content(
+        variation_project_page(
+            options=(
+                f"(tsk_200001) [{RESIDENTIAL}]",
+                f"↳ (tsk_200101 Variation) [{RESIDENTIAL}]",
+            ),
+            rows=RESIDENTIAL_ROWS,
+            late_ms=300,
+        )
+    )
+    window = booking.project_window(page, "pln_10001")
+    started = time.monotonic()
+
+    every, agent_3 = driver.settled_variation_tasks(window, TARGETS)
+
+    assert time.monotonic() - started < 4  # well inside the 8 s wait
+    assert every == (
+        ProjectTask(
+            task_no="tsk_200001",
+            name=RESIDENTIAL,
+            status="Certification Passed",
+            task_creator=CREATOR,
+        ),
+    )
+    assert agent_3 == (
+        TaskWithVariations(
+            task_no="tsk_200001",
+            name=RESIDENTIAL,
+            status="Certification Passed",
+            task_creator=CREATOR,
+            owner="Benson Hui",
+            variation_button=True,
+            variations=(sub("tsk_200101", ADMIN, CREATOR),),
+        ),
+    )
+
+
+@pytest.mark.usefixtures("short_waits")
+def test_a_target_task_the_select_lists_but_the_table_never_shows_is_unexpected(
+    page,
+):
+    page.set_content(
+        variation_project_page(
+            options=(f"(tsk_200001) [{RESIDENTIAL}]", f"(tsk_200002) [{SITE_CLASS}]"),
+            rows=RESIDENTIAL_ROWS,
+            late_ms=100,
+        )
+    )
+    window = booking.project_window(page, "pln_10001")
+
+    with pytest.raises(UnexpectedScreen):
+        driver.settled_variation_tasks(window, TARGETS)

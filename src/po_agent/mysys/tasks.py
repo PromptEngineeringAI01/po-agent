@@ -93,7 +93,7 @@ def tasks_with_variations(
     Task Creator. A sub-row is never a top-level task. B1's and Summit's
     `project_tasks` names are unchanged."""
     starts = [index for index, _, _ in _headers(rows)]
-    ends = [*starts[1:], len(rows)]
+    ends = [*starts[1:], len(rows)] if starts else []  # no header: no task
     found = []
     for task, start, end in zip(project_tasks(rows), starts, ends, strict=True):
         name, variation_button = _header(rows[start][0])

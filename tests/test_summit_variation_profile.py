@@ -11,8 +11,8 @@ SPEC.md -> Agent 3: Summit variations, The separate run; docs/decisions.md,
   (site and client file), caps (`max_notes_per_run` jobs, 1) and MySys
   account "Agent 3 (Summit Variations)", so the stale-Note stop reads Agent
   3's My Notes.
-- Until its run path is built (10.3, 10.9), a summit_variation run that gets
-  past its kill switch stops ALERT CONFIG: it never runs as another client.
+- From 10.9 a summit_variation run past its kill switch starts its mode
+  with Agent 3's own client: it never runs as another client.
 - Summit's agent accounts gain Agent 3: even the day's first Summit run
   (07:30) never takes a Note assigned to Agent 3.
 
@@ -38,6 +38,7 @@ from po_agent.core import controls, run, runlock, secrets
 from po_agent.core.config import CONFIG_DIR, load_client, load_config, parse_client
 from po_agent.core.errors import ConfigError
 from po_agent.summit.client import SummitClient
+from po_agent.summit_variation.client import VariationClient
 
 VARIATION_TOML = CONFIG_DIR / "clients" / "summit_variation.toml"
 VARIATION_PAIR = (
@@ -394,34 +395,47 @@ def test_agent_3_s_switch_is_re_read_before_the_take(tmp_path):
         gate(False).before_take("300001")
 
 
-# --- until its run path is built, it never runs -----------------------------------
+# --- its run path is built (10.9): each mode starts as Agent 3 ---------------------
 
 
-@pytest.mark.parametrize("mode", MODES)
-def test_a_switched_on_run_stops_alert_config_before_any_secret_or_browser(
-    mode, env, capsys, monkeypatch, tmp_path
+@pytest.mark.parametrize(
+    ("mode", "entry"),
+    [
+        (["spike"], "spike"),
+        (["run", "--decide-only"], "decide_only"),
+        (["run"], "book_run"),
+    ],
+)
+def test_a_switched_on_run_starts_its_mode_as_agent_3(
+    mode, entry, env, capsys, monkeypatch, tmp_path
 ):
-    # Never as B1 or Summit: no client runs Agent 3's Notes before 10.3 and
-    # 10.9 build its run path. Refused before its secrets are read, as
-    # Summit's modes were before they were built (10.2 review nit 2).
+    # Task 10.9 builds the peek, decide-only and the take (decisions, 2 Dec
+    # 2026): no "client not built" any more. Never as B1 or Summit: the run
+    # gets Agent 3's client, with Summit's company table (never a copy).
     monkeypatch.setattr(
         cli, "CONFIG_DIR", config_dir(tmp_path, site_on=True, variation_on=True)
     )
+    for name in VARIATION_PAIR:
+        monkeypatch.setenv(f"PO_AGENT_{name.upper()}", FAKE_VALUE)
+    calls = []
 
-    def no_browser(*args, **kwargs):
-        raise AssertionError("a run mode was started")
+    def started(name):
+        def record(config, client, *args):
+            calls.append((name, client))
+            return 0
+
+        return record
 
     for name in ("spike", "book_run", "decide_only"):
-        monkeypatch.setattr(run, name, no_browser)
+        monkeypatch.setattr(run, name, started(name))
 
-    code, lines = run_cli(capsys, [*mode, *VARIATION])
+    code, _ = run_cli(capsys, [*mode, *VARIATION])
 
-    assert code == 2
-    assert alert_of(lines) == (
-        "CONFIG",
-        {"note_id": None, "step": None, "detail": "client not built"},
-    )
-    assert env.asked == []  # no secret read from the store
+    assert code == 0
+    ((name, client),) = calls
+    assert name == entry
+    assert isinstance(client, VariationClient)
+    assert client.companies == load_client("summit", "live").company
 
 
 def test_b1_s_client_never_runs_on_a_client_file():
@@ -431,11 +445,10 @@ def test_b1_s_client_never_runs_on_a_client_file():
             cli.client_for("b1", live_config(), load_client(name, "live"))
 
 
-def test_client_for_refuses_agent_3():
-    profile = load_client("summit_variation", "live")
-
+def test_client_for_builds_agent_3_only_from_its_own_file():
+    # Agent 3's client needs Agent 3's file; Summit's file is not one.
     with pytest.raises(ConfigError):
-        cli.client_for("summit_variation", live_config(), profile)
+        cli.client_for("summit_variation", live_config(), load_client("summit", "live"))
 
 
 def test_summit_s_client_needs_summit_s_file():

@@ -48,6 +48,7 @@ NOTE_B_ID = "900002"
 # SPEC's rows decided before the one project lookup (cheap first).
 BEFORE_LOOKUP = {
     SkipReason.NOTE_ALREADY_LINKED,
+    SkipReason.NO_REQUEST_BODY,
     SkipReason.NO_PDF,
     SkipReason.MULTIPLE_PDFS,
     SkipReason.PDF_UNREADABLE,
@@ -109,7 +110,7 @@ def note_b_of(case: dict[str, Any]) -> NoteSnapshot:
     return NoteSnapshot(
         note_id=NOTE_B_ID,
         title=case.get("request_title", base["title"]),
-        body=base["body"],
+        body=case.get("request_body", base["body"]),
         attachment_names=("fake-request.pdf",),  # ignored, whatever it is
         project_linked=case.get("request_linked", base["linked"]),
         assignee="---",

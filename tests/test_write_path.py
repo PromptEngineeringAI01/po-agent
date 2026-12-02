@@ -9,17 +9,18 @@ B1 and Summit a job of one Note each, newest first by Note ID as before
 its own rule (10.5) and in its own order (latest sent Note A first, A3-5),
 which the run loop keeps. Each client names its write path: B1 and Summit
 the shared W1-W5 booker ("task"), Agent 3 the Variation booker
-("variation", built in 10.10). Until 10.9 builds the peek, take and return
-of two Notes and 10.10 the Variation booker, the run loop refuses both:
-"variation" in decide-only and in the run that books, before any login; a
-job of two Notes right after the Note Pool read, before any Note is opened.
-The spike, the list read only, counts a job of two Notes once.
+("variation", built in 10.10). The run loop refuses, before any login, a
+write path no client names and the Variation path for a client that can't
+decide a job of two Notes; right after the Note Pool read, before any Note
+is opened, a job of two Notes on the task path. Agent 3's own run of two
+Notes (10.9) is tests/test_summit_variation_run.py's. The spike, the list
+read only, counts a job of two Notes once.
 
 B1's and Summit's runs are pinned unchanged by their own offline tests.
 Here the run loop runs for real on the offline fake MySys
 (tests/fakes/mysys.py); the client that hands it two-Note jobs is a stub at
-the client seam (B1's rules, then a stand-in pairing), since Agent 3's
-client is not built (`cli.client_for` refuses it until 10.9). Values are
+the client seam (B1's rules, then a stand-in pairing), which decides one
+Note at a time as B1 does. Values are
 fake; expected values are written out from SPEC.md and the plan.
 """
 
@@ -231,9 +232,9 @@ def test_the_spike_counts_a_job_of_two_notes_once(env, tmp_path, capsys) -> None
 def test_a_job_of_two_notes_stops_before_any_note_is_opened(
     env, tmp_path, mode
 ) -> None:
-    # Until 10.9 builds the peek, take and return of two Notes: refused
-    # after the list read, before any Note is found again, even the newer
-    # job of one Note ahead of it.
+    # On the task path (the W1-W5 booker books one Note): refused after
+    # the list read, before any Note is found again, even the newer job of
+    # one Note ahead of it.
     mysys = fake(env, tmp_path, PAIR)
 
     with pytest.raises(ConfigError, match="^two-Note job not built$"):
@@ -246,10 +247,13 @@ def test_a_job_of_two_notes_stops_before_any_note_is_opened(
 
 @pytest.mark.parametrize("mode", ["decide-only", "run"])
 @pytest.mark.parametrize("path", ["variation", "compaction"])
-def test_any_path_but_task_stops_before_any_login(env, tmp_path, mode, path) -> None:
-    # Until 10.10 builds the Variation booker (and 10.9 Agent 3's peek):
-    # refused before the browser opens, as a client that refuses its
-    # filters (the 9.4 review's guard). Fail closed: a path no client names
+def test_a_path_the_client_cannot_run_stops_before_any_login(
+    env, tmp_path, mode, path
+) -> None:
+    # The Variation path needs a client that decides a job of two Notes
+    # (Agent 3's, 10.9); this stub decides one Note at a time. Refused
+    # before the browser opens, as a client that refuses its filters (the
+    # 9.4 review's guard). Fail closed: a path no client names
     # ("compaction") is refused too (mutant M14).
     mysys = fake(env, tmp_path, (("300001", "2600001B"),))
     client = Paired(load_config("test", CONFIG_DIR), path=path)
