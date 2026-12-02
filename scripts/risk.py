@@ -8,8 +8,8 @@ The table is docs/workflow.md, Production build loop step 5 (decisions,
   `src/po_agent/summit/` and `config/clients/` (company table, creators),
   `core/secrets.py` and `core/config.py`, and the run controls
   (`core/controls.py`, `core/runlock.py`, `core/run.py`),
-  `scripts/guard_check.py`, `scripts/check.py` (= CI), `scripts/risk.py` and
-  `scripts/verify_pr.py` (the scripts that grade a PR, so a PR can't loosen
+  `scripts/guard_check.py`, `scripts/check.py` (= CI), `scripts/risk.py`,
+  `scripts/verify_pr.py` and `scripts/real_data.py` (the scripts that grade a PR, so a PR can't loosen
   them unseen), `.claude/hooks/`,
   `.claude/settings*.json` and `.github/workflows/`;
 - medium: any other file under `src/` or `scripts/`;
@@ -53,6 +53,7 @@ HIGH_FILES = (
     "scripts/check.py",
     "scripts/risk.py",
     "scripts/verify_pr.py",
+    "scripts/real_data.py",
 )
 HIGH_GLOBS = (".claude/settings*.json",)
 MEDIUM_PREFIXES = ("src/", "scripts/")

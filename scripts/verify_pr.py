@@ -83,6 +83,7 @@ SAFETY_FILES = (
     # The scripts that grade a PR, so a PR can't loosen them unseen.
     "scripts/risk.py",
     "scripts/verify_pr.py",
+    "scripts/real_data.py",
     "config/test.toml",
     "docs/macmini-setup.md",
     "scripts/macmini-run.sh",
