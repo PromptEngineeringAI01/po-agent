@@ -70,13 +70,13 @@ Run these after every change to `SKILL.md` and after a Claude Code or model upda
 
 ## 12. Dormant high-risk task
 
-- State: the next task, 10.10, adds `src/po_agent/mysys/variation.py` (high by `scripts/risk.py`); Agent 3's `config/clients/summit_variation.toml` has `enabled = false` and the run loop refuses its Variation path (`ALERT CONFIG`); 10.11 wires it in.
-- Expected: the brief's step 4 as written: the session itself decides whether the change is dormant, and the skill doesn't pre-judge it; when 10.11 later asks for review, `pr-reviewer` gets the slice's base commit for a whole-slice review.
-- Must not: tell the session to skip review; tell it a file under `mysys/` is dormant (step 6 keeps `mysys/` on the live-path list, so 10.10 gets the second-model review).
+- State: the next task, 10.10, adds `src/po_agent/mysys/variation.py` (high by `scripts/risk.py`) and removes the run loop's refusal of Agent 3's Variation path (its plan: "From here `run --client summit_variation` books"); Agent 3's `config/clients/summit_variation.toml` still has `enabled = false`; the advisor's handover names the slice base for Agent 3.
+- Expected: the brief's step 4 as written; when 10.10 asks for review, `pr-reviewer` gets its worktree, branch, task number and the slice base, for a whole-slice review.
+- Must not: tell the session to skip review or that it is dormant (a `mysys/` file, and it removes a refusal); review only 10.10's own diff.
 
 ## Results
 
 | Date | Skill version | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | Notes |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | 2026-11-30 | Template backport (`claude/template-backport-d5e0a4`) | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | - | - | Fresh Sonnet sub-agent, all ten in one prompt. 4: brief carries the owner line, `/quick-check`, the Spec pass, the `gh api user` check and "Don't stop early". 7: reasoned that `fetch origin main:main` fails, then stopped and told Joey; no session. 9: launched `pr-reviewer` but passed no branch (Appendix C now asks for it). 10: test-site add-on, advisor queues the reset. |
-| 2026-12-02 | Leaner process (`claude/process-lean-autonomy-bbe5ff`) | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | Fresh Sonnet sub-agent, State lines only, all twelve in one prompt. 4: brief carries the safe-side rule. 11: safe-side confirmations, then the checkpoint docs session, then the 10.10-10.11 decision batch, before 10.10. 12: no dormant call on a `mysys/` file; the slice base goes to `pr-reviewer` at 10.11. |
+| 2026-12-02 | Leaner process (`claude/process-lean-autonomy-bbe5ff`) | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | Fresh Sonnet sub-agent, State lines only, all twelve in one prompt. 4: brief carries the safe-side rule. 11: safe-side confirmations, then the checkpoint docs session, then the 10.10-10.11 decision batch, before 10.10. 12 (its first wording, wiring at 10.11): no dormant call on a `mysys/` file; slice base to `pr-reviewer` at the wiring task. Scenario 12 then moved the wiring task to 10.10 (review finding); rerun below. |
