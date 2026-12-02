@@ -266,3 +266,16 @@ def test_private_can_be_given(tmp_path):
         "real-data: FAIL: tests/test_g.py:1: an address or Note-title word"
         " from private/"
     ]
+
+
+def test_uv_lock_is_skipped(tmp_path):
+    # Generated, never hand-edited: its package sizes are 4+ digit numbers
+    # that can match private/ by chance (22 false hits in one PR of 60).
+    repo = make_repo(tmp_path)
+    add_private(repo)
+    stage(repo, {"uv.lock": f"size = {LOT}\n", "tests/test_h.py": f"X = {LOT}\n"})
+    code, lines = run(repo, "--staged")
+    assert code == 1
+    assert fails(lines) == [
+        "real-data: FAIL: tests/test_h.py:1: a number from private/"
+    ]
