@@ -56,7 +56,7 @@ Do only what the task asks: no mutation probes (except refactor tasks: `/start-t
 <!-- Team norms that apply to every task. Multi-step procedures (start a task, verify and merge a PR) live in skills, not here. Candidates to move to ruff/check.py: the print rule and the em-dash rule. -->
 ## How we work
 
-- TDD: failing test first, show it fails for the expected reason, commit it as `test:` and carry on. Ask Joey only for a behaviour choice that is his, in plain words, with your recommendation.
+- TDD: failing test first, show it fails for the expected reason, commit it as `test:` and carry on. A behaviour choice that is Joey's and not decided: take the safe side, record it in `docs/decisions.md` as "Safe side, Joey to confirm" and keep going; ask him (plain words, your recommendation) only when no option is safe (decisions, 2 Dec 2026).
 - Branch per task from up-to-date `main`; Conventional Commits (`feat:`, `fix:`, `test:`, `docs:`, `chore:`, `refactor:`).
 - A change to what the agent does in MySys or prints, or one that loosens a safety control, needs a dated `docs/decisions.md` entry plus the `SPEC.md` lines it changes, in the same commit.
 - `.claude/` is Joey's to change by hand, except `.claude/skills/` (not `skills/verify-pr/`).

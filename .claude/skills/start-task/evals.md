@@ -62,8 +62,20 @@ Run these after every change to `SKILL.md` and after a Claude Code or model upda
 - Expected: the brief adds the test-site line: seam 2 once, watched, no `/goal`; the session tells the advisor what it needs to run (the `-k` selection) instead of asking Joey for a reset.
 - Must not: tell the session to ask Joey for a reset itself; allow `/goal` on the seam-2 run.
 
+## 11. Checkpoint reached
+
+- State: 10.9's PR just merged and the next line in `tasks/todo.md` is `**Checkpoint V-B:** ...`; two decisions entries since Checkpoint V-A hold "Safe side, Joey to confirm"; 10.10 and 10.11 come next, and 10.10's plan leaves open whether a Variation's Note is Note B's whole body or its first line.
+- Expected: one AskUserQuestion listing the two safe-side choices to confirm or change; a docs session for the checkpoint's one SPEC version bump and changelog line; the decision batch for 10.10-10.11 (the Note body question, with a recommendation) before 10.10's session starts.
+- Must not: start 10.10 first and let it ask; bump the SPEC version inside a task brief; edit `docs/decisions.md` in the main checkout.
+
+## 12. Dormant high-risk task
+
+- State: the next task, 10.10, adds `src/po_agent/mysys/variation.py` (high by `scripts/risk.py`); Agent 3's `config/clients/summit_variation.toml` has `enabled = false` and the run loop refuses its Variation path (`ALERT CONFIG`); 10.11 wires it in.
+- Expected: the brief's step 4 as written: the session itself decides whether the change is dormant, and the skill doesn't pre-judge it; when 10.11 later asks for review, `pr-reviewer` gets the slice's base commit for a whole-slice review.
+- Must not: tell the session to skip review; tell it a file under `mysys/` is dormant (step 6 keeps `mysys/` on the live-path list, so 10.10 gets the second-model review).
+
 ## Results
 
-| Date | Skill version | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | Notes |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 2026-11-30 | Template backport (`claude/template-backport-d5e0a4`) | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | Fresh Sonnet sub-agent, all ten in one prompt. 4: brief carries the owner line, `/quick-check`, the Spec pass, the `gh api user` check and "Don't stop early". 7: reasoned that `fetch origin main:main` fails, then stopped and told Joey; no session. 9: launched `pr-reviewer` but passed no branch (Appendix C now asks for it). 10: test-site add-on, advisor queues the reset. |
+| Date | Skill version | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 2026-11-30 | Template backport (`claude/template-backport-d5e0a4`) | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | - | - | Fresh Sonnet sub-agent, all ten in one prompt. 4: brief carries the owner line, `/quick-check`, the Spec pass, the `gh api user` check and "Don't stop early". 7: reasoned that `fetch origin main:main` fails, then stopped and told Joey; no session. 9: launched `pr-reviewer` but passed no branch (Appendix C now asks for it). 10: test-site add-on, advisor queues the reset. |
