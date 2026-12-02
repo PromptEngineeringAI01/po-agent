@@ -16,9 +16,12 @@ import importlib.util
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
+import tomllib
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pytest
 
@@ -730,11 +733,17 @@ def test_protect_paths_follows_a_symlink_out_of_the_notes_folder(places):
 # The browser tools and WebFetch (decisions, 24 Nov 2026, browser tools).
 # Claude in Chrome is blocked whole; in the built-in pane, clicks and typing
 # still pass, since the hook can't tell a search click from a write and the
-# 10 Nov live-lookup exception needs them.
+# live read-only look needs them (decisions, 2 Dec 2026); live's start page is
+# the one MySys address navigate and preview_start may open.
 
 PANE = "mcp__Claude_Browser__"
 CHROME = "mcp__claude-in-chrome__"
 DOCS_URL = "https://docs.python.org/3.12/library/pathlib.html"
+# Live's start page, the one MySys address the pane may open (decisions,
+# 2 Dec 2026, live read-only look); guard_browser.py reads it from here too.
+LIVE_START = tomllib.loads((ROOT / "config" / "live.toml").read_text("utf-8"))[
+    "base_url"
+]
 
 
 def tool_call(name: str, tool_input) -> dict:
@@ -783,6 +792,91 @@ BROWSER_BLOCKED = {
     ),
     "pane navigate no scheme": (PANE + "navigate", {"url": LIVE_HOST}),
     "pane preview live": (PANE + "preview_start", {"url": f"https://{LIVE_HOST}"}),
+    # Live's start page only as config/live.toml spells it, and only as a url
+    "live start page plus a query": (
+        PANE + "navigate",
+        {"url": LIVE_START + "&task=solve"},
+    ),
+    "live start page plus a fragment": (PANE + "navigate", {"url": LIVE_START + "#x"}),
+    "live start page with a trailing space": (
+        PANE + "navigate",
+        {"url": LIVE_START + " "},
+    ),
+    "live start page over http": (
+        PANE + "navigate",
+        {"url": LIVE_START.replace("https://", "http://", 1)},
+    ),
+    "live start page, host upper case": (
+        PANE + "navigate",
+        {"url": LIVE_START.replace(LIVE_HOST, LIVE_HOST.upper(), 1)},
+    ),
+    "live start page, percent-encoded dots": (
+        PANE + "navigate",
+        {"url": LIVE_START.replace(LIVE_HOST, LIVE_HOST.replace(".", "%2E"), 1)},
+    ),
+    "live start page on the test site": (
+        PANE + "navigate",
+        {"url": LIVE_START.replace(LIVE_HOST, "test-" + LIVE_HOST, 1)},
+    ),
+    "live start page typed into the page": (
+        PANE + "computer",
+        {"action": "type", "text": LIVE_START, "action_summary": "Types a URL"},
+    ),
+    "live start page in a find": (PANE + "find", {"query": LIVE_START}),
+    "live start page as another navigate key": (
+        PANE + "navigate",
+        {"url": LIVE_START, "tabId": f"https://{LIVE_HOST}/x"},
+    ),
+    "batch opens live then the test site": (
+        PANE + "browser_batch",
+        batch(("navigate", {"url": LIVE_START}), ("navigate", {"url": TEST_URL})),
+    ),
+    "batch opens live then types its host": (
+        PANE + "browser_batch",
+        batch(
+            ("navigate", {"url": LIVE_START}),
+            ("computer", {"action": "type", "text": LIVE_HOST}),
+        ),
+    ),
+    "webfetch live start page": ("WebFetch", {"url": LIVE_START, "prompt": "x"}),
+    # Only http(s):// addresses: a relative or scheme-less one would resolve
+    # against an open live tab (2 Dec 2026 review)
+    "pane navigate without a scheme": (PANE + "navigate", {"url": "docs.python.org"}),
+    "pane navigate relative path": (
+        PANE + "navigate",
+        {"url": "/index.php?option=com_cweb&task=solve"},
+    ),
+    "pane navigate relative query": (PANE + "navigate", {"url": "?task=solve"}),
+    "pane navigate relative file": (PANE + "navigate", {"url": "index.php?task=x"}),
+    "pane navigate protocol-relative": (PANE + "navigate", {"url": "//example.com/"}),
+    "pane preview relative": (PANE + "preview_start", {"url": "?task=solve"}),
+    # A live navigate in a batch is followed only by reading (2 Dec 2026 review)
+    "batch opens live then clicks": (
+        PANE + "browser_batch",
+        batch(
+            ("navigate", {"url": LIVE_START}),
+            ("computer", {"action": "left_click", "coordinate": [10, 10]}),
+        ),
+    ),
+    "batch opens live then types": (
+        PANE + "browser_batch",
+        batch(
+            ("preview_start", {"url": LIVE_START}),
+            ("computer", {"action": "type", "text": "12345"}),
+        ),
+    ),
+    "batch opens live then presses a key": (
+        PANE + "browser_batch",
+        batch(
+            (PANE + "navigate", {"url": LIVE_START}),
+            ("get_page_text", {}),
+            ("computer", {"action": "key", "text": "Enter"}),
+        ),
+    ),
+    "batch opens live then navigates back": (
+        PANE + "browser_batch",
+        batch(("navigate", {"url": LIVE_START}), ("navigate", {"url": "back"})),
+    ),
     "batch navigates to MySys": (
         PANE + "browser_batch",
         batch(("navigate", {"url": TEST_URL})),
@@ -874,7 +968,6 @@ BROWSER_ALLOWED = {
     "pane navigate docs": (PANE + "navigate", {"url": DOCS_URL}),
     "pane navigate back": (PANE + "navigate", {"url": "back"}),
     "pane navigate forward": (PANE + "navigate", {"url": "forward"}),
-    "pane navigate without a scheme": (PANE + "navigate", {"url": "docs.python.org"}),
     "pane preview by name": (PANE + "preview_start", {"name": "docs"}),
     "pane batch of click and read": (
         PANE + "browser_batch",
@@ -884,6 +977,23 @@ BROWSER_ALLOWED = {
         ),
     ),
     "webfetch docs": ("WebFetch", {"url": DOCS_URL, "prompt": "x"}),
+    # The live read-only look: live's start page, exactly, in Joey's sign-in
+    "pane navigate live start page": (PANE + "navigate", {"url": LIVE_START}),
+    "pane preview live start page": (PANE + "preview_start", {"url": LIVE_START}),
+    "batch opens live start page and reads it": (
+        PANE + "browser_batch",
+        batch(
+            ("computer", {"action": "left_click", "ref": "ref_1"}),
+            ("navigate", {"url": LIVE_START}),
+            (PANE + "navigate", {"url": LIVE_START}),
+            ("get_page_text", {}),
+            ("read_page", {}),
+            ("find", {"query": "AgentReadOnly"}),
+            ("computer", {"action": "screenshot"}),
+            ("computer", {"action": "zoom", "region": [0, 0, 10, 10]}),
+            ("tabs_context", {}),
+        ),
+    ),
     # Tools outside the hook's matcher pass if it is ever called for them
     "other mcp tool": ("mcp__ccd_session__mark_chapter", {"title": "x"}),
 }
@@ -901,6 +1011,93 @@ def test_guard_browser_blocks(tool, tool_input):
 )
 def test_guard_browser_allows(tool, tool_input):
     assert_allowed(browser(tool, tool_input))
+
+
+def test_live_start_is_on_the_live_host():
+    parts = urlsplit(LIVE_START)
+    assert (parts.scheme, parts.hostname, parts.path) == (
+        "https",
+        LIVE_HOST,
+        "/index.php",
+    )
+
+
+def hook_copy(tmp_path: Path, base_url: str | None) -> Path:
+    """guard_browser.py in a fresh tree, with a config/live.toml holding
+    `base_url` (none at all when None)."""
+    hooks = tmp_path / ".claude" / "hooks"
+    hooks.mkdir(parents=True)
+    shutil.copy(HOOKS / "guard_browser.py", hooks)
+    if base_url is not None:
+        config = tmp_path / "config"
+        config.mkdir()
+        (config / "live.toml").write_text(f'base_url = "{base_url}"' + chr(10), "utf-8")
+    return hooks / "guard_browser.py"
+
+
+def run_copy(hook: Path, payload: dict) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        [sys.executable, str(hook)],
+        input=json.dumps(payload),
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=60,
+    )
+
+
+BAD_LIVE_STARTS = {
+    "test site": LIVE_START.replace(LIVE_HOST, "test-" + LIVE_HOST, 1),
+    "with a port": LIVE_START.replace(LIVE_HOST, LIVE_HOST + ":8443", 1),
+    "another subdomain": LIVE_START.replace(LIVE_HOST, "x." + LIVE_HOST, 1),
+    "with user info": LIVE_START.replace(LIVE_HOST, "a@" + LIVE_HOST, 1),
+    "over http": LIVE_START.replace("https://", "http://", 1),
+    "another path": LIVE_START.replace("/index.php", "/x.php", 1),
+    "with a fragment": LIVE_START + "#x",
+}
+
+
+@pytest.mark.parametrize(
+    "base_url", BAD_LIVE_STARTS.values(), ids=BAD_LIVE_STARTS.keys()
+)
+def test_guard_browser_refuses_a_live_start_of_the_wrong_shape(tmp_path, base_url):
+    hook = hook_copy(tmp_path, base_url)
+    payload = tool_call(PANE + "navigate", {"url": base_url})
+    assert_blocked(run_copy(hook, payload), "guard_browser")
+
+
+def test_guard_browser_allows_a_copy_with_the_real_live_start(tmp_path):
+    hook = hook_copy(tmp_path, LIVE_START)
+    payload = tool_call(PANE + "navigate", {"url": LIVE_START})
+    assert_allowed(run_copy(hook, payload))
+
+
+def test_guard_browser_fails_closed_on_live_start_without_config(tmp_path):
+    # A copy of the hook with no config/live.toml beside it
+    hooks = tmp_path / ".claude" / "hooks"
+    hooks.mkdir(parents=True)
+    shutil.copy(HOOKS / "guard_browser.py", hooks)
+    payload = tool_call(PANE + "navigate", {"url": LIVE_START})
+    result = subprocess.run(
+        [sys.executable, str(hooks / "guard_browser.py")],
+        input=json.dumps(payload),
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=60,
+    )
+    assert_blocked(result, "guard_browser")
+    # Other addresses don't need the file
+    payload = tool_call(PANE + "navigate", {"url": DOCS_URL})
+    result = subprocess.run(
+        [sys.executable, str(hooks / "guard_browser.py")],
+        input=json.dumps(payload),
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+        timeout=60,
+    )
+    assert_allowed(result)
 
 
 def test_guard_browser_blocks_a_call_with_no_tool_name():
