@@ -15,8 +15,11 @@ finding:
   (in every file but prose: .md, .markdown, .txt, .rst, any case, since
   prose can't call anything), the live host outside its allowed files, or
   the Anthropic key's variable name outside tests/test_config_secrets.py
-  (both in every file type); a PR body without Intent, What changed, Risk or
-  Testing, or whose stated risk is below risk.py's.
+  (both in every file type); real client data in an added line of any
+  commit (scripts/real_data.py: a postcode that isn't a fake, and with the
+  main checkout's private/ in reach, a value from it); a PR body without
+  Intent, What changed, Risk or Testing, or whose stated risk is below
+  risk.py's.
 - WARN: `uv.lock` or `pyproject.toml` changed (the PR must say Joey approved
   the dependency); no PR body given.
 - REVIEW: a safety-sensitive file changed (the LLM reads its diff), or more
@@ -25,7 +28,7 @@ finding:
 The last line is `verify_pr: <n> fail, <n> warn`; exit 1 on any FAIL, 2 when
 git or gh fails. The PR body comes from `gh pr view <n> --json body` with
 `--pr`, or from a file with `--body-file`. Standard library, git and gh,
-plus LIVE_HOST from po_agent.core.config.
+plus LIVE_HOST from po_agent.core.config and scripts/real_data.py.
 
 The live host is never written here: it comes from LIVE_HOST in
 po_agent.core.config (CLAUDE.md Must never #3). The Anthropic key's variable
@@ -37,10 +40,11 @@ import fnmatch
 import re
 import subprocess
 import sys
-from collections.abc import Iterator
 from pathlib import Path
 
+import real_data
 import risk
+from real_data import added_lines
 
 from po_agent.core.config import LIVE_HOST
 
@@ -70,7 +74,6 @@ KEY_FILE = "tests/test_config_secrets.py"
 
 DEPENDENCY_FILES = ("uv.lock", "pyproject.toml")
 SECTIONS = ("Intent", "What changed", "Risk", "Testing")
-HUNK = re.compile(r"@@ -\S+ \+(\d+)")
 
 # verify-pr step 3: the files whose diff the LLM must read and judge.
 SAFETY_FILES = (
@@ -143,34 +146,6 @@ def commit_findings(ref: str) -> list[str]:
 
 
 # --- added lines --------------------------------------------------------------
-
-
-def _hunk_start(line: str) -> int:
-    match = HUNK.match(line)
-    return int(match.group(1)) if match else 0
-
-
-def added_lines(diff: str) -> Iterator[tuple[str, int, str]]:
-    """(path, line number, text) for each added line of a `git diff -U0`."""
-    path = ""
-    number = 0
-    in_header = False
-    for line in diff.splitlines():
-        if line.startswith("diff --git "):
-            in_header = True
-        elif in_header:
-            if line.startswith("+++ "):
-                target = line[4:]
-                path = target[2:] if target.startswith("b/") else ""
-            elif line.startswith("@@"):
-                in_header = False
-                number = _hunk_start(line)
-        elif line.startswith("@@"):
-            number = _hunk_start(line)
-        elif line.startswith("+"):
-            if path:
-                yield path, number, line[1:]
-            number += 1
 
 
 def line_findings(diff: str) -> list[str]:
@@ -278,6 +253,12 @@ def verify(ref: str, body: str | None) -> list[str]:
     paths, lines = risk.parse_numstat(numstat)
     diff = git("diff", "-U0", "--no-renames", "--no-color", f"origin/main...{ref}")
     findings = commit_findings(ref) + line_findings(diff)
+    # Every commit on its own: a value added and then replaced is still in
+    # the pushed history (decisions, 2 Dec 2026, process).
+    findings += [
+        f"FAIL: real client data in an added line: {line}"
+        for line in real_data.branch_findings(ref, real_data.default_private())
+    ]
     if body is None:
         findings.append("WARN: PR body not checked (give --pr or --body-file)")
     else:
@@ -296,7 +277,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         findings = verify(args.ref, read_body(args))
-    except (ToolError, OSError) as exc:
+    except (ToolError, real_data.ToolError, OSError) as exc:
         print(f"verify_pr: {exc}")
         return 2
     for line in findings:

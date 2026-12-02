@@ -1,0 +1,304 @@
+"""Real client data in added lines.
+
+Run: `uv run scripts/real_data.py --staged` (the pre-commit hook, on the
+staged lines) or `uv run scripts/real_data.py <ref>` (every commit in
+origin/main..<ref>; /verify-pr runs it through scripts/verify_pr.py).
+
+Decisions, 2 Dec 2026, process (real data checked, not only reviewed): a lot
+number and a postcode from a live Note title reached a public test in PR 230,
+and only review caught it (CLAUDE.md Must never #6). Two rules, on added
+lines only (existing lines stay):
+
+- shape, needs nothing: a state and postcode (`WA` and 4 digits) whose
+  postcode isn't one of FAKE_POSTCODES, the fakes the tests already use;
+- private values, when the main checkout's `private/` is in reach (Joey's
+  laptop; a worktree finds it through git's common dir; `--private` names
+  another folder): a number of 4 or more digits or a lot number (`Lot 27`)
+  from any text file in `private/`, or a word of 3 or more letters from an
+  address, Note title or Note body in its `.toml` files. A value already in
+  the base tree (HEAD for `--staged`, else the merge base with origin/main)
+  doesn't count: it is public already, as the 3 trial POs' numbers are. Nor
+  does an obvious fake: one digit repeated, a run up or down (1234, 4321),
+  or a year 1900-2099. `uv.lock` is skipped (generated).
+
+Each finding prints as `real-data: FAIL: [<sha> ]<path>:<line>: <what>`,
+never the value, then `real-data: <n> found`; exit 1 on any finding, 2 when
+git fails. Without `private/` it says so and runs the shape rule only (CI,
+the Mac Mini). Each commit of a branch counts on its own: a value added and
+then replaced is still in the pushed history. PDFs aren't read (pypdf takes
+about 8 s over `private/`'s, on every commit): their values reach the check
+through the fixtures and captures that copy them. Standard library and git.
+"""
+
+import argparse
+import re
+import subprocess
+import sys
+import tomllib
+from collections.abc import Iterable, Iterator
+from pathlib import Path
+
+FAKE_POSTCODES = ("6000", "6998", "6999")
+STATES = ("ACT", "NSW", "NT", "QLD", "SA", "TAS", "VIC", "WA")
+# Upper case only, as addresses and PO PDFs write them: "Act 2001" isn't one.
+POSTCODE = re.compile(rf"\b(?:{'|'.join(STATES)})\b[ \t]*,?[ \t]*(\d{{4}})(?!\d)")
+NUMBER = re.compile(r"(?<!\d)\d{4,}(?!\d)")
+LOT = re.compile(r"\blot\b[ \t.:#-]*(\d{2,})(?!\d)", re.IGNORECASE)
+WORD = re.compile(r"[A-Za-z]{3,}")
+
+TEXT_SUFFIXES = (
+    ".toml",
+    ".yml",
+    ".yaml",
+    ".json",
+    ".md",
+    ".txt",
+    ".csv",
+    ".html",
+    ".log",
+)
+ADDRESS_KEYS = ("address", "note_title", "note_body")
+# Generated, never hand-edited (CLAUDE.md): its package sizes are 4+ digit
+# numbers that matched private/ by chance (22 false hits in 60 PRs).
+SKIPPED = ("uv.lock",)
+
+POSTCODE_FOUND = "a postcode that is not a fake (use " + (
+    ", ".join(FAKE_POSTCODES[:-1]) + f" or {FAKE_POSTCODES[-1]})"
+)
+NUMBER_FOUND = "a number from private/"
+LOT_FOUND = "a lot number from private/"
+WORD_FOUND = "an address or Note-title word from private/"
+
+HUNK = re.compile(r"@@ -\S+ \+(\d+)")
+
+Token = tuple[str, str]  # (kind, value): ("number", ...), ("lot", ...), ("word", ...)
+
+
+class ToolError(Exception):
+    """git failed; the message says which command."""
+
+
+def git(*args: str) -> str:
+    try:
+        return subprocess.run(
+            ["git", "-c", "core.quotepath=false", *args],
+            check=True,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",  # a non-UTF-8 file must not crash it
+        ).stdout
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise ToolError(f"git {' '.join(args[:2])} failed: {exc}") from exc
+
+
+# --- diffs --------------------------------------------------------------------
+
+
+def _hunk_start(line: str) -> int:
+    match = HUNK.match(line)
+    return int(match.group(1)) if match else 0
+
+
+def added_lines(diff: str) -> Iterator[tuple[str, int, str]]:
+    """(path, line number, text) for each added line of a `git diff -U0`."""
+    path = ""
+    number = 0
+    in_header = False
+    for line in diff.splitlines():
+        if line.startswith("diff --git "):
+            in_header = True
+        elif in_header:
+            if line.startswith("+++ "):
+                target = line[4:]
+                path = target[2:] if target.startswith("b/") else ""
+            elif line.startswith("@@"):
+                in_header = False
+                number = _hunk_start(line)
+        elif line.startswith("@@"):
+            number = _hunk_start(line)
+        elif line.startswith("+"):
+            if path:
+                yield path, number, line[1:]
+            number += 1
+
+
+# --- tokens -------------------------------------------------------------------
+
+
+def obvious_fake(number: str) -> bool:
+    """One digit repeated, a run up or down, or a 4-digit year 1900-2099."""
+    steps = {int(b) - int(a) for a, b in zip(number, number[1:], strict=False)}
+    if len(steps) == 1 and steps <= {-1, 0, 1}:
+        return True
+    return len(number) == 4 and 1900 <= int(number) <= 2099
+
+
+def value_tokens(text: str) -> set[Token]:
+    """The numbers and lot numbers in `text`."""
+    found = {("number", n) for n in NUMBER.findall(text)}
+    return found | {("lot", n) for n in LOT.findall(text)}
+
+
+def word_tokens(text: str) -> set[Token]:
+    return {("word", w.lower()) for w in WORD.findall(text)}
+
+
+def _strings(value: object, key: str | None = None) -> Iterator[tuple[str | None, str]]:
+    if isinstance(value, dict):
+        for k, v in value.items():
+            yield from _strings(v, k)
+    elif isinstance(value, list):
+        for v in value:
+            yield from _strings(v, key)
+    elif isinstance(value, str):
+        yield key, value
+
+
+def address_words(toml_text: str) -> set[Token]:
+    """The words of every address, Note title and Note body in a .toml file."""
+    try:
+        data = tomllib.loads(toml_text)
+    except tomllib.TOMLDecodeError:
+        return set()
+    found: set[Token] = set()
+    for key, value in _strings(data):
+        if key in ADDRESS_KEYS:
+            found |= word_tokens(value)
+    return found
+
+
+def private_tokens(private: Path) -> set[Token]:
+    found: set[Token] = set()
+    for path in sorted(private.rglob("*")):
+        suffix = path.suffix.lower()
+        if not path.is_file():
+            continue
+        if suffix not in TEXT_SUFFIXES:
+            continue
+        text = path.read_text("utf-8", "replace")
+        found |= value_tokens(text)
+        if suffix == ".toml":
+            found |= address_words(text)
+    return found
+
+
+def tree_tokens(rev: str | None) -> set[Token]:
+    """Every number, lot number and word in the text files of `rev`."""
+    if rev is None:
+        return set()
+    text = git("grep", "-I", "-h", "--no-color", "-e", "", rev)
+    return value_tokens(text) | word_tokens(text)
+
+
+def default_private() -> Path:
+    """The main checkout's private/, from this checkout or any of its worktrees."""
+    common = git("rev-parse", "--path-format=absolute", "--git-common-dir").strip()
+    return Path(common).parent / "private"
+
+
+def secret_tokens(private: Path, base: str | None) -> set[Token]:
+    """private/'s values not already in the base tree; empty without private/."""
+    if not private.is_dir():
+        return set()
+    return private_tokens(private) - tree_tokens(base)
+
+
+# --- findings -----------------------------------------------------------------
+
+
+def line_kinds(text: str, secret: set[Token]) -> list[str]:
+    """What an added line holds, one entry per kind, in a fixed order."""
+    kinds = []
+    if any(m.group(1) not in FAKE_POSTCODES for m in POSTCODE.finditer(text)):
+        kinds.append(POSTCODE_FOUND)
+    checks = (
+        (NUMBER_FOUND, "number", NUMBER.findall(text)),
+        (LOT_FOUND, "lot", LOT.findall(text)),
+    )
+    for found, kind, values in checks:
+        if any((kind, v) in secret and not obvious_fake(v) for v in values):
+            kinds.append(found)
+    if any(token in secret for token in word_tokens(text)):
+        kinds.append(WORD_FOUND)
+    return kinds
+
+
+def findings(
+    lines: Iterable[tuple[str, int, str]], secret: set[Token], prefix: str = ""
+) -> list[str]:
+    """`[<prefix> ]<path>:<line>: <what>` per kind found in each added line."""
+    return [
+        f"{prefix}{path}:{number}: {kind}"
+        for path, number, text in lines
+        if path not in SKIPPED
+        for kind in line_kinds(text, secret)
+    ]
+
+
+def _head() -> str | None:
+    try:
+        return git("rev-parse", "--verify", "-q", "HEAD").strip() or None
+    except ToolError:
+        return None  # no commit yet
+
+
+def staged_findings(private: Path) -> list[str]:
+    secret = secret_tokens(private, _head())
+    diff = git("diff", "--cached", "-U0", "--no-color", "--no-renames", "--no-ext-diff")
+    return findings(added_lines(diff), secret)
+
+
+def branch_findings(ref: str, private: Path) -> list[str]:
+    """Each commit in origin/main..ref on its own, prefixed by its short sha."""
+    base = git("merge-base", "origin/main", ref).strip()
+    secret = secret_tokens(private, base)
+    found = []
+    for sha in git(
+        "rev-list", "--reverse", "--no-merges", f"origin/main..{ref}"
+    ).split():
+        diff = git(
+            "show",
+            "-U0",
+            "--no-color",
+            "--no-renames",
+            "--no-ext-diff",
+            "--format=",
+            sha,
+        )
+        found += findings(added_lines(diff), secret, prefix=f"{sha[:7]} ")
+    return found
+
+
+# --- main ---------------------------------------------------------------------
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Real client data in added lines.")
+    target = parser.add_mutually_exclusive_group(required=True)
+    target.add_argument("--staged", action="store_true", help="the staged lines")
+    target.add_argument("ref", nargs="?", help="every commit in origin/main..<ref>")
+    parser.add_argument(
+        "--private", help="the private/ folder (default: the main checkout's)"
+    )
+    args = parser.parse_args(argv)
+    try:
+        private = Path(args.private) if args.private else default_private()
+        if not private.is_dir():
+            print(f"real-data: private/ not found ({private}); shape rule only")
+        found = (
+            staged_findings(private)
+            if args.staged
+            else branch_findings(args.ref, private)
+        )
+    except ToolError as exc:
+        print(f"real-data: {exc}")
+        return 2
+    for line in found:
+        print(f"real-data: FAIL: {line}")
+    print(f"real-data: {len(found)} found")
+    return 1 if found else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))
