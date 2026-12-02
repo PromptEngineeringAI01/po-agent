@@ -412,13 +412,14 @@ def test_a_lines_path_is_masked_too(tmp_path):
     )
     code, lines = run(repo, "--staged")
     assert code == 1
+    # In git's path order: lot<n>.toml before <suburb>_<lot>.toml.
     assert fails(lines) == [
+        "real-data: FAIL: tests/fixtures/lot***.toml: a lot number from private/"
+        " (in the file name)",
         "real-data: FAIL: tests/fixtures/***_***.toml: a number from private/"
         " (in the file name)",
         "real-data: FAIL: tests/fixtures/***_***.toml: an address or Note-title"
         " word from private/ (in the file name)",
-        "real-data: FAIL: tests/fixtures/lot***.toml: a lot number from private/"
-        " (in the file name)",
         "real-data: FAIL: tests/fixtures/***_***.toml:1: a number from private/",
     ]
     output = "\n".join(lines)
