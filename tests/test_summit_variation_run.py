@@ -341,6 +341,7 @@ def test_the_run_books_a_case_b_job_v1_to_v5(env, capsys, tmp_path):
         f"2a {NOTE_A}",
         *ONE_VARIATION,
         *NOTES_DONE,
+        "closed",  # the run's browser, at its end
     ]
     # The form: the full PO, Note B's body, Note A's PDF (SPEC.md -> V1).
     assert fake.variation_forms == [("tsk_300002", PO, REQUEST_BODY, summit_file(PO))]
@@ -363,7 +364,12 @@ def test_case_a_books_site_classification_then_residential_each_with_its_owner(
 
     assert code == 0
     assert notes_of(lines) == [booked_line("tsk_400001/tsk_400002")]
-    assert from_take(fake)[8:] == [*ONE_VARIATION, *ONE_VARIATION, *NOTES_DONE]
+    assert from_take(fake)[8:] == [
+        *ONE_VARIATION,
+        *ONE_VARIATION,
+        *NOTES_DONE,
+        "closed",
+    ]
     assert [form[0] for form in fake.variation_forms] == ["tsk_300003", "tsk_300002"]
     # Site Classification's to its Owner, Residential Analysis's to Benson Hui.
     assert fake.stage_owners == ["Punit Kerai", "Benson Hui"]
@@ -378,8 +384,8 @@ def test_case_a_books_site_classification_then_residential_each_with_its_owner(
         {"form_creator_at": "creator#2"},
         # The second form's read-back fails.
         {"fail_at": "check_variation#2"},
-        # The second Variation's stage owner can't be set.
-        {"fail_at": "stage_owner#2"},
+        # The second Variation's stage owner can't be set: after its Submit.
+        {"fail_at": "stage_owner#2", "submits": 2},
     ],
 )
 def test_case_a_s_second_variation_failing_is_a_partial_write_both_notes_kept(
@@ -401,7 +407,7 @@ def test_case_a_s_second_variation_failing_is_a_partial_write_both_notes_kept(
     assert (kind, alert["note_id"]) == ("PARTIAL_WRITE", NOTE_A)
     assert [c for c in fake.calls if c.startswith("submit_variation")] == [
         f"submit_variation {NOTE_A}"
-    ]
+    ] * stop.get("submits", 1)
     assert [fake.notes[n].assignee for n in (NOTE_A, NOTE_B)] == [VARIATION_AGENT] * 2
     assert not [c for c in fake.calls if c.split()[0] in {"return", "link"}]
     assert notes_of(lines) == []
