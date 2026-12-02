@@ -5,7 +5,8 @@ The table is docs/workflow.md, Production build loop step 5 (decisions,
 
 - high: `src/po_agent/mysys/` (the guard and every MySys write), the booker,
   the readers and decision engine, the address rules, all of
-  `src/po_agent/summit/` and `config/clients/` (company table, creators),
+  `src/po_agent/summit/`, `src/po_agent/summit_variation/` (Agent 3) and
+  `config/clients/` (company table, creators),
   `core/secrets.py` and `core/config.py`, and the run controls
   (`core/controls.py`, `core/runlock.py`, `core/run.py`),
   `scripts/guard_check.py`, `scripts/check.py` (= CI), `scripts/risk.py`,
@@ -33,6 +34,7 @@ LARGE = 400  # changed lines (added + deleted) above which the PR is hard to rev
 HIGH_PREFIXES = (
     "src/po_agent/mysys/",
     "src/po_agent/summit/",  # all decision logic (SPEC Client 2, Project Structure)
+    "src/po_agent/summit_variation/",  # Agent 3's (opus review of PR 236)
     "config/clients/",  # company table, creators, aliases (SPEC Client 2)
     ".claude/hooks/",
     ".github/workflows/",

@@ -19,7 +19,10 @@ finding:
   commit (scripts/real_data.py: a postcode that isn't a fake, and with the
   main checkout's private/ in reach, a value from it); a PR body without
   Intent, What changed, Risk or Testing, or whose stated risk is below
-  risk.py's.
+  risk.py's; a Risk that says "high, dormant" on a PR that changes a path
+  that is never dormant (docs/workflow.md step 6: anything under `src/`,
+  `scripts/` or `config/`, or any other high file, except Agent 3's
+  `src/po_agent/summit_variation/`).
 - WARN: `uv.lock` or `pyproject.toml` changed (the PR must say Joey approved
   the dependency); no PR body given.
 - REVIEW: a safety-sensitive file changed (the LLM reads its diff), or more
@@ -40,6 +43,7 @@ import fnmatch
 import re
 import subprocess
 import sys
+from collections.abc import Iterable
 from pathlib import Path
 
 import real_data
@@ -73,6 +77,13 @@ KEY_NAME = "ANTHROPIC" + "_API_KEY"
 KEY_FILE = "tests/test_config_secrets.py"
 
 DEPENDENCY_FILES = ("uv.lock", "pyproject.toml")
+# Decisions, 2 Dec 2026, leaner process: a "high, dormant" PR gets the medium
+# review, so it may change only code no run reaches yet. Agent 3's folder is
+# that code until the PR that first lifts any part of its run's refusal;
+# that PR touches the run path, so it is never dormant itself.
+DORMANT = re.compile(r"\bhigh,?\s+dormant\b", re.IGNORECASE)
+DORMANT_ELIGIBLE = ("src/po_agent/summit_variation/",)
+NEVER_DORMANT_PREFIXES = ("src/", "scripts/", "config/")
 SECTIONS = ("Intent", "What changed", "Risk", "Testing")
 
 # verify-pr step 3: the files whose diff the LLM must read and judge.
@@ -215,8 +226,17 @@ def sections(body: str) -> dict[str, str]:
     return found
 
 
-def body_findings(body: str, computed: str) -> list[str]:
-    """Rule 6: the four sections, and a stated risk no lower than computed."""
+def never_dormant(path: str) -> bool:
+    """True when a "high, dormant" PR may not change `path`."""
+    path = path.replace("\\", "/")
+    if path.startswith(DORMANT_ELIGIBLE):
+        return False
+    return risk.classify(path) == "high" or path.startswith(NEVER_DORMANT_PREFIXES)
+
+
+def body_findings(body: str, computed: str, paths: Iterable[str] = ()) -> list[str]:
+    """Rule 6: the four sections, a stated risk no lower than computed, and no
+    never-dormant path under a "high, dormant" Risk."""
     found = sections(body)
     findings = [
         f"FAIL: PR body lacks the {name} section"
@@ -235,6 +255,13 @@ def body_findings(body: str, computed: str) -> list[str]:
                 findings.append(
                     f"FAIL: stated risk {stated} is below the computed {computed}"
                 )
+        if DORMANT.search(found["risk"]):
+            findings += [
+                f"FAIL: Risk says high, dormant, but {path} is never dormant"
+                " (docs/workflow.md step 6)"
+                for path in sorted(paths)
+                if never_dormant(path)
+            ]
     return findings
 
 
@@ -270,7 +297,7 @@ def verify(ref: str, body: str | None) -> list[str]:
     if body is None:
         findings.append("WARN: PR body not checked (give --pr or --body-file)")
     else:
-        findings += body_findings(body, risk.assess(paths))
+        findings += body_findings(body, risk.assess(paths), paths)
     return findings + file_findings(paths, lines)
 
 
