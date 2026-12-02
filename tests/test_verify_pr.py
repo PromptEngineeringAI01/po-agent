@@ -563,3 +563,18 @@ def test_a_high_pr_not_called_dormant_may_touch_them(tmp_path):
     commit(repo, "feat: x", {"src/po_agent/mysys/variation.py": "X = 1\n"})
     code, lines = run(repo, body("High (not a dormant slice)"))
     assert code == 0, lines
+
+
+def test_only_the_stated_level_says_dormant(tmp_path):
+    # A Risk that states "High" and then names the dormant rule in prose is
+    # not a dormant PR (PR 236's own Risk did).
+    repo = make_repo(tmp_path)
+    commit(repo, "feat: x", {"scripts/verify_pr.py": "X = 1\n"})
+    prose = 'High** (risk.py). Until the patch, a "high, dormant" PR still waits'
+    code, lines = run(repo, body(prose))
+    assert fails(lines) == [], lines
+    code, lines = run(repo, body("High**, dormant (both lines cited"))
+    assert fails(lines) == [
+        "FAIL: Risk says high, dormant, but scripts/verify_pr.py is never dormant"
+        " (docs/workflow.md step 6)"
+    ]
