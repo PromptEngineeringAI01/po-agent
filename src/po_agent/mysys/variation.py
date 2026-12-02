@@ -1,0 +1,647 @@
+"""Agent 3's Variation writes, V1-V5 (task 10.10; SPEC.md -> Agent 3: The
+take and the writes, Stops; docs/screen-map.md rows 35-39, 02-04).
+
+`book()` takes only Agent 3's PROCEED (`core.client.JobProceed`; never the
+shared `Proceed`), once the run loop holds both Notes. Every page action goes
+through the guard; everything else here only reads. Per target task, in the
+PROCEED's order (case a: Site Classification & Footing Details, then
+Residential Analysis), `variation()`:
+
+V1: `before_variation(V1)` (the kill switch) -> the project reopened by its
+pln and its Tasks read settled on the target tasks -> the target task as the
+peek read it, whole (number, name, status, Task Creator, Owner, Variation
+button, its sub-rows), the only live task of its name, else WriteNotStarted
+-> its Variation -> New Variation: the Creator default must be the task's
+Task Creator (else CREATOR_UNKNOWN); PO Number = the full PO, the PDF to
+Client Documents from memory, Note = Note B's body; everything else
+untouched -> every field read back.
+V2: `before_variation(V2)` -> Submit, once -> exactly one new Variation
+sub-row under the task (none at the peek), Lodged By the agent, Task Creator
+the task's -> its detail, opened from its own details row: PO Number, Note B's
+body (whitespace collapsed) and the PDF once in Client Documents. A value
+not as booked, or no new sub-row or two, is AccuracyBreach.
+V3: `before_variation(V3)` -> the Active Stage owner -> Assign Stage Owner:
+the one option whose text before its last " (" is exactly the stage owner
+(none or two: PartialWrite, nothing chosen), the Pool left at its
+placeholder, Submit -> the owner read back.
+
+Then V4, Note A: found again, "Assignee:" still the agent, Linked to the pln
+and Solved with B1's W4/W5 read-backs. V5, Note B: found again, "Assignee:"
+still the agent, assigned to the request user (`driver.assign_to_user`).
+
+Stops: before the first Submit, the browser context is closed (the form is
+abandoned: nothing saved) and the error is WriteNotStarted step V1 (a
+KillSwitch, GuardRefusal or ConfigError keeps its type): the run returns both
+Notes. From the first Submit on (`state.submitted`), every error is
+PartialWrite with its step, except AccuracyBreach and GuardRefusal, which
+keep their type: both Notes stay with the agent, never retried.
+"""
+
+import re
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+from typing import NoReturn
+
+from playwright.sync_api import Error as PlaywrightError
+from playwright.sync_api import FilePayload, Locator, Page
+
+from po_agent.core.client import JobProceed
+from po_agent.core.controls import Controls, KillSwitch
+from po_agent.core.errors import (
+    AccuracyBreach,
+    ConfigError,
+    GuardRefusal,
+    PartialWrite,
+    PoAgentError,
+    WriteNotStarted,
+)
+from po_agent.core.models import Proceed, ProjectRule, TaskWithVariations
+from po_agent.core.models import VariationSubRow as SubRow
+from po_agent.core.runlog import RunLog
+from po_agent.mysys import booking, driver, wait
+from po_agent.mysys import tasks as task_table
+from po_agent.mysys.guard import LABEL_TARGETS, STAGE_OWNER_BINDING, ActionGuard
+
+NEW_VARIATION = "New Variation"
+SAME_AS_PROJECT = "Same as Project"
+NOT_CHOSEN = booking.NOT_CHOSEN  # "Choose...": PO Contact untouched
+# Creator values that name nobody (row 36): never the task's Task Creator.
+NOT_A_CREATOR = ("", "---", "Same as Task Creator")
+ASSIGN_STAGE = re.compile(r"^Assign Stage Owner for Stage: ")
+STAGE_USERS = LABEL_TARGETS["select_stage_owner"]  # ("Assign Stage to", select)
+STAGE_POOL = "--- Select Pool ---"
+_shows = driver._shows
+_field = driver.field_by_label
+
+
+@dataclass
+class VariationState:
+    """Kept by the run loop across a stop: whether the first Submit was
+    pressed (from then on both Notes stay with the agent) and the new
+    Variations' numbers, in booking order."""
+
+    submitted: bool = False
+    variations: list[str] = field(default_factory=list)
+
+
+def book(
+    proceed: JobProceed,
+    *,
+    guard: ActionGuard,
+    page: Page,
+    login: tuple[str, str, str],
+    controls: Controls,
+    agent: str,
+    request_assignee: str,
+    project_rule: ProjectRule,
+    state: VariationState,
+    log: RunLog,
+) -> tuple[str, ...]:
+    """V1-V3 per target, then V4 on Note A and V5 on Note B. Returns the new
+    Variations' numbers. `request_assignee`: the user Note B goes to."""
+    if isinstance(proceed, Proceed):
+        raise TypeError("the Variation booker takes only Agent 3's PROCEED")
+    names = tuple(target.task.name for target in proceed.targets)
+    for target in proceed.targets:
+        variation(
+            proceed,
+            target.task,
+            target.stage_owner,
+            guard=guard,
+            page=page,
+            login=login,
+            controls=controls,
+            agent=agent,
+            project_rule=project_rule,
+            names=names,
+            state=state,
+            log=log,
+        )
+    _note_a(proceed, guard, page, login, controls, agent, log)
+    _note_b(proceed, guard, page, login, controls, agent, request_assignee, log)
+    return tuple(state.variations)
+
+
+def variation(
+    proceed: JobProceed,
+    task: TaskWithVariations,
+    stage_owner: str,
+    *,
+    guard: ActionGuard,
+    page: Page,
+    login: tuple[str, str, str],
+    controls: Controls,
+    agent: str,
+    project_rule: ProjectRule,
+    names: Sequence[str],
+    state: VariationState,
+    log: RunLog | None = None,
+) -> str:
+    """V1-V3 on one target `task` (as the peek read it); returns the new
+    Variation's number."""
+    note_id = proceed.note_id
+    step = "V1"
+    try:
+        controls.before_variation(note_id, step, submitted=state.submitted)
+        project, tasks = driver.reopen_variation_project(
+            guard, page, *login, proceed.pln, proceed.internal_no, project_rule, names
+        )
+        recheck(tasks, task)
+        form = open_variation_form(guard, page, project, task.task_no)
+        creator = variation_creator(form)
+        if creator != task.task_creator or creator.strip() in NOT_A_CREATOR:
+            raise WriteNotStarted(
+                "Creator is not the task's Task Creator", reason="CREATOR_UNKNOWN"
+            )
+        fill_variation_form(
+            guard,
+            form,
+            proceed.po_number,
+            proceed.request_body,
+            proceed.pdf_file_name,
+            proceed.pdf_bytes,
+        )
+        check_variation_form(
+            form,
+            creator=creator,
+            po_number=proceed.po_number,
+            body=proceed.request_body,
+            filed_as=proceed.document_names,
+        )
+        _flush(log, note_id, step)
+        step = "V2"
+        controls.before_variation(note_id, step, submitted=state.submitted)
+        state.submitted = True  # from the click on, nothing is returned
+        submit_variation(guard, form)
+        before = {sub.task_no for sub in task.variations}
+        row = new_variation(
+            form, project, task.task_no, before, agent=agent, creator=task.task_creator
+        )
+        state.variations.append(row.task_no)
+        window = open_variation_detail(
+            guard, page, project, row.task_no, task.task_creator
+        )
+        check_variation_detail(
+            window,
+            row.task_no,
+            proceed.po_number,
+            proceed.request_body,
+            proceed.document_names,
+        )
+        _flush(log, note_id, step)
+        step = "V3"
+        controls.before_variation(note_id, step, submitted=True)
+        set_stage_owner(guard, page, window, stage_owner)
+        _flush(log, note_id, step)
+    except BaseException as error:  # noqa: BLE001 - Ctrl+C too; this raises
+        _stop(page, error, note_id, step, submitted=state.submitted)
+    return row.task_no
+
+
+def recheck(tasks: Sequence[TaskWithVariations], task: TaskWithVariations) -> None:
+    """V1's recheck: the target task read again exactly as the peek read it,
+    and still the only task of its name not Cancelled, every status read
+    (as the decision's rule); else WriteNotStarted."""
+    same = [each for each in tasks if each.task_no == task.task_no]
+    named = [each.status.strip() for each in tasks if each.name == task.name]
+    live = [status for status in named if status != task_table.CANCELLED]
+    if same != [task] or len(live) != 1 or not all(named):
+        raise WriteNotStarted("project tasks changed since the peek", field="task")
+
+
+# V1: New Variation (row 36)
+
+
+def variation_form(page: Page) -> Locator:
+    """Row 36: the window holding the heading, its Submit (top right, maybe
+    in the heading's own bar) and a file input, so never the bar alone."""
+    return driver._innermost(
+        page,
+        page.get_by_role("heading", name=NEW_VARIATION, exact=True),
+        page.get_by_role("button", name="Submit", exact=True),
+        page.locator('input[type="file"]'),
+    )
+
+
+def _rows(project: Locator, header: str) -> Locator:
+    """The Tasks table's rows whose text starts with `header` (a regex)."""
+    return project.locator("tbody tr").filter(has_text=re.compile(rf"^\s*{header}"))
+
+
+def open_variation_form(
+    guard: ActionGuard, page: Page, project: Locator, task_no: str
+) -> Locator:
+    """The Variation button in the task's own header row, `(tsk_<n>) | `."""
+    header = _rows(project, rf"\({re.escape(task_no)}\)\s*\|")
+    if header.count() != 1:
+        raise WriteNotStarted("task row not found once", field="task")
+    button = header.get_by_role("button", name="Variation", exact=True)
+    guard.act("open_variation_form", project, button)
+    form = variation_form(page)
+    if not _shows(form, wait.LOAD_TIMEOUT_MS):
+        raise WriteNotStarted("New Variation did not open")
+    return form
+
+
+def variation_creator(form: Locator) -> str:
+    """The Creator option as the form preselects it, never changed."""
+    select = _field(form, "Creator", "select")
+    try:
+        if select.count() != 1:
+            raise WriteNotStarted("Creator not found once", field="creator")
+        return booking._chosen(select)
+    except PlaywrightError:
+        raise WriteNotStarted("Creator not readable", field="creator") from None
+
+
+def fill_variation_form(
+    guard: ActionGuard,
+    form: Locator,
+    po_number: str,
+    body: str,
+    file_name: str,
+    data: bytes,
+) -> None:
+    """PO Number, the PDF to Client Documents from memory (never PO
+    Documents), Note; nothing else is set. No PO Number (the test site's
+    form) -> WriteNotStarted before any field is set."""
+    po_box = _field(form, "PO Number", "input")
+    if po_box.count() != 1:
+        raise WriteNotStarted("PO Number not found once", field="po_number")
+    guard.act("set_variation_po_number", form, po_box, po_number)
+    upload = _field(form, "Client Documents", 'input[type="file"]')
+    payload: FilePayload = {
+        "name": file_name,
+        "mimeType": "application/pdf",
+        "buffer": data,
+    }
+    guard.act("upload_variation_client_document", form, upload, payload)
+    guard.act("set_variation_note", form, _field(form, "Note", "textarea"), body)
+
+
+def check_variation_form(
+    form: Locator,
+    *,
+    creator: str,
+    po_number: str,
+    body: str,
+    filed_as: Sequence[str],
+) -> None:
+    """Every field read back before Submit; a mismatch -> WriteNotStarted
+    with its field. The PDF shows as exactly one of `filed_as` (the - / _
+    rule), once in the whole form, in Client Documents' only row."""
+    documents = driver.label_block(form, "Client Documents", 'input[type="file"]')
+    if not _shows(_any_text(documents, filed_as), wait.LOAD_TIMEOUT_MS):
+        raise WriteNotStarted("New Variation not as expected", field="documents")
+    try:
+        copies = sum(form.get_by_text(name, exact=True).count() for name in filed_as)
+        checks = {
+            "creator": booking._chosen(_field(form, "Creator", "select")) == creator,
+            "task_name": form.get_by_role(
+                "textbox", name="Task Name", exact=True
+            ).input_value()
+            == "",
+            "task_client": SAME_AS_PROJECT
+            in driver.label_block(form, "Task Client", "button").inner_text(),
+            "po_number": _field(form, "PO Number", "input").input_value() == po_number,
+            "po_contact": booking._chosen(_field(form, "PO Contact", "select"))
+            == NOT_CHOSEN,
+            "ticked": form.get_by_role("checkbox", checked=True).count() == 0,
+            "documents": documents.locator("tr").count() == 1 and copies == 1,
+            "note": _field(form, "Note", "textarea").input_value() == body,
+        }
+    except PlaywrightError:
+        raise WriteNotStarted("New Variation not readable") from None
+    for name, ok in checks.items():
+        if not ok:
+            raise WriteNotStarted("New Variation not as expected", field=name)
+
+
+def _any_text(scope: Locator, texts: Sequence[str]) -> Locator:
+    shown = scope.get_by_text(texts[0], exact=True)
+    for text in texts[1:]:
+        shown = shown.or_(scope.get_by_text(text, exact=True))
+    return shown
+
+
+# V2: Submit, the new sub-row and its detail (rows 35, 37)
+
+
+def submit_variation(guard: ActionGuard, form: Locator) -> None:
+    submit = form.get_by_role("button", name="Submit", exact=True)
+    guard.act("submit_variation", form, submit)
+
+
+def new_variation(
+    form: Locator,
+    project: Locator,
+    task_no: str,
+    before: set[str],
+    *,
+    agent: str,
+    creator: str,
+) -> SubRow:
+    """The form closes (else PartialWrite); then, once two reads in a row
+    agree, the task's sub-rows not in `before` with their details read:
+    exactly one, Lodged By `agent`, Task Creator `creator`. None within the
+    wait, two, or another value -> AccuracyBreach."""
+    if not booking._gone(form):
+        raise PartialWrite("New Variation did not close")
+
+    def read() -> tuple[SubRow, ...] | None:
+        try:
+            tasks = task_table.tasks_with_variations(driver.task_rows(project))
+        except PoAgentError:
+            return None
+        mine = [task for task in tasks if task.task_no == task_no]
+        if len(mine) != 1:
+            return None
+        return tuple(sub for sub in mine[0].variations if sub.task_no not in before)
+
+    def whole(new: tuple[SubRow, ...]) -> bool:
+        return bool(new) and all(sub.lodged_by and sub.task_creator for sub in new)
+
+    new = wait.settled(wait.within(project.page), read, whole)
+    if new is None or len(new) != 1:
+        raise AccuracyBreach("not one new Variation", field="variation")
+    (row,) = new
+    if row.lodged_by != agent:
+        raise AccuracyBreach("new Variation not as booked", field="lodged_by")
+    if row.task_creator != creator:
+        raise AccuracyBreach("new Variation not as booked", field="task_creator")
+    return row
+
+
+def variation_detail_window(page: Page, variation_no: str) -> Locator:
+    """Row 37: the window headed `TSK_<n> ` with the section `Variation
+    tsk_<n> Variation [<task>]`, for this number only."""
+    number = variation_no.removeprefix("tsk_")
+    section = rf"^Variation {re.escape(variation_no)} Variation \["
+    return driver._innermost(
+        page,
+        page.get_by_role("heading", name=re.compile(rf"^TSK_{number} ")),
+        page.get_by_role("heading", name=re.compile(section)),
+    )
+
+
+def open_variation_detail(
+    guard: ActionGuard, page: Page, project: Locator, variation_no: str, creator: str
+) -> Locator:
+    """The Task Creator cell of the Variation's own details row (never its
+    header row, which holds Cancel and Hold); returns its detail window."""
+    header = _rows(
+        project, rf"(?:Variation\s+)?\({re.escape(variation_no)} Variation\)"
+    )
+    if header.count() != 1:
+        raise PartialWrite("Variation row not found once")
+    details = header.locator("xpath=following-sibling::tr[1]")
+    cell = details.get_by_role("cell", name=creator, exact=True)
+    guard.act("open_variation_detail", project, cell)
+    window = variation_detail_window(page, variation_no)
+    if not _shows(window, wait.LOAD_TIMEOUT_MS):
+        raise PartialWrite("Variation detail not as mapped")
+    return window
+
+
+def check_variation_detail(
+    window: Locator,
+    variation_no: str,
+    po_number: str,
+    body: str,
+    filed_as: Sequence[str],
+) -> None:
+    """PO Number and Notes in the Variation's section, and the PDF once among
+    the window's links (Client Documents); another value -> AccuracyBreach.
+    Nothing here is clicked."""
+    page = window.page
+    section = booking._section(
+        window,
+        page.get_by_role(
+            "heading",
+            name=re.compile(rf"^Variation {re.escape(variation_no)} Variation \["),
+        ),
+        booking._bold(page, "PO Number:"),
+    )
+    values = {
+        "po_number": (driver._labelled(section, "PO Number:"), po_number),
+        "notes": (driver._labelled(section, "Notes"), " ".join(body.split())),
+    }
+    for name, (read, wanted) in values.items():
+        if read != wanted:
+            raise AccuracyBreach("Variation detail not as booked", field=name)
+    try:
+        links = sum(
+            window.get_by_role("link", name=name, exact=True).count()
+            for name in filed_as
+        )
+    except PlaywrightError:
+        raise PartialWrite("Variation detail not readable") from None
+    if links != 1:
+        raise AccuracyBreach("Variation detail not as booked", field="documents")
+
+
+# V3: the stage owner (rows 38-39)
+
+
+def owner_option(options: Sequence[str], owner: str) -> str:
+    """The one option "Name (Role)" whose name, the text before its last
+    " (", is exactly `owner` (names can hold brackets, roles can be empty;
+    row 39), as the page shows it. None or two -> PartialWrite."""
+    found = [text for text in options if _option_name(text) == owner]
+    if len(found) != 1:
+        raise PartialWrite("stage owner not one option", reason="OWNER_UNKNOWN")
+    return found[0]
+
+
+def _option_name(text: str) -> str | None:
+    text = " ".join(text.split())
+    if " (" not in text or not text.endswith(")"):
+        return None
+    return text[: text.rindex(" (")]
+
+
+def _stage_owner(window: Locator) -> Locator:
+    return window.locator(f'span[data-bind="{STAGE_OWNER_BINDING}"]')
+
+
+def _owner_reads(window: Locator, owner: str) -> bool:
+    shown = _stage_owner(window)
+    return shown.count() == 1 and " ".join(shown.inner_text().split()) == owner
+
+
+def stage_dialog(page: Page) -> Locator:
+    """Row 39: the window holding the heading, Submit and the user select."""
+    return driver._innermost(
+        page,
+        page.get_by_role("heading", name=ASSIGN_STAGE),
+        page.get_by_role("button", name="Submit", exact=True),
+        page.locator(STAGE_USERS[1]),
+    )
+
+
+def set_stage_owner(
+    guard: ActionGuard, page: Page, window: Locator, owner: str
+) -> None:
+    """The Active Stage owner, as it reads now, opens Assign Stage Owner;
+    the owner's one option chosen and read back, the Pool at its
+    placeholder, Submit; the dialog closes and the owner reads `owner`
+    (else AccuracyBreach). Attach client file and Note are left as they
+    are (row 39)."""
+    shown = _stage_owner(window)
+    if shown.count() != 1:
+        raise PartialWrite("stage owner not found once")
+    current = " ".join(shown.inner_text().split())
+    guard.act("open_stage_owner", window, shown, current)
+    dialog = stage_dialog(page)
+    if not _shows(dialog, wait.LOAD_TIMEOUT_MS):
+        raise PartialWrite("Assign Stage Owner did not open")
+    users = _field(dialog, *STAGE_USERS)
+    placeholder = page.locator("option").filter(has_text=driver._exact(STAGE_POOL))
+    pool = dialog.locator("select").filter(has=placeholder)
+    try:
+        option = owner_option(users.locator("option").all_text_contents(), owner)
+        if pool.count() != 1 or booking._chosen(pool) != STAGE_POOL:
+            raise PartialWrite("stage pool not at its placeholder", field="stage_pool")
+        guard.act("select_stage_owner", dialog, users, option)
+        if booking._chosen(users) != option.strip():
+            raise PartialWrite("stage owner not chosen", field="stage_owner")
+    except PlaywrightError:
+        raise PartialWrite("Assign Stage Owner not readable") from None
+    submit = dialog.get_by_role("button", name="Submit", exact=True)
+    guard.act("submit_stage_owner", dialog, submit)
+    if not booking._gone(dialog):
+        raise PartialWrite("Assign Stage Owner did not close")
+    if not wait.until(wait.within(page), lambda: _owner_reads(window, owner)):
+        raise AccuracyBreach("stage owner not as set", field="stage_owner")
+
+
+# V4 and V5: the two Notes
+
+
+def _note_a(
+    proceed: JobProceed,
+    guard: ActionGuard,
+    page: Page,
+    login: tuple[str, str, str],
+    controls: Controls,
+    agent: str,
+    log: RunLog,
+) -> None:
+    """V4: Note A found again and still the agent's, then B1's W4 and W5
+    on it: Linked to the pln, Solved, each with its read-backs."""
+    note_id = proceed.note_id
+    try:
+        controls.before_variation(note_id, "V4", submitted=True)
+        window = _still_held(guard, page, login, agent, note_id)
+        booking.link_project(
+            guard, page, window, proceed.pln, log=log, note_id=note_id, step="V4"
+        )
+        before = driver.log_line_count(window)
+        booking.mark_solved(guard, window, agent, log=log, note_id=note_id, step="V4")
+        booking.check_solved_log(window, before)
+        driver.gone_from_pending(guard, page, *login, note_id)
+        _flush(log, note_id, "V4")
+    except BaseException as error:  # noqa: BLE001 - Ctrl+C too; this raises
+        _stop(page, error, note_id, "V4", submitted=True)
+
+
+def _note_b(
+    proceed: JobProceed,
+    guard: ActionGuard,
+    page: Page,
+    login: tuple[str, str, str],
+    controls: Controls,
+    agent: str,
+    user: str,
+    log: RunLog,
+) -> None:
+    """V5: Note B found again and still the agent's, assigned to `user`."""
+    note_id = proceed.request_note_id
+    try:
+        controls.before_variation(note_id, "V5", submitted=True)
+        window = _still_held(guard, page, login, agent, note_id)
+        driver.assign_to_user(guard, window, agent, user, log, note_id, "V5")
+    except BaseException as error:  # noqa: BLE001 - Ctrl+C too; this raises
+        _stop(page, error, note_id, "V5", submitted=True)
+
+
+def _still_held(
+    guard: ActionGuard,
+    page: Page,
+    login: tuple[str, str, str],
+    agent: str,
+    note_id: str,
+) -> Locator:
+    """The Note found again (a fresh window: an open one does not refresh,
+    row 23); "Assignee:" must read the agent, else nothing is written on it."""
+    window = driver.find_note_again(guard, page, *login, note_id)
+    if driver.read_assignee(window) != agent:
+        raise PartialWrite("Note no longer with the agent", reason="NOTE_TAKEN")
+    return window
+
+
+# Stops
+
+
+def _close_context(page: Page) -> None:
+    """Abandons whatever is open; a failed close never hides the error."""
+    try:
+        page.context.close()
+    except Exception:  # noqa: BLE001 - e.g. a dead event loop
+        pass
+
+
+def _stop(
+    page: Page, error: BaseException, note_id: str, step: str, *, submitted: bool
+) -> NoReturn:
+    """Closes the browser context, then raises: before the first Submit,
+    WriteNotStarted step V1 (KillSwitch, GuardRefusal, ConfigError and a
+    Ctrl+C keep their type); from it on, PartialWrite with `step`, except
+    AccuracyBreach and GuardRefusal, which keep their type."""
+    _close_context(page)
+    if not submitted:
+        if isinstance(error, KillSwitch | GuardRefusal | ConfigError):
+            raise error
+        if not isinstance(error, Exception):
+            raise error  # nothing written; the run's stop path names the job
+        known = error if isinstance(error, PoAgentError) else None
+        raise WriteNotStarted(
+            "Variation not started",
+            reason=known.reason if known else None,
+            field=known.field if known else None,
+            note_id=note_id,
+            step="V1",
+        ) from error
+    if isinstance(error, PartialWrite) and error.step == step:
+        raise error  # before_variation's, already named
+    if isinstance(error, GuardRefusal):
+        raise GuardRefusal(
+            "guard refused the action",
+            action=error.action,
+            reason=error.reason,
+            note_id=note_id,
+            step=step,
+        ) from error
+    if isinstance(error, AccuracyBreach):
+        raise AccuracyBreach(
+            "wrong value on read-back", field=error.field, note_id=note_id, step=step
+        ) from error
+    known = error if isinstance(error, PoAgentError) else None
+    raise PartialWrite(
+        "Variation job not finished",
+        reason=known.reason if known else None,
+        field=known.field if known else None,
+        note_id=note_id,
+        step=step,
+    ) from error
+
+
+def _flush(log: RunLog | None, note_id: str, step: str) -> None:
+    """Writes a finished step's guard actions with its own step name (the
+    safe trace); a write that fails never stops the booking."""
+    if log is None:
+        return
+    try:
+        log.flush(note_id=note_id, step=step)
+    except OSError:
+        pass

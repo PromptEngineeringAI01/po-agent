@@ -7,7 +7,7 @@ from pydantic import Field, model_validator
 
 from po_agent.core.models import Frozen, TaskWithVariations
 from po_agent.mysys.tasks import CANCELLED
-from po_agent.summit.models import PO_PATTERN
+from po_agent.summit.models import PO_PATTERN, filed_names
 from po_agent.summit_variation.reader_rules import Case
 
 # The target tasks' exact names (SPEC.md -> Agent 3, Decision checks).
@@ -66,6 +66,12 @@ class VariationProceed(Frozen):
     pdf_file_name: str = Field(pattern=r"^.+\.(?i:pdf)$")
     pdf_bytes: bytes = Field(min_length=1, repr=False)
     targets: tuple[VariationTarget, ...]  # in write order
+
+    @property
+    def document_names(self) -> tuple[str, ...]:
+        """The names Client Documents may show the PDF as: Summit's - / _
+        rule (V1's read-back, V2's detail)."""
+        return filed_names(self.pdf_file_name)
 
     @model_validator(mode="after")
     def _consistent(self) -> Self:

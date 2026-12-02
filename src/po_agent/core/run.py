@@ -104,7 +104,7 @@ from po_agent.core.models import (
 from po_agent.core.runlog import RunLog
 from po_agent.core.secrets import SecretName, mysys_names
 from po_agent.core.trace import Booking, Trace
-from po_agent.mysys import booker, driver
+from po_agent.mysys import booker, driver, variation
 from po_agent.mysys.guard import ActionGuard
 
 # Run-output values only, not skip reasons (SPEC.md -> Code style).
@@ -352,9 +352,8 @@ def _note_loop(
     booker stops before any login, unless it is the Variation path of a
     client that decides a job of two Notes (Agent 3, task 10.9); a job not
     on its client's path, or a Note in two jobs, stops before any Note is
-    opened (task 10.3; 10.9). Agent 3's run that books takes both Notes
-    and then, until 10.10, stops before any form opens: "Variation booker
-    not built", both Notes returned."""
+    opened (task 10.3; 10.9). Agent 3's run that books takes both Notes,
+    then books its Variations (`_book_job`, task 10.10)."""
     filters = client.filters()
     client.project_rule()
     path = client.write_path()
@@ -1112,9 +1111,9 @@ def _take_job(
     `---` as peeked, Agent 3 takes it (Summit's take: Send Email unticked
     and read back, one Assign, read back), Link to Project still shown.
     Either Note gone or changed: a Note already taken goes back and the
-    job is "untouched" NOTE_TAKEN. Then the Variation writes, 10.10's:
-    until built, a stop before any form opens, after which the stop path
-    returns both Notes (`_return_after_stop`)."""
+    job is "untouched" NOTE_TAKEN. Then the Variation writes (`_book_job`):
+    a stop before the first Submit returns both Notes
+    (`_return_after_stop`); from it on both stay with the agent."""
     if (proceed.note_id, proceed.request_note_id) != (note.note_id, request.note_id):
         raise WriteNotStarted("decision not for this job", note_id=note.note_id)
     agent = account(config, profile).agent
@@ -1141,7 +1140,56 @@ def _take_job(
                 note_id=each.note_id,
                 step="2a",
             )
-    raise ConfigError("Variation booker not built", note_id=note.note_id, step="V1")
+    return _book_job(
+        guard, page, client, login, log, note, progress, proceed, gate, agent
+    )
+
+
+def _book_job(
+    guard: ActionGuard,
+    page: Page,
+    client: Client,
+    login: tuple[str, str, str],
+    log: RunLog,
+    note: EligibleNote,
+    progress: _Progress,
+    proceed: JobProceed,
+    gate: controls.Controls,
+    agent: str,
+) -> output.Note:
+    """V1-V5 (`mysys/variation.py`) for a job whose Notes the agent holds,
+    then the NOTE line "booked" with the new Variations' numbers joined by
+    "/". From the first Submit on, the booker's own error is kept
+    (`progress.submitted`): neither Note is returned. No trace booked
+    event: the hold re-check reads only Compaction Test bookings."""
+    if not isinstance(client, TwoNoteClient):
+        raise ConfigError("a Variation job needs a two-Note client")
+    state = variation.VariationState()
+    try:
+        numbers = variation.book(
+            proceed,
+            guard=guard,
+            page=page,
+            login=login,
+            controls=gate,
+            agent=agent,
+            request_assignee=client.request_assignee(),
+            project_rule=client.project_rule(),
+            state=state,
+            log=log,
+        )
+    except BaseException as error:
+        if state.submitted:
+            progress.submitted = error
+        raise
+    progress.held = {}  # booked: Note A Solved, Note B with its user
+    return output.Note(
+        note_id=note.note_id,
+        outcome="booked",
+        po_number=client.po_number(note),
+        pln=proceed.pln,
+        task_id="/".join(numbers),
+    )
 
 
 def _give_back(

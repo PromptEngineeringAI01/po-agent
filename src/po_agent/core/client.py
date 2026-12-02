@@ -41,6 +41,7 @@ from po_agent.core.models import (
     Proceed,
     ProjectRule,
     Skip,
+    TaskWithVariations,
 )
 
 
@@ -155,11 +156,25 @@ class Client(Protocol):
         ...
 
 
+class VariationTarget(Protocol):
+    """One task a Variation is booked on: the task as the peek read it and
+    the user its Variation's Active Stage goes to (Agent 3's
+    `VariationTarget`)."""
+
+    @property
+    def task(self) -> TaskWithVariations: ...
+
+    @property
+    def stage_owner(self) -> str: ...
+
+
 class JobProceed(Protocol):
-    """A job of two Notes' PROCEED as the run loop reads it (Agent 3's
+    """A job of two Notes' PROCEED as the run loop and the Variation booker
+    (`mysys/variation.py`, task 10.10) read it (Agent 3's
     `VariationProceed`, built only by its decision engine): the Note its
-    NOTE line names, the other Note and the project. Never the shared
-    `Proceed`, so it never reaches the W1-W5 booker."""
+    NOTE line names, the other Note, the project and what each Variation
+    is booked with. Never the shared `Proceed`, so it never reaches the
+    W1-W5 booker."""
 
     @property
     def note_id(self) -> str: ...
@@ -169,6 +184,27 @@ class JobProceed(Protocol):
 
     @property
     def pln(self) -> str: ...
+
+    @property
+    def internal_no(self) -> str: ...
+
+    @property
+    def po_number(self) -> str: ...
+
+    @property
+    def request_body(self) -> str: ...
+
+    @property
+    def pdf_file_name(self) -> str: ...
+
+    @property
+    def pdf_bytes(self) -> bytes: ...
+
+    @property
+    def document_names(self) -> tuple[str, ...]: ...
+
+    @property
+    def targets(self) -> Sequence[VariationTarget]: ...
 
 
 @runtime_checkable
@@ -180,6 +216,10 @@ class TwoNoteClient(Client, Protocol):
     def target_tasks(self) -> tuple[str, ...]:
         """The task names the peek's Tasks read settles on and reads with
         their Variations (`driver.settled_variation_tasks`)."""
+        ...
+
+    def request_assignee(self) -> str:
+        """The user the other Note goes to once the job is booked (V5)."""
         ...
 
     def decide_job(

@@ -1082,6 +1082,39 @@ def return_to_assignee(
     log.flush(note_id=note_id, step=step)
 
 
+def assign_to_user(
+    guard: ActionGuard,
+    window: Locator,
+    agent: str,
+    user: str,
+    log: RunLog,
+    note_id: str,
+    step: str,
+) -> None:
+    """Agent 3's V5 (SPEC.md -> Agent 3, The take and the writes): the
+    Note, held by `agent`, to `user` with one Assign. `user` must be exactly
+    one option of the user list, matched exactly, case-sensitive, before
+    anything is pressed (else UnexpectedScreen, nothing pressed); then Send
+    Email unticked, user list = `user`, pool list left at --Select Pool--,
+    Send Email read back right before Assign, "Assignee:" and the new "User
+    Assigned" log line read back (`_assign`)."""
+    users = _list(window, SELECT_USER)
+    try:
+        texts = users.locator("option").all_text_contents()
+    except PlaywrightError:
+        raise UnexpectedScreen("Note window list not readable") from None
+    if texts.count(user) != 1 or user.strip() != user or not user:
+        raise UnexpectedScreen("user not one option", note_id=note_id, step=step)
+    untick_send_email(guard, window)
+    guard.act("select_note_user", window, users, user)
+    if _chosen_in(_list(window, SELECT_POOL)) != SELECT_POOL:
+        raise UnexpectedScreen(
+            "pool list not at its placeholder", note_id=note_id, step=step
+        )
+    _assign(guard, window, log, note_id, step, was=agent, now=user)
+    log.flush(note_id=note_id, step=step)
+
+
 def _unlink_user(window: Locator) -> Locator:
     # Row 30: the Assignee block's Unlink while a user is assigned.
     return window.locator(f'button[data-bind="{UNLINK_USER_BINDING}"]')
@@ -1506,6 +1539,38 @@ def reopen_project(
     if not rule.recheck(lookup, proceed):
         raise WriteNotStarted("project changed since the decision", step="W1")
     return window
+
+
+def reopen_variation_project(
+    guard: ActionGuard,
+    page: Page,
+    base_url: str,
+    username: str,
+    password: str,
+    pln: str,
+    internal_no: str,
+    rule: ProjectRule,
+    names: Sequence[str],
+) -> tuple[Locator, tuple[TaskWithVariations, ...]]:
+    """Agent 3's V1 reopen (task 10.10): the peek's reads again, the Tasks
+    read settled on the target task `names`; the project must still be the
+    one decided (the client's `rule` matches and judges it `pln`), else
+    WriteNotStarted. Returns the project window and Agent 3's Tasks read;
+    the booker rechecks the target task against the peek's."""
+    lookup, window = _lookup_and_window(
+        guard,
+        page,
+        base_url,
+        username,
+        password,
+        internal_no,
+        rule,
+        decided_pln=pln,
+        variation_targets=names,
+    )
+    if window is None or rule.judge(lookup, internal_no) != pln:
+        raise WriteNotStarted("project not as decided", step="V1")
+    return window, lookup.variation_tasks
 
 
 def recheck_hold(
