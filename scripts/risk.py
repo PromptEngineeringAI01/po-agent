@@ -9,8 +9,8 @@ The table is docs/workflow.md, Production build loop step 5 (decisions,
   `core/secrets.py` and `core/config.py`, and the run controls
   (`core/controls.py`, `core/runlock.py`, `core/run.py`),
   `scripts/guard_check.py`, `scripts/check.py` (= CI), `scripts/risk.py`,
-  `scripts/verify_pr.py` and `scripts/real_data.py` (the scripts that grade a PR, so a PR can't loosen
-  them unseen), `.claude/hooks/`,
+  `scripts/verify_pr.py` and `scripts/real_data.py` (the scripts that grade a
+  PR, so a PR can't loosen them unseen), `.claude/hooks/`,
   `.claude/settings*.json` and `.github/workflows/`;
 - medium: any other file under `src/` or `scripts/`;
 - low: everything else (docs, tests, skills, tasks).
