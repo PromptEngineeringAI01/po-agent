@@ -170,3 +170,9 @@ def test_main_takes_a_head_ref(risk, capsys):
     run, calls = fake_git("1\t0\tdocs/a.md\n")
     assert risk.main(["origin/feat/x"], run_git=run) == 0
     assert any("origin/main...origin/feat/x" in args for args in calls)
+
+
+def test_the_real_data_check_is_high(risk):
+    # A script that grades a PR, so a PR can't loosen it unseen (decisions,
+    # 2 Dec 2026, leaner process).
+    assert risk.classify("scripts/real_data.py") == "high"

@@ -490,6 +490,19 @@ def test_safety_sensitive_files_are_flagged_for_review(tmp_path):
     )
 
 
+def test_the_real_data_check_is_flagged_for_review(tmp_path):
+    # A script that grades a PR (decisions, 2 Dec 2026, leaner process).
+    repo = make_repo(tmp_path)
+    commit(repo, "chore: x", {"scripts/real_data.py": "x = 1\n"})
+    assert run(repo, body("High")) == (
+        0,
+        [
+            "REVIEW: safety-sensitive file changed: scripts/real_data.py",
+            "verify_pr: 0 fail, 0 warn",
+        ],
+    )
+
+
 def test_over_400_lines_is_flagged_for_review(tmp_path):
     repo = make_repo(tmp_path)
     commit(repo, "docs: big", {"docs/big.md": "x\n" * 401})
