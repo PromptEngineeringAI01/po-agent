@@ -31,8 +31,8 @@ Build tasks 10.1-10.11, one PR each; Joey's steps V.0-V.5. B1 and Summit behavio
 - [x] **10.6** Tasks read for Variations: Owner, Variation button, Variation sub-rows (screen-map row 35) · step · high
 - [x] **10.7** Agent 3 decision engine and seam 1, `false PROCEED: 0` · step · high
   - Built 1 Dec 2026: `summit_variation/decision.py` and `models.py` (`VariationProceed`, `VariationTarget`), the three new skip reasons, `MySysLookup.variation_tasks`; a Cancelled task of a target name is ignored, the one live task used (Joey); two live, or a status not read, is `TASK_NOT_FOUND` (decisions, 1 Dec 2026, Agent 3 decision engine). Proof: seam 1 `false PROCEED: 0`.
-- [ ] **10.8** Agent 3 real-PO seam on Joey's 4 samples · step (laptop) · tests only
-  - Live screenshots can come from Claude's read-only look once Joey's setup is done (by hand: `docs/live-readonly-look.md` steps 1-5, the read-only account and `tasks/live-readonly-look.patch`; decisions, 2 Dec 2026, live read-only look).
+- [x] **10.8** Agent 3 real-PO seam on Joey's 4 samples · step (laptop) · tests only
+  - Built 2 Dec 2026: `tests/seam1/summit_variation/test_real_pos.py` and `variation_real_pos.py`; the project side read in Claude's read-only look (decisions, 2 Dec 2026, read-only look without the can't-write check). Proof: real-PO seam `false PROCEED: 0`, 4 of 4 as expected, agreement 4/4 on company, PO number and case. Two samples skip `COMPANY_MISMATCH` (the PO's company row differs from the project's Company in MySys; the office booked them by hand): booking such a PO would loosen SPEC's company rule, Joey's call.
 
 **Checkpoint V-B:** Agent 3 seam 1 and the real-PO seam `false PROCEED: 0`.
 

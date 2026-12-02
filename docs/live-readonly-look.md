@@ -2,9 +2,9 @@
 
 How Claude looks at live MySys by itself, read only, for any read-only use (Joey: "所有唯讀用途"), such as fixtures, the screen map or a live skip's cause (decisions, 2 Dec 2026, live read-only look; `SPEC.md` -> Boundaries -> Live site). Laptop only, in the Claude desktop app's built-in browser pane, with a MySys account that cannot write. Joey signs in; Claude never types, reads or handles a password.
 
-Account: user name `AgentReadOnly` (Joey, 2 Dec 2026). Its password is Joey's alone: he types it in the pane; it goes nowhere else.
+Account: user name `AgentReadOnly` (Joey, 2 Dec 2026); MySys shows it as `AgentReadOnly@` followed by the company's email domain, which also passes the account check. Its password is Joey's alone: he types it in the pane; it goes nowhere else.
 
-Checked can't write: *(not yet: Joey writes the date here after step 2)*
+Checked can't write: **not required** (Joey, 2 Dec 2026). His check found write controls still shown on `AgentReadOnly`; he chose to use it as it is (decisions, 2 Dec 2026, read-only look without the can't-write check). So the account is no longer a control on MySys's side: Claude's May and Never lists below are the only one, and hold in full.
 
 ## Joey: one-time setup
 
@@ -14,7 +14,7 @@ Checked can't write: *(not yet: Joey writes the date here after step 2)*
 4. **Sign in in the pane:** if the pane is signed in to live as any other account (an Agent account from the 10 Nov lookups or V.0), sign out of it first. Then sign in as `AgentReadOnly`. Again whenever the sign-in expires; Claude asks when it sees the login page.
 5. **Install the hook change** (`tasks/live-readonly-look.patch`, below) in your own PR. Until it is merged the pane can't open live.
 
-Claude uses none of this until steps 2, 4 and 5 are done: the "Checked can't write" line holds a date and the hook change is on `main`.
+Claude uses none of this until steps 4 and 5 are done (step 2 is not required since 2 Dec 2026, Joey: the line above).
 
 ## Claude: each look
 
