@@ -13,24 +13,29 @@ lines only (existing lines stay):
   postcode isn't one of FAKE_POSTCODES, the fakes the tests already use;
 - private values, when the main checkout's `private/` is in reach (Joey's
   laptop; a worktree finds it through git's common dir; `--private` names
-  another folder): a number of 4 or more digits or a lot number (`Lot 27`)
+  another folder): a number of 4 or more digits or a lot number (`Lot 1`)
   from any text file in `private/`, or a word of 3 or more letters from an
   address, Note title or Note body in its `.toml` files. A value already in
   the base tree (HEAD for `--staged`, else the merge base with origin/main)
   doesn't count: it is public already, as the 3 trial POs' numbers are. Nor
-  does an obvious fake: one digit repeated, a run up or down (1234, 4321),
-  or a year 1900-2099. `uv.lock` is skipped (generated), and its hashes
-  make nothing public. A new file's name counts like a line, masked in the
-  output. A postcode counts in either order ("WA 6xxx" or "6xxx WA"), and a
-  number only as a whole run not after a letter.
+  does a bare number that is an obvious fake: one digit repeated, a run up
+  or down (1234, 4321), or a year 1900-2099; a lot number is never excused
+  (lots run 1 up, and estates use 1900-2099). `uv.lock` is skipped
+  (generated), and its hashes make nothing public. A new file's name counts
+  like a line, masked in the output, and a finding's path is masked the
+  same way. A postcode counts in either order ("WA 6xxx" or "6xxx WA"), a
+  number only as a whole run not after a letter, and a lot number with or
+  without a space ("Lot61").
 
 Each finding prints as `real-data: FAIL: [<sha> ]<path>:<line>: <what>`,
 never the value, then `real-data: <n> found`; exit 1 on any finding, 2 when
 git fails. Without `private/` it says so and runs the shape rule only (CI,
 the Mac Mini). Each commit of a branch counts on its own: a value added and
-then replaced is still in the pushed history. PDFs aren't read (pypdf takes
-about 8 s over `private/`'s, on every commit): their values reach the check
-through the fixtures and captures that copy them. Standard library and git.
+then replaced is still in the pushed history; a merge commit counts for
+the lines new to all its parents (typed while resolving a conflict). PDFs
+aren't read (pypdf takes about 8 s over `private/`'s, on every commit):
+their values reach the check through the fixtures and captures that copy
+them. Standard library and git.
 """
 
 import argparse
@@ -38,7 +43,7 @@ import re
 import subprocess
 import sys
 import tomllib
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from pathlib import Path
 
 FAKE_POSTCODES = ("6000", "6998", "6999")
@@ -52,9 +57,11 @@ POSTCODES = (
 )
 # Not after a letter or digit: a run inside a hash or an id isn't a value.
 NUMBER = re.compile(r"(?<![0-9A-Za-z])\d{4,}(?!\d)")
-# One file name part: a word or a number, as NUMBER and WORD read them.
-NAME_PART = re.compile(r"[A-Za-z]{3,}|(?<![0-9A-Za-z])\d{4,}(?!\d)")
-LOT = re.compile(r"\blot\b[ \t.:#-]*(\d{2,})(?!\d)", re.IGNORECASE)
+# One file name part to mask: a word, or any digit run (a lot can be short).
+NAME_PART = re.compile(r"[A-Za-z]{3,}|\d+")
+# Any length, with or without a space or "_" ("Lot 7", "Lot61", "x_lot23"),
+# but not inside a word ("pilot 12").
+LOT = re.compile(r"(?<![A-Za-z])lot[ \t.:#_-]*(\d+)(?!\d)", re.IGNORECASE)
 WORD = re.compile(r"[A-Za-z]{3,}")
 
 TEXT_SUFFIXES = (
@@ -85,6 +92,7 @@ WORD_FOUND = "an address or Note-title word from private/"
 DIFF_PREFIXES = ("--src-prefix=a/", "--dst-prefix=b/")
 
 HUNK = re.compile(r"@@ -\S+ \+(\d+)")
+EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"  # git's, in every repo
 
 Token = tuple[str, str]  # (kind, value): ("number", ...), ("lot", ...), ("word", ...)
 
@@ -250,13 +258,12 @@ def line_kinds(text: str, secret: set[Token]) -> list[str]:
     postcodes = [m.group(1) for regex in POSTCODES for m in regex.finditer(text)]
     if any(code not in FAKE_POSTCODES for code in postcodes):
         kinds.append(POSTCODE_FOUND)
-    checks = (
-        (NUMBER_FOUND, "number", NUMBER.findall(text)),
-        (LOT_FOUND, "lot", LOT.findall(text)),
-    )
-    for found, kind, values in checks:
-        if any((kind, v) in secret and not obvious_fake(v) for v in values):
-            kinds.append(found)
+    numbers = NUMBER.findall(text)
+    if any(("number", n) in secret and not obvious_fake(n) for n in numbers):
+        kinds.append(NUMBER_FOUND)
+    # Never excused as a fake: lots run 1 up, and estates use 1900-2099.
+    if any(("lot", n) in secret for n in LOT.findall(text)):
+        kinds.append(LOT_FOUND)
     if any(token in secret for token in word_tokens(text)):
         kinds.append(WORD_FOUND)
     return kinds
@@ -267,30 +274,59 @@ def masked(path: str, secret: set[Token]) -> str:
 
     def mask(match: re.Match[str]) -> str:
         part = match.group(0)
-        token = ("number", part) if part.isdigit() else ("word", part.lower())
-        hidden = token in secret and not (part.isdigit() and obvious_fake(part))
+        if part.isdigit():
+            hidden = ("lot", part) in secret or (
+                ("number", part) in secret and not obvious_fake(part)
+            )
+        else:
+            hidden = ("word", part.lower()) in secret
         return "***" if hidden else part
 
     return NAME_PART.sub(mask, path)
 
 
-def findings(diff: str, secret: set[Token], prefix: str = "") -> list[str]:
-    """`[<prefix> ]<path>: <what> (in the file name)` per kind found in each new
-    file's name, the value masked; then `[<prefix> ]<path>:<line>: <what>` per
-    kind found in each added line. `diff` is a `git diff -U0` run with
-    DIFF_PREFIXES."""
+def _findings(
+    paths: Iterable[str],
+    lines: Iterable[tuple[str, int, str]],
+    secret: set[Token],
+    prefix: str,
+) -> list[str]:
     found = [
         f"{prefix}{masked(path, secret)}: {kind} (in the file name)"
-        for path in new_paths(diff)
+        for path in paths
         if path not in SKIPPED
         for kind in line_kinds(path, secret)
     ]
     return found + [
-        f"{prefix}{path}:{number}: {kind}"
-        for path, number, text in added_lines(diff)
+        f"{prefix}{masked(path, secret)}:{number}: {kind}"
+        for path, number, text in lines
         if path not in SKIPPED
         for kind in line_kinds(text, secret)
     ]
+
+
+def findings(diff: str, secret: set[Token], prefix: str = "") -> list[str]:
+    """`[<prefix> ]<path>: <what> (in the file name)` per kind found in each new
+    file's name; then `[<prefix> ]<path>:<line>: <what>` per kind found in each
+    added line; the path masked in both. `diff` is a `git diff -U0` run with
+    DIFF_PREFIXES."""
+    return _findings(new_paths(diff), added_lines(diff), secret, prefix)
+
+
+def merge_findings(diffs: list[str], secret: set[Token], prefix: str) -> list[str]:
+    """`findings` for a merge: only what is new to every parent (`diffs` holds
+    one `git diff -U0 <parent> <merge>` per parent), the lines typed while
+    resolving a conflict."""
+    paths = set.intersection(*(set(new_paths(d)) for d in diffs))
+    common = set.intersection(
+        *({(path, text) for path, _, text in added_lines(d)} for d in diffs)
+    )
+    lines = [
+        (path, number, text)
+        for path, number, text in added_lines(diffs[0])
+        if (path, text) in common
+    ]
+    return _findings(sorted(paths), lines, secret, prefix)
 
 
 def _head() -> str | None:
@@ -314,25 +350,37 @@ def staged_findings(private: Path) -> list[str]:
     return findings(diff, secret)
 
 
+def _diff(old: str, new: str) -> str:
+    return git(
+        "diff",
+        "-U0",
+        "--no-color",
+        "--no-renames",
+        "--no-ext-diff",
+        *DIFF_PREFIXES,
+        old,
+        new,
+    )
+
+
 def branch_findings(ref: str, private: Path) -> list[str]:
-    """Each commit in origin/main..ref on its own, prefixed by its short sha."""
+    """Each commit in origin/main..ref on its own, prefixed by its short sha;
+    a merge commit for what is new to all its parents."""
     base = git("merge-base", "origin/main", ref).strip()
     secret = secret_tokens(private, base)
     found = []
-    for sha in git(
-        "rev-list", "--reverse", "--no-merges", f"origin/main..{ref}"
-    ).split():
-        diff = git(
-            "show",
-            "-U0",
-            "--no-color",
-            "--no-renames",
-            "--no-ext-diff",
-            *DIFF_PREFIXES,
-            "--format=",
-            sha,
-        )
-        found += findings(diff, secret, prefix=f"{sha[:7]} ")
+    for row in git(
+        "rev-list", "--reverse", "--parents", f"origin/main..{ref}"
+    ).splitlines():
+        sha, *parents = row.split()
+        prefix = f"{sha[:7]} "
+        if len(parents) > 1:
+            diffs = [_diff(parent, sha) for parent in parents]
+            found += merge_findings(diffs, secret, prefix)
+        else:
+            # A root commit has no parent: diff against the empty tree.
+            old = parents[0] if parents else EMPTY_TREE
+            found += findings(_diff(old, sha), secret, prefix)
     return found
 
 
