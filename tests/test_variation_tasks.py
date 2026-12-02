@@ -316,6 +316,13 @@ def test_a_sub_rows_variation_badge_is_not_its_tasks_button():
     assert found.variation_button is False
 
 
+@pytest.mark.parametrize("rows", [[], [SPACER], [["Fake text with no task"]]])
+def test_a_table_with_no_task_header_reads_as_no_task(rows):
+    # The settled read reads the table before its rows render (row 10):
+    # no task, not an error (task 10.9; found while building it).
+    assert tasks.tasks_with_variations(rows) == ()
+
+
 def test_a_task_with_no_variations_has_none():
     rows = [
         [f"(tsk_200001) | {RESIDENTIAL}\nVariation\nUnassign"],
