@@ -252,7 +252,14 @@ def read_body(args: argparse.Namespace) -> str | None:
 def verify(ref: str, body: str | None) -> list[str]:
     numstat = git("diff", "--numstat", "--no-renames", f"origin/main...{ref}")
     paths, lines = risk.parse_numstat(numstat)
-    diff = git("diff", "-U0", "--no-renames", "--no-color", f"origin/main...{ref}")
+    diff = git(
+        "diff",
+        "-U0",
+        "--no-renames",
+        "--no-color",
+        *real_data.DIFF_PREFIXES,
+        f"origin/main...{ref}",
+    )
     findings = commit_findings(ref) + line_findings(diff)
     # Every commit on its own: a value added and then replaced is still in
     # the pushed history (decisions, 2 Dec 2026, process).

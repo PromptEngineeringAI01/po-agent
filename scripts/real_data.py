@@ -19,7 +19,10 @@ lines only (existing lines stay):
   the base tree (HEAD for `--staged`, else the merge base with origin/main)
   doesn't count: it is public already, as the 3 trial POs' numbers are. Nor
   does an obvious fake: one digit repeated, a run up or down (1234, 4321),
-  or a year 1900-2099. `uv.lock` is skipped (generated).
+  or a year 1900-2099. `uv.lock` is skipped (generated), and its hashes
+  make nothing public. A new file's name counts like a line, masked in the
+  output. A postcode counts in either order ("WA 6xxx" or "6xxx WA"), and a
+  number only as a whole run not after a letter.
 
 Each finding prints as `real-data: FAIL: [<sha> ]<path>:<line>: <what>`,
 never the value, then `real-data: <n> found`; exit 1 on any finding, 2 when
@@ -35,14 +38,22 @@ import re
 import subprocess
 import sys
 import tomllib
-from collections.abc import Iterable, Iterator
+from collections.abc import Iterator
 from pathlib import Path
 
 FAKE_POSTCODES = ("6000", "6998", "6999")
 STATES = ("ACT", "NSW", "NT", "QLD", "SA", "TAS", "VIC", "WA")
 # Upper case only, as addresses and PO PDFs write them: "Act 2001" isn't one.
-POSTCODE = re.compile(rf"\b(?:{'|'.join(STATES)})\b[ \t]*,?[ \t]*(\d{{4}})(?!\d)")
-NUMBER = re.compile(r"(?<!\d)\d{4,}(?!\d)")
+# Either order: "Suburb WA 6xxx" or, as MySys writes it, "Suburb 6xxx WA".
+_STATE = rf"\b(?:{'|'.join(STATES)})\b"
+POSTCODES = (
+    re.compile(rf"{_STATE}[ \t]*,?[ \t]*(\d{{4}})(?!\d)"),
+    re.compile(rf"(?<![0-9A-Za-z])(\d{{4}})[ \t]*,?[ \t]*{_STATE}"),
+)
+# Not after a letter or digit: a run inside a hash or an id isn't a value.
+NUMBER = re.compile(r"(?<![0-9A-Za-z])\d{4,}(?!\d)")
+# One file name part: a word or a number, as NUMBER and WORD read them.
+NAME_PART = re.compile(r"[A-Za-z]{3,}|(?<![0-9A-Za-z])\d{4,}(?!\d)")
 LOT = re.compile(r"\blot\b[ \t.:#-]*(\d{2,})(?!\d)", re.IGNORECASE)
 WORD = re.compile(r"[A-Za-z]{3,}")
 
@@ -59,7 +70,8 @@ TEXT_SUFFIXES = (
 )
 ADDRESS_KEYS = ("address", "note_title", "note_body")
 # Generated, never hand-edited (CLAUDE.md): its package sizes are 4+ digit
-# numbers that matched private/ by chance (22 false hits in 60 PRs).
+# numbers that matched private/ by chance (22 false hits in one PR of the
+# last 60), and its hashes hold digit runs of every kind.
 SKIPPED = ("uv.lock",)
 
 POSTCODE_FOUND = "a postcode that is not a fake (use " + (
@@ -68,6 +80,9 @@ POSTCODE_FOUND = "a postcode that is not a fake (use " + (
 NUMBER_FOUND = "a number from private/"
 LOT_FOUND = "a lot number from private/"
 WORD_FOUND = "an address or Note-title word from private/"
+
+# Explicit, so diff.noprefix or diff.mnemonicPrefix can't hide every path.
+DIFF_PREFIXES = ("--src-prefix=a/", "--dst-prefix=b/")
 
 HUNK = re.compile(r"@@ -\S+ \+(\d+)")
 
@@ -100,8 +115,24 @@ def _hunk_start(line: str) -> int:
     return int(match.group(1)) if match else 0
 
 
+def new_paths(diff: str) -> list[str]:
+    """The files a `git diff` adds (with --no-renames, a rename's new name too)."""
+    found = []
+    is_new = False
+    for line in diff.splitlines():
+        if line.startswith("diff --git "):
+            is_new = False
+        elif line.startswith("new file mode"):
+            is_new = True
+        elif is_new and line.startswith("+++ b/"):
+            found.append(line[6:])
+            is_new = False
+    return found
+
+
 def added_lines(diff: str) -> Iterator[tuple[str, int, str]]:
-    """(path, line number, text) for each added line of a `git diff -U0`."""
+    """(path, line number, text) for each added line of a `git diff -U0`
+    run with DIFF_PREFIXES."""
     path = ""
     number = 0
     in_header = False
@@ -176,7 +207,12 @@ def private_tokens(private: Path) -> set[Token]:
             continue
         if suffix not in TEXT_SUFFIXES:
             continue
-        text = path.read_text("utf-8", "replace")
+        try:
+            text = path.read_text("utf-8", "replace")
+        except OSError:
+            # Never the path: a capture's file name can hold a PO number.
+            print("real-data: a private/ file could not be read; skipped")
+            continue
         found |= value_tokens(text)
         if suffix == ".toml":
             found |= address_words(text)
@@ -187,7 +223,8 @@ def tree_tokens(rev: str | None) -> set[Token]:
     """Every number, lot number and word in the text files of `rev`."""
     if rev is None:
         return set()
-    text = git("grep", "-I", "-h", "--no-color", "-e", "", rev)
+    excluded = [f":(exclude){path}" for path in SKIPPED]
+    text = git("grep", "-I", "-h", "--no-color", "-e", "", rev, "--", ".", *excluded)
     return value_tokens(text) | word_tokens(text)
 
 
@@ -210,7 +247,8 @@ def secret_tokens(private: Path, base: str | None) -> set[Token]:
 def line_kinds(text: str, secret: set[Token]) -> list[str]:
     """What an added line holds, one entry per kind, in a fixed order."""
     kinds = []
-    if any(m.group(1) not in FAKE_POSTCODES for m in POSTCODE.finditer(text)):
+    postcodes = [m.group(1) for regex in POSTCODES for m in regex.finditer(text)]
+    if any(code not in FAKE_POSTCODES for code in postcodes):
         kinds.append(POSTCODE_FOUND)
     checks = (
         (NUMBER_FOUND, "number", NUMBER.findall(text)),
@@ -224,13 +262,32 @@ def line_kinds(text: str, secret: set[Token]) -> list[str]:
     return kinds
 
 
-def findings(
-    lines: Iterable[tuple[str, int, str]], secret: set[Token], prefix: str = ""
-) -> list[str]:
-    """`[<prefix> ]<path>:<line>: <what>` per kind found in each added line."""
-    return [
+def masked(path: str, secret: set[Token]) -> str:
+    """`path` with each part that is a private/ value replaced by `***`."""
+
+    def mask(match: re.Match[str]) -> str:
+        part = match.group(0)
+        token = ("number", part) if part.isdigit() else ("word", part.lower())
+        hidden = token in secret and not (part.isdigit() and obvious_fake(part))
+        return "***" if hidden else part
+
+    return NAME_PART.sub(mask, path)
+
+
+def findings(diff: str, secret: set[Token], prefix: str = "") -> list[str]:
+    """`[<prefix> ]<path>: <what> (in the file name)` per kind found in each new
+    file's name, the value masked; then `[<prefix> ]<path>:<line>: <what>` per
+    kind found in each added line. `diff` is a `git diff -U0` run with
+    DIFF_PREFIXES."""
+    found = [
+        f"{prefix}{masked(path, secret)}: {kind} (in the file name)"
+        for path in new_paths(diff)
+        if path not in SKIPPED
+        for kind in line_kinds(path, secret)
+    ]
+    return found + [
         f"{prefix}{path}:{number}: {kind}"
-        for path, number, text in lines
+        for path, number, text in added_lines(diff)
         if path not in SKIPPED
         for kind in line_kinds(text, secret)
     ]
@@ -245,8 +302,16 @@ def _head() -> str | None:
 
 def staged_findings(private: Path) -> list[str]:
     secret = secret_tokens(private, _head())
-    diff = git("diff", "--cached", "-U0", "--no-color", "--no-renames", "--no-ext-diff")
-    return findings(added_lines(diff), secret)
+    diff = git(
+        "diff",
+        "--cached",
+        "-U0",
+        "--no-color",
+        "--no-renames",
+        "--no-ext-diff",
+        *DIFF_PREFIXES,
+    )
+    return findings(diff, secret)
 
 
 def branch_findings(ref: str, private: Path) -> list[str]:
@@ -263,10 +328,11 @@ def branch_findings(ref: str, private: Path) -> list[str]:
             "--no-color",
             "--no-renames",
             "--no-ext-diff",
+            *DIFF_PREFIXES,
             "--format=",
             sha,
         )
-        found += findings(added_lines(diff), secret, prefix=f"{sha[:7]} ")
+        found += findings(diff, secret, prefix=f"{sha[:7]} ")
     return found
 
 
