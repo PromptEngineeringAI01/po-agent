@@ -484,13 +484,15 @@ TARGETS = (SITE_CLASS, RESIDENTIAL)
 
 
 def variation_project_page(*, options: tuple[str, ...], rows: str, late_ms: int) -> str:
-    """A project window whose task rows render `late_ms` after it shows;
-    its select lists `options` as row 35 shows them."""
+    """A project window (row 07: its heading and Create New Task) whose task
+    rows render `late_ms` after it shows; its select lists `options` as row
+    35 shows them."""
     choices = "".join(f"<option>{option}</option>" for option in options)
     return f"""
 <div><div>
   <h3>pln_10001 Fake Company Lot 1 Fake Street</h3>
   <select><option selected>-- Select Task --</option>{choices}</select>
+  <button>Create New Task</button>
   <table><tbody id="tasks"></tbody></table>
 </div><div><span title="Close">close</span></div></div>
 <script>setTimeout(() => {{
