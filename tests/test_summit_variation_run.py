@@ -1,0 +1,439 @@
+"""Agent 3's run for a job of two Notes: the peek, decide-only, the take and
+the return (task 10.9; SPEC.md -> Agent 3: Summit variations, The peek, The
+take and the writes, Stops; tasks/plan.md 10.9; docs/decisions.md, 2 Dec
+2026, Agent 3 peek, decide-only, take and return).
+
+The command, the run loop, Agent 3's client, its pairing, decision engine
+and both PDF readers run for real; MySys is the offline fake
+(tests/fakes/mysys.py) and the clock is replaced. Per job, read-only:
+Note B found again, its "Assignee:" (`---`), Link to Project and email
+body; Note A the same, its one PDF downloaded; the project and its Tasks
+read with Agent 3's target tasks; decide. Decide-only stops there. The run
+that books then takes Note B, then Note A (each found again, "Assignee:"
+still as peeked, Agent 3 assigned, Link to Project still shown); until
+10.10 builds the Variation writes it stops before any form, ALERT CONFIG
+"Variation booker not built", and a stop before the first Submit returns
+both Notes to `---` by the Assignee Unlink.
+
+Joey's answers (2 Dec 2026): Note B no longer `---`, or not found again,
+at the peek or the take leaves the job untouched, nothing written; Note B's
+body empty or unreadable skips the job, `NO_REQUEST_BODY`.
+
+Values are fake; expected values are written out from SPEC.md and the plan.
+"""
+
+import json
+import tempfile
+from datetime import UTC, datetime
+
+import keyring
+import pytest
+from fakes.config import switched
+from fakes.mysys import (
+    PERSON,
+    RESIDENTIAL,
+    SITE_CLASSIFICATION,
+    UNASSIGNED,
+    VARIATION_AGENT,
+    FakeMySys,
+    install,
+    variation_note_a,
+    variation_note_b,
+    variation_rows,
+)
+from keyring.backends.null import Keyring as NullKeyring
+
+from po_agent import cli
+from po_agent.core import controls, secrets
+from po_agent.core.client import EligibleNote, Job
+from po_agent.core.config import CONFIG_DIR
+from po_agent.summit_variation.client import VariationClient
+
+MONDAY_10_PERTH = datetime(2026, 11, 30, 2, 0, tzinfo=UTC)  # in the run window
+VARIATION = ["--site", "live", "--client", "summit_variation"]
+DECIDE_ONLY = ["run", *VARIATION, "--decide-only"]
+BOOK = ["run", *VARIATION]
+NOTE_A = "500002"  # the PO: its NOTE line names it
+NOTE_B = "500001"  # the AMENDED REPORT request
+PO = "123456/020/03"
+PLN = "pln_20001"
+
+# The guard actions a run may take with nothing taken: logging in, My
+# Notes, the Note Pool and its filters, then per Note only finding,
+# opening and downloading, and the project search and opening clicks
+# (SPEC.md -> Agent 3, The peek, step 4: as Summit's peek).
+READ_ONLY = {
+    "login_username",
+    "login_password",
+    "login_submit",
+    "open_project_tab",
+    "open_note_pool",
+    "open_my_notes",
+    "move_pointer_off_menu",
+    "set_source_filter",
+    "set_locked_filter",
+    "set_pool_filter",
+    "search_note_pool",
+    "refresh_note_pool",
+    "open_note",
+    "download_attachment",
+    "open_projects_subtab",
+    "search_project",
+    "submit_project_search",
+    "open_project",
+}
+
+
+@pytest.fixture
+def env(monkeypatch, tmp_path):
+    """Fake Agent 3 secrets, temp, logs, state and a config folder with the
+    committed live profile, Summit's file (its company table) and Agent 3's
+    file, `enabled` on."""
+    for name in secrets.SECRET_NAMES:
+        monkeypatch.delenv(f"PO_AGENT_{name.upper()}", raising=False)
+    monkeypatch.setenv("PO_AGENT_MYSYS_LIVE_SUMMIT_VARIATION_USERNAME", "fake-a3-user")
+    monkeypatch.setenv("PO_AGENT_MYSYS_LIVE_SUMMIT_VARIATION_PASSWORD", "fake-a3-pass")
+    previous = keyring.get_keyring()
+    keyring.set_keyring(NullKeyring())
+    temp = tmp_path / "temp"
+    temp.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(temp))
+    monkeypatch.setattr(controls, "now", lambda: MONDAY_10_PERTH)
+    monkeypatch.setattr(cli, "LOGS_DIR", tmp_path / "logs")
+    monkeypatch.setattr(cli, "STATE_DIR", tmp_path / "state")
+    folder = tmp_path / "config"
+    (folder / "clients").mkdir(parents=True)
+    live = (CONFIG_DIR / "live.toml").read_text("utf-8").splitlines()
+    live = [line for line in live if not line.startswith("trace_dir")]
+    live.append(f'trace_dir = "{(tmp_path / "trace").as_posix()}"')
+    (folder / "live.toml").write_text("\n".join(live) + "\n", "utf-8")
+    summit = (CONFIG_DIR / "clients" / "summit.toml").read_text("utf-8")
+    (folder / "clients" / "summit.toml").write_text(summit, "utf-8")
+    variation = (CONFIG_DIR / "clients" / "summit_variation.toml").read_text("utf-8")
+    (folder / "clients" / "summit_variation.toml").write_text(
+        switched(variation, True), "utf-8"
+    )
+    monkeypatch.setattr(cli, "CONFIG_DIR", folder)
+    yield monkeypatch
+    keyring.set_keyring(previous)
+
+
+def fake_mysys(env, tmp_path, notes, rows) -> FakeMySys:
+    fake = FakeMySys(
+        notes=notes,
+        rows=rows,
+        config_dir=tmp_path / "config",
+        kill_file="clients/summit_variation.toml",
+        record_actions=True,
+    )
+    return install(env, fake, variation=True)
+
+
+def one_job(env, tmp_path, *, note_a=None, note_b=None) -> FakeMySys:
+    """One job: Note A and its Note B, ten minutes apart, both `---`."""
+    notes = {
+        NOTE_A: note_a or variation_note_a(),
+        NOTE_B: note_b or variation_note_b(),
+    }
+    return fake_mysys(env, tmp_path, notes, variation_rows(NOTE_A, NOTE_B))
+
+
+def run_cli(capsys, argv) -> tuple[int, list[str]]:
+    code = cli.main(argv)
+    out = capsys.readouterr()
+    assert out.err == ""
+    return code, out.out.splitlines()
+
+
+def notes_of(lines: list[str]) -> list[dict]:
+    return [json.loads(x.removeprefix("NOTE  ")) for x in lines if x.startswith("NOTE")]
+
+
+def note_line(reason: str, pln: str | None = None) -> dict:
+    """Note A's NOTE line, the full PO (SPEC.md -> The separate run)."""
+    return {
+        "note_id": NOTE_A,
+        "outcome": "untouched",
+        "reason": reason,
+        "field": None,
+        "po_number": PO,
+        "pln": pln,
+        "task_id": None,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "cost_aud": 0.0,
+    }
+
+
+def alert_of(lines: list[str]) -> tuple[str, dict]:
+    alerts = [line for line in lines if line.startswith("ALERT ")]
+    assert len(alerts) == 1
+    _, kind, body = alerts[0].split(" ", 2)
+    return kind, json.loads(body)
+
+
+def after_list(fake: FakeMySys) -> list[str]:
+    """The fake calls from the first Note found again on."""
+    first = next(i for i, c in enumerate(fake.calls) if c.startswith("find_again"))
+    return fake.calls[first:]
+
+
+def writes(fake: FakeMySys) -> list[str]:
+    return [c for c in fake.calls if c.split()[0] in {"take", "return"}]
+
+
+def actions(fake: FakeMySys) -> set[str]:
+    return {action for action, _ in fake.guard.history}
+
+
+# --- the peek and decide-only -------------------------------------------------------
+
+
+def test_decide_only_peeks_note_b_then_note_a_and_writes_nothing(env, capsys, tmp_path):
+    fake = one_job(env, tmp_path)
+
+    code, lines = run_cli(capsys, DECIDE_ONLY)
+
+    assert code == 0
+    assert notes_of(lines) == [note_line("DECIDE_ONLY", PLN)]
+    # SPEC's peek, steps 1-3: Note B's reads, then Note A's, then the
+    # project; Note A's email text is not used, its PDF is.
+    assert after_list(fake)[:10] == [
+        f"find_again {NOTE_B}",
+        f"assignee {NOTE_B}",
+        f"2a {NOTE_B}",
+        f"body {NOTE_B}",
+        f"find_again {NOTE_A}",
+        f"assignee {NOTE_A}",
+        f"2a {NOTE_A}",
+        f"names {NOTE_A}",
+        f"download {NOTE_A}",
+        f"lookup {NOTE_A}",
+    ]
+    # The project's Tasks read settles on Agent 3's target tasks.
+    assert [set(t) for t in fake.targets] == [{RESIDENTIAL, SITE_CLASSIFICATION}]
+    assert not writes(fake)
+    assert [fake.notes[n].assignee for n in (NOTE_A, NOTE_B)] == [UNASSIGNED] * 2
+    assert actions(fake) <= READ_ONLY
+    assert {"open_note", "download_attachment", "open_project"} <= actions(fake)
+    summary = json.loads(lines[-1].removeprefix("RUN_SUMMARY "))
+    assert (summary["client"], summary["eligible"]) == ("summit_variation", 1)
+
+
+@pytest.mark.parametrize("body", ["", "unreadable"])
+def test_note_b_with_no_body_skips_the_job_with_nothing_taken(
+    body, env, capsys, tmp_path
+):
+    # Joey, 2 Dec 2026: an empty or unreadable request body is a skip, no
+    # Variation. In the run that books: nothing taken, the run goes on.
+    if body == "unreadable":
+        note_b = variation_note_b(fail_at="body")
+    else:
+        note_b = variation_note_b(body="")
+    fake = one_job(env, tmp_path, note_b=note_b)
+
+    code, lines = run_cli(capsys, BOOK)
+
+    assert code == 0
+    assert notes_of(lines) == [note_line("NO_REQUEST_BODY")]
+    assert not writes(fake)
+    assert actions(fake) <= READ_ONLY
+
+
+@pytest.mark.parametrize(
+    ("note_b", "item", "reason"),
+    [
+        # A person picked Note B up: the job is untouched (Joey, 2 Dec 2026).
+        (variation_note_b(person_takes_at="find_again#1"), "RE-", "NOTE_TAKEN"),
+        # Note B left the list before the peek found it again (Joey).
+        (variation_note_b(unlist_at="find_again#1"), "RE-", "NOTE_TAKEN"),
+        # Not a re-certification: skipped with nothing taken.
+        (variation_note_b(), "XX-", "NOT_RECERTIFICATION"),
+    ],
+)
+def test_an_untouched_job_in_the_run_that_books_is_read_only(
+    note_b, item, reason, env, capsys, tmp_path
+):
+    note_a = variation_note_a(pdf=variation_note_a().pdf.replace(b"RE-", item.encode()))
+    fake = one_job(env, tmp_path, note_a=note_a, note_b=note_b)
+
+    code, lines = run_cli(capsys, BOOK)
+
+    assert code == 0
+    assert notes_of(lines) == [note_line(reason)]
+    assert not writes(fake)
+    assert fake.notes[NOTE_A].assignee == UNASSIGNED
+    assert actions(fake) <= READ_ONLY
+
+
+# --- the take, and the return of both ------------------------------------------------
+
+
+def test_the_take_is_note_b_then_note_a_and_a_stop_before_submit_returns_both(
+    env, capsys, tmp_path
+):
+    # Until 10.10 builds the Variation writes, the run that books stops
+    # right after the take, before any form opens: a stop before the first
+    # Submit, so both Notes go back to `---` by the Assignee Unlink.
+    fake = one_job(env, tmp_path)
+
+    code, lines = run_cli(capsys, BOOK)
+
+    assert code == 2
+    kind, alert = alert_of(lines)
+    assert (kind, alert["note_id"]) == ("CONFIG", NOTE_A)
+    assert alert["detail"].startswith("Variation booker not built")
+    taken = after_list(fake)[after_list(fake).index(f"lookup {NOTE_A}") + 1 :]
+    assert taken[:8] == [
+        f"find_again {NOTE_B}",
+        f"assignee {NOTE_B}",  # still `---`, as peeked
+        f"take {NOTE_B}",
+        f"2a {NOTE_B}",  # Link to Project still shown
+        f"find_again {NOTE_A}",
+        f"assignee {NOTE_A}",
+        f"take {NOTE_A}",
+        f"2a {NOTE_A}",
+    ]
+    assert sorted(c for c in fake.calls if c.startswith("return")) == [
+        f"return {NOTE_B}",
+        f"return {NOTE_A}",
+    ]
+    assert "unlink_assignee" in actions(fake)
+    for note_id in (NOTE_A, NOTE_B):
+        assert fake.notes[note_id].taken == 1
+        assert fake.notes[note_id].assignee == UNASSIGNED
+    assert not {"reopen", "form", "submit"} & {c.split()[0] for c in fake.calls}
+
+
+@pytest.mark.parametrize(
+    "changed",
+    [
+        # Note B a person took between the peek and the take.
+        variation_note_b(person_takes_at="find_again#2"),
+        # Note B gone from the list by the take (Joey, 2 Dec 2026).
+        variation_note_b(unlist_at="find_again#2"),
+    ],
+)
+def test_a_note_b_changed_by_the_take_leaves_the_job_untouched(
+    changed, env, capsys, tmp_path
+):
+    fake = one_job(env, tmp_path, note_b=changed)
+
+    code, lines = run_cli(capsys, BOOK)
+
+    assert code == 0
+    assert notes_of(lines) == [note_line("NOTE_TAKEN")]
+    assert not writes(fake)
+    assert fake.notes[NOTE_A].assignee == UNASSIGNED
+
+
+def test_a_note_a_taken_by_a_person_at_the_take_returns_note_b(env, capsys, tmp_path):
+    # Note B already taken: the take refuses Note A and gives Note B back.
+    note_a = variation_note_a(person_takes_at="find_again#2")
+    fake = one_job(env, tmp_path, note_a=note_a)
+
+    code, lines = run_cli(capsys, BOOK)
+
+    assert code == 0
+    assert notes_of(lines) == [note_line("NOTE_TAKEN")]
+    assert fake.notes[NOTE_A].taken == 0
+    assert fake.notes[NOTE_A].assignee == PERSON
+    assert fake.notes[NOTE_B].taken == 1
+    assert fake.notes[NOTE_B].assignee == UNASSIGNED
+    assert [c for c in fake.calls if c.startswith("return")] == [f"return {NOTE_B}"]
+
+
+def test_the_kill_switch_read_before_the_take_takes_nothing(env, capsys, tmp_path):
+    fake = one_job(env, tmp_path, note_a=variation_note_a(kill_at="lookup"))
+
+    code, lines = run_cli(capsys, BOOK)
+
+    assert code == 0
+    assert "INFO  kill switch on: run stopped" in lines
+    assert not writes(fake)
+
+
+def test_notes_not_returned_stay_with_agent_3_with_an_alert(env, capsys, tmp_path):
+    # The stale-Note stop then holds every later Agent 3 run (SPEC.md ->
+    # Agent 3, The separate run).
+    fake = one_job(env, tmp_path)
+    fake.fail_return = True
+
+    code, lines = run_cli(capsys, BOOK)
+
+    assert code == 1
+    kind, alert = alert_of(lines)
+    assert (kind, alert["note_id"]) == ("UNEXPECTED_SCREEN", NOTE_A)
+    assert alert["detail"].startswith("run stopped; Note not returned")
+    assert [fake.notes[n].assignee for n in (NOTE_A, NOTE_B)] == [VARIATION_AGENT] * 2
+
+
+# --- the run loop: jobs, not Notes --------------------------------------------------
+
+
+def test_the_peek_cap_counts_jobs_and_names_them(env, capsys, tmp_path):
+    # max_peeks_per_run = 5 jobs (10 Notes; config/clients/summit_variation.toml).
+    notes, rows = {}, []
+    for job in range(6):
+        ref = f"12345{job}"
+        po = f"{ref}/020/03"
+        a, b = f"5100{job}2", f"5100{job}1"
+        notes[a] = variation_note_a(po)
+        notes[b] = variation_note_b(ref)
+        rows += variation_rows(a, b, po=po, sent=f"1 Dec 2026 09:0{job}")
+    fake = fake_mysys(env, tmp_path, notes, tuple(rows))
+
+    code, lines = run_cli(capsys, DECIDE_ONLY)
+
+    assert code == 0
+    assert len(notes_of(lines)) == 5
+    assert "INFO  run cap reached: 1 jobs left for the next run" in lines
+    assert len([c for c in fake.calls if c.startswith("find_again")]) == 10
+
+
+def test_a_note_in_two_jobs_is_refused_before_any_note_is_opened(env, capsys, tmp_path):
+    # 10.5's pairing should never give it; a stub at the client seam does.
+    class TwoJobsOneNoteB(VariationClient):
+        def jobs(self, rows):
+            (job,) = super().jobs(rows)
+            again = EligibleNote(note_id="500003", internal_no="123456")
+            return (job, Job(again, request_note=job.request_note))
+
+    env.setattr(
+        cli,
+        "client_for",
+        lambda name, config, profile: TwoJobsOneNoteB(profile),
+    )
+    fake = one_job(env, tmp_path)
+
+    code, lines = run_cli(capsys, DECIDE_ONLY)
+
+    assert code == 2
+    kind, alert = alert_of(lines)
+    assert (kind, alert["detail"]) == ("CONFIG", "a Note in two jobs")
+    assert not [c for c in fake.calls if c.startswith("find_again")]
+
+
+def test_the_note_b_body_is_read_as_summit_s_one_iframe(env, capsys, tmp_path):
+    # Summit's one-iframe rule, all its text, the Disclaimer included
+    # (SPEC.md -> Agent 3, The peek, step 1).
+    fake = one_job(env, tmp_path)
+
+    run_cli(capsys, DECIDE_ONLY)
+
+    assert [(n, type(rule).__name__) for n, rule in fake.body_rules] == [
+        (NOTE_B, "OneIframeBody")
+    ]
+
+
+def test_an_unexpected_screen_in_the_peek_stops_with_nothing_taken(
+    env, capsys, tmp_path
+):
+    # Note A's find again fails: as Summit's peek, the run stops (exit 1).
+    fake = one_job(env, tmp_path, note_a=variation_note_a(fail_at="find_again"))
+
+    code, lines = run_cli(capsys, BOOK)
+
+    assert code == 1
+    assert alert_of(lines)[0] == "UNEXPECTED_SCREEN"
+    assert not writes(fake)

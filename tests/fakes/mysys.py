@@ -30,6 +30,7 @@ from po_agent.core.models import (
     NotePoolRow,
     ProjectTask,
     SearchRow,
+    TaskWithVariations,
 )
 from po_agent.mysys import booking, driver
 from po_agent.mysys.guard import ActionGuard
@@ -69,6 +70,10 @@ class FakeNote:
     # A call during which a person links the Note to a project: Link to
     # Project no longer shows (screen-map rows 02, 13).
     link_at: str | None = None
+    # A call during which the Note leaves the list (Solved, Discarded or
+    # moved by a person): found again, it is no longer listed (row 25).
+    unlist_at: str | None = None
+    listed: bool = True
     taken: int = 0
 
 
@@ -108,6 +113,9 @@ class FakeMySys:
     # among them stops W1 as the real form read does (task 9.14).
     creator_options: tuple[str, ...] | None = None
     current: str | None = None  # the Note last named in a call
+    # The task names each project lookup was asked to settle on and read
+    # with their Variations (Agent 3's peek, task 10.9); () for B1 and Summit.
+    targets: list = field(default_factory=list)
     # The Client Internal Nos. of the projects the fake Submit added a
     # Compaction Test task to: a later lookup of that project lists it, as
     # the real Tasks table does (screen-map row 10), so a second Note for the
@@ -155,6 +163,8 @@ class FakeMySys:
             note.assignee = PERSON
         if note and note.link_at in named:
             note.linked = True
+        if note and note.unlist_at in named:
+            note.listed = False
         if note and note.kill_at in named:
             toml = self.config_dir / self.kill_file
             text = toml.read_text("utf-8")
@@ -264,6 +274,27 @@ class FakeMySys:
             "refresh_note_pool",
             "open_note",
         )
+        if not self.notes[note_id].listed:
+            raise UnexpectedScreen("Note not found again", note_id=note_id)
+        return f"window-{note_id}"
+
+    def find_listed_note(self, guard, page, base_url, username, password, note_id):
+        # As find_note_again, but a Note no longer listed is None, not an
+        # error (Agent 3's Note B, task 10.9; row 25).
+        self._call("find_again", note_id)
+        self._acted(
+            guard,
+            "open_project_tab",
+            "open_note_pool",
+            "move_pointer_off_menu",
+            "set_pool_filter",
+            "set_locked_filter",
+            "search_note_pool",
+            "refresh_note_pool",
+        )
+        if not self.notes[note_id].listed:
+            return None
+        self._acted(guard, "open_note")
         return f"window-{note_id}"
 
     def read_assignee(self, window):
@@ -319,7 +350,16 @@ class FakeMySys:
         return note.body
 
     def project_lookup(
-        self, guard, page, base_url, username, password, internal_no, rule
+        self,
+        guard,
+        page,
+        base_url,
+        username,
+        password,
+        internal_no,
+        rule,
+        *,
+        variation_targets=(),
     ):
         # The real one reloads base_url: the Note window is gone after it
         # (screen-map rows 25, 27).
@@ -328,6 +368,7 @@ class FakeMySys:
         (note_id,) = [self.current] if self.current in matches else matches
         self._call("lookup", note_id)
         self.rules.append(("lookup", rule))
+        self.targets.append(tuple(variation_targets))
         self._acted(
             guard,
             "open_project_tab",
@@ -561,6 +602,8 @@ DRIVER_NAMES = (
 )
 # Summit's return to the original assignee (task 9.13).
 SUMMIT_DRIVER_NAMES = ("return_to_assignee",)
+# Agent 3's find of Note B, which may have left the list (task 10.9).
+VARIATION_DRIVER_NAMES = ("find_listed_note",)
 # The booker's MySys steps (4.5).
 BOOKER_DRIVER_NAMES = (
     "search_note",
@@ -713,21 +756,142 @@ def summit_titled(po: str = SUMMIT_PO, company: str = SUMMIT_COMPANY) -> str:
     return f"{company} - Lot 1 Fake Street Fakeville - PO: {po} - READY"
 
 
+# Agent 3-shaped Notes (SPEC.md -> Agent 3: Two Notes per job, PDF patterns;
+# task 10.9). The sender address and domain and the mailbox are Agent 3's
+# committed file's (committable: SPEC.md -> Agent 3 real data); the PO,
+# client ref, titles, body and names are fake.
+VARIATION_AGENT = "Agent 3 (Summit Variations)"
+VARIATION_SENDER = "noreply@summithomesgroup.com.au"  # Note A's Source
+REQUEST_SENDER = "fake.staff@summithomes.com.au"  # Note B's: the file's domain
+VARIATION_PO = "123456/020/03"
+# Note B's email body, line breaks kept (SPEC.md -> Agent 3, The peek).
+REQUEST_BODY = "Fake amended report request\nDisclaimer: fake disclaimer text"
+RESIDENTIAL = "Residential Analysis"
+SITE_CLASSIFICATION = "Site Classification & Footing Details"
+
+
+def variation_pdf(po: str = VARIATION_PO, company: str = SUMMIT_COMPANY) -> bytes:
+    """A case-b Note A PO as both readers read it: the re-certification
+    item alone (SPEC.md -> Agent 3, PDF patterns)."""
+    return text_pdf(
+        [
+            company,
+            f"Purchase Order No: {po}",
+            "DESCRIPTION Quantity Unit Price Total",
+            "STRUCTURAL DRAWINGS 1.000 EA 99.00 99.00",
+            "RE-CERTIFICATION SINGLE STOREY",
+            "Sub Total: $99.00",
+            "Plus GST: $9.90",
+            "Order Total: $108.90",
+        ]
+    )
+
+
+def variation_lookup(
+    client_ref: str = "123456", *, pln: str = "pln_20001"
+) -> MySysLookup:
+    """One Summit project by Client Ref No. whose Residential Analysis task
+    is finished and shows its Variation button (screen-map row 35), read
+    once as every task and as Agent 3's Tasks read (task 10.6)."""
+    task = TaskWithVariations(
+        task_no="tsk_300002",
+        name=RESIDENTIAL,
+        status="Certification Passed",
+        task_creator="Fake Creator",
+        owner="Benson Hui",
+        variation_button=True,
+        variations=(),
+    )
+    return MySysLookup(
+        search_rows=(
+            SearchRow(pln=pln, client_ref_no=client_ref, company=SUMMIT_COMPANY),
+        ),
+        more_pages=False,
+        project_internal_no=client_ref,
+        project_tasks=(
+            ProjectTask(
+                task_no=task.task_no,
+                name=task.name,
+                status=task.status,
+                task_creator=task.task_creator,
+            ),
+        ),
+        variation_tasks=(task,),
+    )
+
+
+def variation_note_a(po: str = VARIATION_PO, **kwargs) -> FakeNote:
+    """Note A, the PO, unassigned: a case-b job that PROCEEDs with its Note
+    B, unless `kwargs` change it."""
+    values: dict = {
+        "names": (summit_file(po),),
+        "pdf": variation_pdf(po),
+        "body": "Fake PO email words",
+        "lookup": variation_lookup(po.split("/")[0]),
+    }
+    values.update(kwargs)
+    return FakeNote(po.split("/")[0], assignee=UNASSIGNED, **values)
+
+
+def variation_note_b(client_ref: str = "123456", **kwargs) -> FakeNote:
+    """Note B, the AMENDED REPORT request, unassigned; its attachments are
+    never read."""
+    values: dict = {"names": (), "body": REQUEST_BODY}
+    values.update(kwargs)
+    return FakeNote(client_ref, assignee=UNASSIGNED, **values)
+
+
+def variation_rows(
+    note_a: str,
+    note_b: str,
+    *,
+    po: str = VARIATION_PO,
+    sent: str = "1 Dec 2026 09:00",
+    requested: str = "1 Dec 2026 09:10",
+) -> tuple[NotePoolRow, NotePoolRow]:
+    """Note A's and Note B's Note Pool rows, both unassigned and unlinked,
+    with the list's Source and Date (SPEC.md -> Agent 3, Two Notes per
+    job)."""
+    ref = po.split("/")[0]
+    return (
+        NotePoolRow(
+            note_id=note_a,
+            subject_note=summit_titled(po),
+            project=UNASSIGNED,
+            assignee=UNASSIGNED,
+            source=VARIATION_SENDER,
+            date=sent,
+        ),
+        NotePoolRow(
+            note_id=note_b,
+            subject_note=f"AMENDED REPORT - {ref} - Lot 1 Fake Street Fakeville",
+            project=UNASSIGNED,
+            assignee=UNASSIGNED,
+            source=REQUEST_SENDER,
+            date=requested,
+        ),
+    )
+
+
 def install(
     monkeypatch: pytest.MonkeyPatch,
     fake: FakeMySys,
     *,
     booker: bool = True,
     summit: bool = False,
+    variation: bool = False,
 ) -> FakeMySys:
     """Patches the driver's MySys steps (`DRIVER_NAMES`) and, with `booker`,
     the booker's (`BOOKER_DRIVER_NAMES`, `BOOKING_NAMES`) with `fake`'s;
-    with `summit`, Summit's return too (`SUMMIT_DRIVER_NAMES`). Every name
+    with `summit`, Summit's return too (`SUMMIT_DRIVER_NAMES`); with
+    `variation`, Agent 3's too (`VARIATION_DRIVER_NAMES`). Every name
     must exist in its module, so a renamed driver function fails here
     instead of staying silently unpatched."""
     names = DRIVER_NAMES + BOOKER_DRIVER_NAMES if booker else DRIVER_NAMES
-    if summit:
+    if summit or variation:
         names += SUMMIT_DRIVER_NAMES
+    if variation:
+        names += VARIATION_DRIVER_NAMES
     for name in names:
         monkeypatch.setattr(run.driver, name, getattr(fake, name))
     if booker:
