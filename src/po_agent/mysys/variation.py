@@ -15,8 +15,9 @@ button, its sub-rows), the only live task of its name, else WriteNotStarted
 Task Creator (else CREATOR_UNKNOWN); PO Number = the full PO, the PDF to
 Client Documents from memory, Note = Note B's body; everything else
 untouched -> every field read back.
-V2: `before_variation(V2)` -> Submit, once -> exactly one new Variation
-sub-row under the task (none at the peek), Lodged By the agent, Task Creator
+V2: `before_variation(V2)` -> Submit, once -> the form closed, the project
+reopened from a fresh page as in V1 (V.4, 3 Dec 2026) -> exactly one new
+Variation sub-row under the task (none at the peek), Lodged By the agent, Task Creator
 the task's -> its detail, opened from its own details row: PO Number, Note B's
 body (whitespace collapsed) and the PDF once in Client Documents. A value
 not as booked, or no new sub-row or two, is AccuracyBreach.
@@ -183,6 +184,9 @@ def variation(
         controls.before_variation(note_id, step, submitted=state.submitted)
         state.submitted = True  # from the click on, nothing is returned
         submit_variation(guard, form)
+        project = reopen_after_submit(
+            guard, page, login, form, proceed, project_rule, names
+        )
         before = {sub.task_no for sub in task.variations}
         row = new_variation(
             form, project, task.task_no, before, agent=agent, creator=task.task_creator
@@ -340,6 +344,30 @@ def _any_text(scope: Locator, texts: Sequence[str]) -> Locator:
 def submit_variation(guard: ActionGuard, form: Locator) -> None:
     submit = form.get_by_role("button", name="Submit", exact=True)
     guard.act("submit_variation", form, submit)
+
+
+def reopen_after_submit(
+    guard: ActionGuard,
+    page: Page,
+    login: tuple[str, str, str],
+    form: Locator,
+    proceed: JobProceed,
+    project_rule: ProjectRule,
+    names: Sequence[str],
+) -> Locator:
+    """The form closes (else PartialWrite), then the project is reopened
+    from a fresh page as V1 reopens it (reload, search, open, its Tasks
+    read settled) and its window returned for the new sub-row's read.
+    V.4 (3 Dec 2026, live): the window held from before the Submit never
+    showed the new sub-row within 15 s, though MySys held it; a freshly
+    opened window's read is the one the peek and V1 proved on live. Only
+    opening clicks; a project no longer the decided one -> PartialWrite."""
+    if not booking._gone(form):
+        raise PartialWrite("New Variation did not close")
+    project, _ = driver.reopen_variation_project(
+        guard, page, *login, proceed.pln, proceed.internal_no, project_rule, names
+    )
+    return project
 
 
 def new_variation(

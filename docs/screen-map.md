@@ -468,7 +468,7 @@ Each task is still two rows (row 07): a **header row** and a **details row**. A 
 | Task header | one cell: generic `(tsk_200001)`, generic `\| Residential Analysis`, then the buttons | Cell text `(tsk_200001) \| Residential Analysis` + button labels, as `mysys/tasks.py` reads it |
 | Task details | cells Lodged By, Task Creator, Create, Office, Stage, **Owner**, Turn Around Time, Days to Complete, Due Date, Status | **Live has no Price column** for the agent's role (the test site has one) |
 | Variation header | one cell: generic **`Variation`** (a badge, not a button), generic **`(tsk_200101 Variation)`**, then its own buttons; drawn with `↳` and an indent. The `↳` is **text**: not in the accessibility tree, but the cell's innerText starts `↳ Variation (tsk_200101 Variation)` (live read-only look, 3 Dec 2026) | Never matches `(tsk_<n>) \| <name>`: the number and the word Variation are inside one pair of brackets, and there is no `\|` |
-| Variation details | the same columns: Lodged By (the admin who pressed Variation), Task Creator (the task's), Create (its date), Owner, Status | |
+| Variation details | the same columns: Lodged By (the admin who pressed Variation), Task Creator (the task's), Create (its date), Owner, Status | On the table's own 10 columns, no spacer cell; the grey left bar is a border (read-only look, 3 Dec 2026). After a Variation's Submit (live V.4) the window held from before it did not show the new sub-row within 15 s: V2 reads it in the project reopened from a fresh page |
 
 **Which buttons a header shows** (live, one Summit project, 6 tasks and 2 Variations; Joey's screenshots show the same):
 
