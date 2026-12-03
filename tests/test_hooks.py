@@ -443,6 +443,281 @@ def test_bare_push_blocks_when_the_branch_is_unknown(tmp_path):
     assert_blocked(result, "guard_bash")
 
 
+# --- guard_merged_push -----------------------------------------------------
+# No push from a branch whose PR is merged (decisions, 3 Dec 2026, merged-
+# branch push hook). Joey moves the hook into .claude/hooks/ by hand
+# (tasks/merged-push-hook/); until then these tests run the proposed copy.
+# `git` and `gh` are fakes on a PATH of their own, so nothing reaches GitHub.
+
+MERGED_PUSH = "guard_merged_push"
+MERGED_PUSH_PROPOSED = ROOT / "tasks" / "merged-push-hook" / f"{MERGED_PUSH}.py"
+MERGED_MESSAGE = (
+    "this branch's PR is merged - start a new branch from main via the advisor"
+)
+GH_MERGED_ARGS = ["pr", "list", "--head", "{branch}", "--state", "merged"]
+GH_MERGED_ARGS += ["--json", "number", "-q", "length"]
+GIT_BRANCH_ARGS = ["rev-parse", "--abbrev-ref", "HEAD"]
+
+# One fake for both tools. git prints the branch named in `.fake-branch` in
+# its working folder (no file: "not a git repository"); gh prints `gh-out`
+# and exits with `gh-exit` from its own folder. Each call is logged.
+FAKE_TOOL = """\
+import json, os, sys
+from pathlib import Path
+
+here = Path(__file__).parent
+tool, args = sys.argv[1], sys.argv[2:]
+with open(here / "calls.jsonl", "a", encoding="utf-8") as log:
+    log.write(json.dumps({"tool": tool, "args": args, "cwd": os.getcwd()}) + "\\n")
+if tool == "git":
+    branch = Path(".fake-branch")
+    if args != GIT_BRANCH_ARGS or not branch.is_file():
+        sys.stderr.write("fatal: not a git repository\\n")
+        sys.exit(128)
+    print(branch.read_text().strip())
+else:
+    print((here / "gh-out").read_text())
+    sys.exit(int((here / "gh-exit").read_text()))
+""".replace("GIT_BRANCH_ARGS", repr(GIT_BRANCH_ARGS))
+
+
+def merged_push_hook() -> Path:
+    """The hook in force, else the proposed copy Joey hasn't moved yet."""
+    applied = HOOKS / f"{MERGED_PUSH}.py"
+    hook = applied if applied.is_file() else MERGED_PUSH_PROPOSED
+    assert hook.is_file(), f"neither {applied} nor {MERGED_PUSH_PROPOSED}"
+    return hook
+
+
+class FakeTools:
+    def __init__(self, root: Path):
+        self.bin = root / "bin"
+        self.bin.mkdir(parents=True)
+        (self.bin / "fake_tool.py").write_text(FAKE_TOOL, encoding="utf-8")
+        self.add("git")
+        self.add("gh")
+        self.gh("0")
+
+    def add(self, tool: str) -> None:
+        fake = self.bin / "fake_tool.py"
+        if os.name == "nt":
+            shim = self.bin / f"{tool}.cmd"
+            shim.write_text(f'@"{sys.executable}" "{fake}" {tool} %*\n')
+        else:
+            shim = self.bin / tool
+            shim.write_text(
+                f'#!/bin/sh\nexec "{sys.executable}" "{fake}" {tool} "$@"\n'
+            )
+            shim.chmod(0o755)
+
+    def remove(self, tool: str) -> None:
+        for shim in self.bin.glob(f"{tool}*"):
+            shim.unlink()
+
+    def gh(self, out: str, exit_code: int = 0) -> None:
+        (self.bin / "gh-out").write_text(out)
+        (self.bin / "gh-exit").write_text(str(exit_code))
+
+    def calls(self) -> list[dict]:
+        log = self.bin / "calls.jsonl"
+        if not log.is_file():
+            return []
+        lines = log.read_text(encoding="utf-8").splitlines()
+        return [json.loads(line) for line in lines]
+
+    def run(self, payload, cwd: Path | None = None):
+        text = payload if isinstance(payload, str) else json.dumps(payload)
+        return subprocess.run(
+            [sys.executable, str(merged_push_hook())],
+            input=text,
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            env={**os.environ, "PATH": str(self.bin)},
+            cwd=cwd,
+            timeout=60,
+        )
+
+
+def repo_on(branch: str | None, folder: Path) -> Path:
+    """A folder the fake git reads `branch` in (None: not a repo)."""
+    folder.mkdir(parents=True, exist_ok=True)
+    if branch is not None:
+        (folder / ".fake-branch").write_text(branch)
+    return folder
+
+
+@pytest.fixture
+def fakes(tmp_path):
+    return FakeTools(tmp_path)
+
+
+@pytest.fixture
+def repo(tmp_path):
+    return repo_on("claude/some-task", tmp_path / "repo")
+
+
+def test_merged_push_proposed_hook_exists():
+    assert merged_push_hook().is_file()
+
+
+def test_merged_push_blocks_a_push_from_a_merged_branch(fakes, repo):
+    fakes.gh("1")
+    result = fakes.run(bash("git push", cwd=repo))
+    assert_blocked(result, MERGED_PUSH)
+    assert MERGED_MESSAGE in result.stderr
+    gh_calls = [c for c in fakes.calls() if c["tool"] == "gh"]
+    assert len(gh_calls) == 1
+    args = [a.format(branch="claude/some-task") for a in GH_MERGED_ARGS]
+    assert gh_calls[0]["args"] == args
+    assert Path(gh_calls[0]["cwd"]).resolve() == repo.resolve()
+
+
+def test_merged_push_blocks_when_several_prs_merged(fakes, repo):
+    fakes.gh("3")
+    assert_blocked(fakes.run(bash("git push -u origin HEAD", cwd=repo)), MERGED_PUSH)
+
+
+def test_merged_push_allows_a_push_from_an_unmerged_branch(fakes, repo):
+    fakes.gh("0")
+    assert_allowed(fakes.run(bash("git push -u origin claude/some-task", cwd=repo)))
+    assert [c["tool"] for c in fakes.calls()] == ["git", "gh"]
+
+
+@pytest.mark.parametrize(
+    "command",
+    (
+        "git push",
+        "git push -u origin HEAD",
+        "git push origin claude/some-task",
+        "git.exe push",
+        "GIT push",
+        "git -c push.default=current push",
+        "git --no-pager push",
+        "git status && git push",
+        "git add -A; git commit -m wip; git push origin HEAD",
+        "git \\\n  push origin HEAD",
+        "/usr/bin/git push",
+        'bash -c "git push"',
+    ),
+)
+def test_merged_push_checks_every_push_form(command, fakes, repo):
+    fakes.gh("1")
+    assert_blocked(fakes.run(bash(command, cwd=repo)), MERGED_PUSH)
+
+
+@pytest.mark.parametrize(
+    "command",
+    (
+        "git status",
+        "git log --oneline -5",
+        "git commit -m wip",
+        "git fetch origin && git pull",
+        "echo push",
+        "gh pr view 245",
+        "uv run scripts/check.py",
+    ),
+)
+def test_merged_push_ignores_commands_without_a_push(command, fakes, repo):
+    # Even on a merged branch, and without asking git or gh anything.
+    fakes.gh("1")
+    assert_allowed(fakes.run(bash(command, cwd=repo)))
+    assert fakes.calls() == []
+
+
+def test_merged_push_reads_the_branch_in_the_dash_c_folder(fakes, tmp_path):
+    here = repo_on("claude/open-task", tmp_path / "here")
+    repo_on("claude/merged-task", here / "other")
+    fakes.gh("1")
+    assert_blocked(fakes.run(bash("git -C other push", cwd=here)), MERGED_PUSH)
+    gh_call = [c for c in fakes.calls() if c["tool"] == "gh"][0]
+    assert "claude/merged-task" in gh_call["args"]
+
+
+def test_merged_push_checks_the_powershell_tool(fakes, repo):
+    fakes.gh("1")
+    payload = bash("git push", cwd=repo)
+    payload["tool_name"] = "PowerShell"
+    assert_blocked(fakes.run(payload), MERGED_PUSH)
+
+
+# Anything that leaves it unknown whether the PR is merged blocks the push,
+# as every hook here fails closed (onFailure: block in .claude/settings.json).
+
+
+def test_merged_push_fails_closed_without_gh(fakes, repo):
+    fakes.remove("gh")
+    result = fakes.run(bash("git push", cwd=repo))
+    assert_blocked(result, MERGED_PUSH)
+    assert MERGED_MESSAGE not in result.stderr
+
+
+@pytest.mark.parametrize(
+    ("out", "exit_code"),
+    (
+        ("", 1),  # no network, not signed in
+        ("0", 1),  # an answer, but gh says it failed
+        ("", 0),  # no answer
+        ("not a number", 0),
+        ("-1", 0),
+        ("1 2", 0),
+    ),
+)
+def test_merged_push_fails_closed_when_gh_gives_no_clear_answer(
+    out, exit_code, fakes, repo
+):
+    fakes.gh(out, exit_code)
+    result = fakes.run(bash("git push", cwd=repo))
+    assert_blocked(result, MERGED_PUSH)
+    assert MERGED_MESSAGE not in result.stderr
+
+
+def test_merged_push_fails_closed_without_git(fakes, repo):
+    fakes.remove("git")
+    assert_blocked(fakes.run(bash("git push", cwd=repo)), MERGED_PUSH)
+    assert fakes.calls() == []
+
+
+def test_merged_push_fails_closed_outside_a_repo(fakes, tmp_path):
+    folder = repo_on(None, tmp_path / "not-a-repo")
+    assert_blocked(fakes.run(bash("git push", cwd=folder)), MERGED_PUSH)
+    assert [c["tool"] for c in fakes.calls()] == ["git"]
+
+
+def test_merged_push_fails_closed_on_a_detached_head(fakes, tmp_path):
+    folder = repo_on("HEAD", tmp_path / "detached")
+    assert_blocked(fakes.run(bash("git push", cwd=folder)), MERGED_PUSH)
+    assert [c["tool"] for c in fakes.calls()] == ["git"]
+
+
+def test_merged_push_fails_closed_on_malformed_input(fakes):
+    assert_blocked(fakes.run("not json"), MERGED_PUSH)
+
+
+def test_merged_push_blocks_a_call_with_no_tool_name(fakes, repo):
+    payload = bash("git status", cwd=repo)
+    del payload["tool_name"]
+    assert_blocked(fakes.run(payload), MERGED_PUSH)
+
+
+def test_settings_run_guard_merged_push_once_it_is_in_the_hooks_folder():
+    # Before Joey applies the patch, settings must not name a missing hook;
+    # after, the Bash matcher runs it and a failure to run it blocks.
+    hooks = [
+        (entry, hook)
+        for entry in settings()["hooks"]["PreToolUse"]
+        for hook in entry["hooks"]
+        if f"{MERGED_PUSH}.py" in hook["command"]
+    ]
+    if not (HOOKS / f"{MERGED_PUSH}.py").is_file():
+        assert hooks == []
+        return
+    assert len(hooks) == 1
+    entry, hook = hooks[0]
+    assert re.fullmatch(entry["matcher"], "Bash")
+    assert hook.get("onFailure") == "block"
+
+
 # --- protect_paths ---------------------------------------------------------
 
 
