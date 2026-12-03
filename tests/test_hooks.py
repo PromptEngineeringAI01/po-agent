@@ -492,6 +492,10 @@ BASH_PARSER_BLOCKED = {
     ),
     "push to main after an arithmetic shift": "echo $((1<<x))\ngit push origin main",
     "rm -rf after a here-string": "cat <<<x\nrm -rf build",
+    "push to main after an escaped <<": "echo \\<<EOF\ngit push origin main",
+    # `#` starts a comment only at the start of a word
+    "push to main after a # inside a word": "true#; git push origin main",
+    "force push after a URL fragment": "curl http://x/a#b && git push --force",
     "push to main after a heredoc ends": "cat <<EOF\ntext\nEOF\ngit push origin main",
     "push to main after a dash heredoc ends": (
         "cat <<-EOF\n\ttext\n\tEOF\ngit push origin main"
@@ -575,6 +579,41 @@ FOLDER_BLOCKED = {
     "cd in a function, then push": ('f() {{ cd "{feature}"; }}; git push', "main"),
     "cd after !, then push": ('! cd "{feature}" && git push', "main"),
     "eval cd, then push": ('eval cd "{feature}"; git push', "main"),
+    # the PR review's I1: after `&&` a newline continues the chain
+    "cd after && and a newline, then push": (
+        'git fetch &&\ncd "{feature}"\ngit push',
+        "main",
+    ),
+    # a program, not the shell, gets the cd
+    "env cd, then push": ('env cd "{feature}"; git push', "main"),
+    "nohup cd, then push": ('nohup cd "{feature}"; git push', "main"),
+    "uv run cd, then push HEAD": (
+        'uv run cd "{feature}"; git push -u origin HEAD',
+        "main",
+    ),
+    # PowerShell's names aren't bash's builtins
+    "chdir in bash, then push": ('chdir "{feature}"; git push', "main"),
+    "sl in bash, then push": ('sl "{feature}"; git push', "main"),
+    "Set-Location in bash, then push": ('Set-Location "{feature}"; git push', "main"),
+    # a `)` that doesn't close the subshell
+    "process substitution in a subshell cd": (
+        '(cat <(true); cd "{feature}"; true); git push',
+        "main",
+    ),
+    "case pattern in a subshell cd": (
+        '(case x in x) true;; esac; cd "{feature}"); git push',
+        "main",
+    ),
+    "case pattern after a subshell cd": (
+        '(cd "{main}"; case x in x) git push;; esac)',
+        "feature",
+    ),
+    # a program name the shell expands
+    "cd from a variable, then push": ('c=cd; $c "{main}"; git push', "feature"),
+    "cd from a substitution, then push": (
+        '$(echo cd) "{main}"; git push',
+        "feature",
+    ),
 }
 FOLDER_ALLOWED = {
     "cd to a feature branch, then push": ('cd "{feature}" && git push', "main"),
@@ -595,7 +634,20 @@ FOLDER_ALLOWED = {
         'cd "{main}" && git push origin x',
         "feature",
     ),
+    "builtin cd, then push": ('builtin cd "{feature}" && git push', "main"),
+    "a blank line between cd and push": ('cd "{feature}"\n\ngit push', "main"),
 }
+
+
+@pytest.mark.parametrize(
+    "command",
+    ('Set-Location "{feature}"; git push', 'sl "{feature}"; git push'),
+)
+def test_guard_bash_follows_set_location_in_powershell(command, two_repos):
+    main, feature = two_repos
+    payload = bash(command.format(feature=feature), cwd=Path(main))
+    payload["tool_name"] = "PowerShell"
+    assert_allowed(run_hook("guard_bash", payload))
 
 
 def folder_case(case, two_repos) -> dict:
