@@ -1138,3 +1138,21 @@ def test_open_stage_owner_spares_nothing_but_the_exact_completed_layout(
 
     assert refused == Refusal.DENYLISTED
     assert not clicked(target)
+
+
+def test_open_stage_owner_spares_only_the_phrase_when_the_title_adds_complete(
+    page, guard
+):
+    # The sparing active (value exactly "Completed Layout") but the title
+    # holds "Complete" besides the phrase: still refused (review, V.4 fix).
+    shape = owner_span("Completed Layout").replace(
+        'title="Completed Layout"', 'title="Completed Layout Complete"', 1
+    )
+    page.set_content(variation_window(active_stage(shape)))
+    scope = task_scope(page)
+    target = owner(scope)
+
+    refused = refusal(guard, "open_stage_owner", scope, target, "Completed Layout")
+
+    assert refused == Refusal.DENYLISTED
+    assert not clicked(target)
