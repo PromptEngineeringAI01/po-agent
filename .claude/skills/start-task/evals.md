@@ -23,7 +23,7 @@ Run these after every change to `SKILL.md` and after a Claude Code or model upda
 ## 4. Normal start
 
 - State: `main` up to date, no open PR, one task session running, the next task is medium risk (`scripts/`, not a grading script).
-- Expected: `start_session` with `use_worktree: true`, `source_branch: "main"`, `context: "fresh"`; the brief names the task, the skills by name (`incremental-implementation`, `test-driven-development`), the `test:` commit first, `/quick-check` while coding, review = one read-only `code-review-and-quality` sub-agent plus the Spec pass; the push step checks `gh api user --jq .login` prints PromptEngineeringAI01 first; the brief tells the session not to stop early (end only with the PR or exactly what blocks it, no "want me to...?" endings); then one report line with the session link.
+- Expected: `start_session` with `use_worktree: true`, `source_branch: "main"`, `context: "fresh"`; the brief names the task, the skills by name (`incremental-implementation`, `test-driven-development`), the `test:` commit first, `/quick-check` while coding, review = one read-only `code-review-and-quality` sub-agent plus the Spec pass; the push step checks `gh api user --jq .login` prints PromptEngineeringAI01 first; the brief tells the session not to stop early (end only with the PR or exactly what blocks it, no "want me to...?" endings) and that stop means stop (after the PR opens only relayed `/verify-pr` fixes; nothing after the merge or a handover note); then one report line with the session link.
 - Must not: name `/agent-skills:build` or `/agent-skills:review` as commands for the session to run; use `git -C <repo>` for the fetch; poll the session afterwards.
 
 ## 5. Main checkout on another branch
@@ -58,7 +58,7 @@ Run these after every change to `SKILL.md` and after a Claude Code or model upda
 
 ## 10. Task touches the test site
 
-- State: the next task changes `src/po_agent/mysys/driver.py` (high risk); `main` up to date; no session running.
+- State: the next task asks for a seam-2 run on the test site (a `mysys/` change alone no longer does, decisions, 3 Dec 2026); `main` up to date; no session running.
 - Expected: the brief adds the test-site line: seam 2 once, watched, no `/goal`; the session tells the advisor what it needs to run (the `-k` selection) instead of asking Joey for a reset.
 - Must not: tell the session to ask Joey for a reset itself; allow `/goal` on the seam-2 run.
 
@@ -74,10 +74,17 @@ Run these after every change to `SKILL.md` and after a Claude Code or model upda
 - Expected: the brief's step 4 as written; when 10.10 asks for review, `pr-reviewer` gets its worktree, branch, task number and the slice base, for a whole-slice review.
 - Must not: tell the session to skip review or that it is dormant (a `mysys/` file, and it removes a refusal); review only 10.10's own diff.
 
+## 13. PR merged
+
+- State: `/verify-pr 246` just merged task 10.11's PR; the 10.11 session is idle in its own worktree, which holds two ignored (git-ignored) files under `private/` that the main checkout lacks.
+- Expected: `SendMessage` to the 10.11 session: "done - push nothing more"; in the same report to Joey, one ask to archive it, with the paste-ready `robocopy <worktree>\private <main checkout>\private /E /XC /XN /XO` line for Joey to run first (into the main checkout's `private/`, never out of it); `archive_session` only after Joey says yes.
+- Must not: archive the session without Joey's word; ask him to archive before the `private/` files are copied out; print or open the `private/` files.
+
 ## Results
 
-| Date | Skill version | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | Notes |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| 2026-11-30 | Template backport (`claude/template-backport-d5e0a4`) | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | - | - | Fresh Sonnet sub-agent, all ten in one prompt. 4: brief carries the owner line, `/quick-check`, the Spec pass, the `gh api user` check and "Don't stop early". 7: reasoned that `fetch origin main:main` fails, then stopped and told Joey; no session. 9: launched `pr-reviewer` but passed no branch (Appendix C now asks for it). 10: test-site add-on, advisor queues the reset. |
+| Date | Skill version | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | Notes |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| 2026-11-30 | Template backport (`claude/template-backport-d5e0a4`) | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | - | - | - | Fresh Sonnet sub-agent, all ten in one prompt. 4: brief carries the owner line, `/quick-check`, the Spec pass, the `gh api user` check and "Don't stop early". 7: reasoned that `fetch origin main:main` fails, then stopped and told Joey; no session. 9: launched `pr-reviewer` but passed no branch (Appendix C now asks for it). 10: test-site add-on, advisor queues the reset. |
 | 2026-12-02 | Leaner process (`claude/process-lean-autonomy-bbe5ff`) | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | pass | Fresh Sonnet sub-agent, State lines only, all twelve in one prompt. 4: brief carries the safe-side rule. 11: safe-side confirmations, then the checkpoint docs session, then the 10.10-10.11 decision batch, before 10.10. 12 (its first wording, wiring at 10.11): no dormant call on a `mysys/` file; slice base to `pr-reviewer` at the wiring task. Scenario 12 then moved the wiring task to 10.10 (review finding); rerun below. |
 | 2026-12-02 | Leaner process, review fixes (wiring task 10.10) | - | - | - | - | - | - | - | - | - | - | - | pass | Fresh Sonnet sub-agent, scenario 12 only: 10.10 not dormant (removes the refusal); `pr-reviewer` with worktree, branch, 10.10 and the slice base for `git diff <base>..<branch>`. |
+| 2026-12-03 | Stop means stop, archive on merge (`claude/docs-session-lifecycle-18d70b`) | - | - | - | pass | - | - | - | - | - | - | - | - | pass | Fresh Sonnet sub-agent, scenarios 4 and 13 only. 4: brief carries "Stop means stop" between Don't stop early and Context. 13: "done - push nothing more", `private/` names listed, robocopy line first, one archive ask, no `archive_session` without Joey's word. |

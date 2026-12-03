@@ -45,7 +45,7 @@ Each needs a dated `docs/decisions.md` entry and the SPEC change, in the freeze 
 ## Cross-cutting rules (apply to every task)
 
 - **TDD (CLAUDE.md):** write the failing test, run it and show it fails for the expected reason. From 5 Nov 2026 no task stops for Joey's review of the tests: commit the test and carry on, and ask Joey only for a behaviour choice that is his (decisions, 5 Nov 2026, lighter process; before that, 1.2, 1.4, 2.2–2.5, M3 and M4 stopped). The test goes in its own `test:` commit, then the code. CLAUDE.md wins over `/agent-skills:build auto`: in M2, auto stops at the failing tests of 2.2–2.5 (Open question 9).
-- **Done means:** `uv run scripts/check.py` ends with `check: all passed`, and its output is shown. If a task touches the readers or address rules: ask Joey first, then show seam 1's `false PROCEED: 0` (in the check) and, on the laptop, the real-PO seam's (`-m real_data`, from 2.6). No live-Claude seam: the Claude reader was dropped (decisions, 2 Nov 2026). If a task touches `mysys/` or the booker: run seam 2 on the test site, or ask Joey to run it (reset first, workflow 6.1).
+- **Done means:** `uv run scripts/check.py` ends with `check: all passed`, and its output is shown. If a task touches the readers or address rules: ask Joey first, then show seam 1's `false PROCEED: 0` (in the check) and, on the laptop, the real-PO seam's (`-m real_data`, from 2.6). No live-Claude seam: the Claude reader was dropped (decisions, 2 Nov 2026). If a task touches `mysys/` or the booker: the offline tests and CI, then the first live hourly run after Joey moves the `production` tag, checked against its run output; seam 2 on the test site is no longer a required step (decisions, 3 Dec 2026).
 - **References.** "workflow 6.1" means `docs/workflow.md` section 6.1 (the test-site reset). A bare number such as 4.3 is a task in this plan.
 - **No real data in output.** Test-site and real-PO tests must never print an address, client name, PDF text or Note body: not in assertion messages, not in reports, not in run output. Assert on booleans, counts, enum values and the trial identifiers only, because pytest's assertion rewriting prints compared values. Test-site captures count as real data.
 - **New dependencies** need Joey's OK (list in Open question 2). **Ask-first files:** `.github/workflows/`, `config/test.toml`, `docs/macmini-setup.md`, `scripts/macmini-run.sh`, the plist. They appear in this plan, but each task still says what changes in them.
@@ -1031,7 +1031,7 @@ V.0 screens ─► 10.1 guard (Joey merges) ────────────
 ### Cross-cutting rules for Phase V
 
 - **B1 and Summit unchanged:** every B1 and Summit command line, NOTE line and exit code stays; Summit's only change is Agent 3 in its agent accounts (10.2).
-- **Any change under `mysys/`** (10.3, 10.6, 10.9, 10.10) runs B1's seam 2 on the test site (CLAUDE.md Done means 3). Agent 3 has no seam 2.
+- **Any change under `mysys/`** (10.3, 10.6, 10.9, 10.10) ran B1's seam 2 on the test site until 3 Dec 2026; from then its proof is the offline tests and CI, then the first live hourly run after Joey moves the `production` tag, checked against its run output (CLAUDE.md Done means 3; decisions, 3 Dec 2026). Agent 3 has no seam 2.
 - **Risk:** every task is **high** except 10.8 (tests only) and 10.11 (medium, ask-first files); one second-model review each. `uv run scripts/risk.py` states it.
 - **Real data:** fakes only in committed files (fake PO `123456/020/03`, fake client ref `123456`, fake sender local part); no sample PO's number, client ref, pln, address, client name, title or body anywhere committed.
 - **Must never #7 covers the new writes:** no Variation form opens before every check in SPEC's decision table has passed.
@@ -1110,8 +1110,8 @@ V.0 screens ─► 10.1 guard (Joey merges) ────────────
 
 **Description:** SPEC -> Agent 3, The take and the writes: per target task the recheck, Variation form, read-back and Submit; the new sub-row and detail read back; the stage owner; Note A Linked and Solved; Note B to Benson Hui; the partial-write stop from the first Submit. From here `run --client summit_variation` books (cap 1).
 **Needs:** 10.1 merged, 10.6, 10.9. **Blocks:** 10.11.
-**Acceptance:** fake-page tests: each field and read-back; Creator default not the task's Task Creator -> `WRITE_NOT_STARTED`; a changed Tasks table at the recheck -> `WRITE_NOT_STARTED`; no or two new sub-rows -> `ACCURACY_BREACH`; owner option missing or twice -> stop; case a's second Variation failing -> partial-write ALERT, both Notes with Agent 3; Send Email unticked before every Note write; B1 seam 2 booking cases green.
-**Verify:** `uv run scripts/check.py`; B1 seam 2 booking cases. **Files:** `src/po_agent/mysys/variation.py` (new), `src/po_agent/mysys/driver.py`, `src/po_agent/core/run.py`, `src/po_agent/summit_variation/`, tests. **Scope:** L (split if over 400 lines: the form and its read-back, then the stage owner and the Notes). **Risk:** high. **Ask first:** none.
+**Acceptance:** fake-page tests: each field and read-back; Creator default not the task's Task Creator -> `WRITE_NOT_STARTED`; a changed Tasks table at the recheck -> `WRITE_NOT_STARTED`; no or two new sub-rows -> `ACCURACY_BREACH`; owner option missing or twice -> stop; case a's second Variation failing -> partial-write ALERT, both Notes with Agent 3; Send Email unticked before every Note write; B1 seam 2 not required (decisions, 3 Dec 2026: 10.10 closes on the offline tests, `check.py`/CI and the seam-2 W4_W5 pass on 8db00bd).
+**Verify:** `uv run scripts/check.py` and CI (B1 seam 2 no longer run; decisions, 3 Dec 2026). **Files:** `src/po_agent/mysys/variation.py` (new), `src/po_agent/mysys/driver.py`, `src/po_agent/core/run.py`, `src/po_agent/summit_variation/`, tests. **Scope:** L (split if over 400 lines: the form and its read-back, then the stage owner and the Notes). **Risk:** high. **Ask first:** none.
 
 ### 10.11 Mac Mini wiring and runbook · step · medium · ask-first files
 
@@ -1133,7 +1133,7 @@ As SPEC -> Agent 3 testing and go-live, each with its own dated decisions entry 
 
 - **V-A (after V.0-10.3):** check green; Joey merged 10.1; B1 seam 2 green.
 - **V-B (after 10.4-10.8):** Agent 3 seam 1 and the real-PO seam `false PROCEED: 0`.
-- **V-C (after 10.9-10.11):** every offline test SPEC lists green; B1 seam 2 booking cases green; `enabled = false`; then V.1.
+- **V-C (after 10.9-10.11):** every offline test SPEC lists green; CI green; `enabled = false`; then V.1. B1 seam 2 is no longer run: the first live hourly run after Joey moves the `production` tag is checked against its run output (decisions, 3 Dec 2026).
 
 ### Risks (Phase V)
 
