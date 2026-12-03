@@ -411,8 +411,9 @@ def check_sub_rows(
     """Before the form opens: each sub-row the task already has (its details
     read) is found once and its detail cell allowed by the guard (read
     only), as V2 will find and open the new one; else WriteNotStarted.
-    Safe side (review of 10.10): a sub-row's text the guard can't read (an
-    arrow drawn as text) stops here, not after the Submit."""
+    Safe side (review of 10.10): a sub-row's text the guard can't read stops
+    here, not after the Submit; live's leading "↳ " text is read (screen-map
+    row 35; decisions, 3 Dec 2026)."""
     for sub in task.variations:
         if not sub.task_creator:
             continue  # details unread: nothing for V2 to compare
