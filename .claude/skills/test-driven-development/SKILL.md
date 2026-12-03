@@ -102,13 +102,16 @@ Most tests should be small and fast, with progressively fewer at higher levels:
 |------|------------|-------|---------|
 | **Small** | Single process, no I/O, no network | Milliseconds | Address rules, decision engine, parsers |
 | **Medium** | Localhost only, no external services | Seconds | Seam 1 on generated fake PDFs, driver tests against fake pages |
-| **Large** | External services | Minutes | Seam 2 on the MySys test site (serial, watched) |
+| **Large** | External services | Minutes | Seam 2 on the MySys test site (by hand only, when Joey asks; serial, watched) |
 
 ```
 Is it pure logic with no side effects?        → small test
 Does it cross a boundary (PDF, file system)?   → medium test
-Is it a critical flow that must work in MySys? → seam 2, critical paths only
+Is it a critical flow that must work in MySys? → medium test against fake pages;
+                                                 the first live run after the tag move proves it
 ```
+
+Seam 2 is not a required step since 3 Dec 2026 (decisions, no more B1 seam-2 runs on the test site).
 
 ## Writing Good Tests
 

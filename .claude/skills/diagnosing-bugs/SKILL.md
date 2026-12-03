@@ -31,7 +31,7 @@ If the redacted output is not enough to diagnose the bug, say so and ask Joey.
 6. **Property loop** for "sometimes wrong": many generated inputs (fake text only), look for the failure mode.
 7. **Bisection:** if it broke between two commits, `git bisect run uv run pytest <node id> -x -q`.
 8. **Differential:** the same input through two versions or both PDF readers, diff the output.
-9. **Seam 2 on the test site,** last resort for a MySys-only bug: one run, watched, through the advisor's test-site queue (`docs/workflow.md` step 10). Never a retry loop, never `/goal`. A step only a person can do (a mid-run takeover) goes to Joey as a numbered list of steps and what to read back.
+9. **Seam 2 on the test site,** last resort for a MySys-only bug, and only when Joey asks for it (not a required step, no B1 runs since 3 Dec 2026; decisions, no more B1 seam-2 runs on the test site): one run, watched, through the advisor's test-site queue (`docs/workflow.md` step 10). Never a retry loop, never `/goal`. A step only a person can do (a mid-run takeover) goes to Joey as a numbered list of steps and what to read back.
 
 ### Tighten the loop
 
