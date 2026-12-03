@@ -1,6 +1,6 @@
 # PO Agent — Claude Code workflow (MVP build)
 
-**Version:** v5.27 · 2 Dec 2026 · **Owner:** Joey Wu
+**Version:** v5.28 · 3 Dec 2026 · **Owner:** Joey Wu
 
 **Goal of the MVP:** show that the agent runs by itself on the office Mac Mini, hourly, against the MySys test site, and books the 3 trial POs correctly (`SPEC.md` S1–S8; CEO decision 3). Everything in this runbook serves that goal; anything for after the MVP is in Stage 8.
 
@@ -9,6 +9,8 @@
 **Client 2, Summit Home** (from 23 Nov 2026; `SPEC.md` -> Client 2; ADR-003 Accepted): same repo, `src/po_agent/summit/` beside `b1/`, live only. Its phase S: spec (done, PR 158), plan (`tasks/plan.md` -> Phase S), the shared-seam refactor (B1 proven on the test site as before), the Summit readers as a review-stop task with the real-PO seam on Joey's PDFs in `private/summit/`, then Joey's live steps S.0-S.5 on the Mac Mini. No test-site phase and no seam 2 for Summit; Claude never touches live (CLAUDE.md Must never #3).
 
 **Approach:** Addy Osmani's agent-skills (Define → Plan → Build → Verify → Review → Ship). CLAUDE.md, hooks, one check command and CI on GitHub keep it safe. Claude writes, opens and, once verified, merges PRs (`gh pr merge <n> --merge --match-head-commit <sha>`, decisions, 2 Nov 2026).
+
+**v5.28:** Checkpoint V-C: Production build loop step 5's proof for a `mysys/` or booker change is the offline tests and CI, then the first live hourly run after Joey moves the `production` tag; seam 2 on the test site is no longer a required step (decisions, 3 Dec 2026, no more B1 seam-2 runs on the test site).
 
 **v5.27:** a leaner loop for unattended task queues (decisions, 2 Dec 2026, leaner process): versions bump only at checkpoints, not per PR (Production build loop step 5); behaviour questions asked per batch, and one found mid-task takes the safe side, recorded for Joey to confirm at the checkpoint (steps 0, 2, 3); a high-risk PR whose code can't run yet ("dormant") gets the medium review, and the task that wires the slice in gets one second-model review of the whole slice (step 6); one place per kind of fact (step 5); real client data in added lines fails at commit and in `/verify-pr` (`scripts/real_data.py`, Appendix A). Loosens one review control, for dormant code only. From v5.27 this file's version too moves only at a checkpoint.
 
