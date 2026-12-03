@@ -397,8 +397,9 @@ def _detail_cell(
 ) -> tuple[Locator, Locator]:
     """A Variation sub-row's header row and its details row's Task Creator
     cell, the one V2 opens."""
+    # Live's header text starts "↳ " (screen-map row 35, 3 Dec 2026).
     header = _rows(
-        project, rf"(?:Variation\s+)?\({re.escape(variation_no)} Variation\)"
+        project, rf"(?:↳\s*)?(?:Variation\s+)?\({re.escape(variation_no)} Variation\)"
     )
     details = header.locator("xpath=following-sibling::tr[1]")
     return header, details.get_by_role("cell", name=creator, exact=True)

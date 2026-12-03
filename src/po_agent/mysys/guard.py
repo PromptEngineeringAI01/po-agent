@@ -139,6 +139,12 @@ DENYLIST = (
 )
 # The one denylisted word an action may carry, after its pins (UNLINK_*).
 DENYLIST_SPARED = {"unlink_assignee": "unlink"}
+# `open_stage_owner`, after its pins (STAGE_OWNER_*), on an owner reading
+# exactly this, the caller's value: a new stage's owner (screen-map rows 19,
+# 38). Only this whole word leaves the element's texts before the denylist
+# check, so "Unassign" or any other denylisted word still refuses it (Joey,
+# decisions 3 Dec 2026, Agent 3 guard: stage owner and sub-row arrow).
+STAGE_OWNER_UNASSIGNED = "Unassigned"
 # Attributes that can carry an element's name besides its accessible name.
 NAME_ATTRIBUTES = ("aria-label", "title", "value", "alt")
 HOLD_HEADING = re.compile(r"^Hold Task\b")
@@ -215,9 +221,10 @@ VARIATION_HEADER = re.compile(
 )
 # `open_variation_detail`'s cell is in the row right under a Variation
 # sub-row's header, whose first cell starts "(tsk_200101 Variation)" (after
-# its "Variation" badge): never the Notes table, a task's details or a header.
+# live's "↳ " text, row 35, and its "Variation" badge): never the Notes
+# table, a task's details or a header.
 VARIATION_DETAIL_ACTION = "open_variation_detail"
-VARIATION_SUBROW = re.compile(r"(?:Variation )?\(tsk_[0-9]+ Variation\)")
+VARIATION_SUBROW = re.compile(r"(?:↳ ?)?(?:Variation )?\(tsk_[0-9]+ Variation\)")
 # The window an action may act in: exactly one visible heading matching this
 # inside the scope (the New Variation form, row 36; the Assign Stage Owner
 # dialog, row 39).
@@ -332,8 +339,9 @@ class ActionGuard:
         for `open_stage_owner` the Active Stage owner (STAGE_OWNER_*); the
         element's own name and text (for a select: its name plus the chosen
         option) miss the denylist, but for the one word DENYLIST_SPARED gives
-        that action; it isn't the Pending button; it isn't a checkbox while
-        a Hold Task window is open.
+        that action and the word "Unassigned" on the stage owner reading
+        exactly that (STAGE_OWNER_UNASSIGNED); it isn't the Pending button;
+        it isn't a checkbox while a Hold Task window is open.
         """
         try:
             return self._vet(action, scope, target, value)
@@ -437,6 +445,9 @@ class ActionGuard:
         else:
             texts.append(element.text_content() or "")
         own_text = " ".join(texts).lower()
+        if action == STAGE_OWNER_ACTION and value == STAGE_OWNER_UNASSIGNED:
+            word = re.escape(STAGE_OWNER_UNASSIGNED.lower())
+            own_text = re.sub(rf"\b{word}\b", " ", own_text)
 
         spared = DENYLIST_SPARED.get(action)
         if any(word in own_text for word in DENYLIST if word != spared):
@@ -553,7 +564,8 @@ class ActionGuard:
     @staticmethod
     def _in_variation_details(resolved: Locator) -> bool:
         """In a row right under a Variation sub-row's header: the previous
-        row's first cell starts "(tsk_<n> Variation)" (VARIATION_SUBROW)."""
+        row's first cell starts "(tsk_<n> Variation)", after an optional
+        "↳ " and the badge (VARIATION_SUBROW)."""
         row = resolved.locator("xpath=ancestor::tr[1]")
         above = row.locator("xpath=preceding-sibling::tr[1]/td[1]")
         if row.count() != 1 or above.count() != 1:
