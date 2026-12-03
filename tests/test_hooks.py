@@ -1154,28 +1154,54 @@ def test_settings_deny_chrome_and_the_risky_pane_tools():
 # --- format_python ---------------------------------------------------------
 
 
-def post_edit(path: Path) -> dict:
+# The project-only change is proposed to Joey as tasks/format-python-hook.patch
+# (.claude/hooks/ is his); until he applies it these tests run the proposed
+# copy, which the patch deletes after updating .claude/hooks/format_python.py.
+FORMAT_PROPOSED = ROOT / "tasks" / "format-python-hook" / "format_python.py"
+MESSY = "x=[1,2 ,3]\n"
+TIDY = "x = [1, 2, 3]\n"
+
+
+def format_hook() -> Path:
+    return FORMAT_PROPOSED if FORMAT_PROPOSED.is_file() else HOOKS / "format_python.py"
+
+
+def post_edit(path, cwd: Path) -> dict:
     return {
         "hook_event_name": "PostToolUse",
         "tool_name": "Write",
         "tool_input": {"file_path": str(path)},
         "tool_response": {"filePath": str(path), "type": "create"},
-        "cwd": str(path.parent),
+        "cwd": str(cwd),
     }
+
+
+def run_format(path, project: Path | None, cwd: Path | None = None):
+    """Run format_python with CLAUDE_PROJECT_DIR set to `project` ("" if None)."""
+    payload = post_edit(path, cwd or project)
+    return subprocess.run(
+        [sys.executable, str(format_hook())],
+        input=json.dumps(payload),
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+        env={**os.environ, "CLAUDE_PROJECT_DIR": str(project or "")},
+        timeout=60,
+    )
 
 
 def test_format_python_formats_a_python_file(tmp_path):
     source = tmp_path / "messy.py"
-    source.write_text("x=[1,2 ,3]\n")
-    result = run_hook("format_python", post_edit(source))
+    source.write_text(MESSY)
+    result = run_format(source, tmp_path)
     assert result.returncode == 0, result.stderr
-    assert source.read_text() == "x = [1, 2, 3]\n"
+    assert source.read_text() == TIDY
 
 
 def test_format_python_reports_lint_it_cannot_fix(tmp_path):
     source = tmp_path / "broken.py"
     source.write_text("print(undefined_name)\n")
-    result = run_hook("format_python", post_edit(source))
+    result = run_format(source, tmp_path)
     # Exit 2 is how a PostToolUse hook shows its stderr to Claude.
     assert result.returncode == 2
     assert "format_python:" in result.stderr
@@ -1188,7 +1214,7 @@ def test_format_python_reports_lint_in_a_non_ascii_file(tmp_path):
     # reporting the lint.
     source = tmp_path / "chinese.py"
     source.write_text('note = "照順序開始"\nprint(undefined_name)\n', "utf-8")
-    result = run_hook("format_python", post_edit(source))
+    result = run_format(source, tmp_path)
     assert result.returncode == 2
     assert "format_python: ruff left problems" in result.stderr
     assert "F821" in result.stderr
@@ -1196,10 +1222,99 @@ def test_format_python_reports_lint_in_a_non_ascii_file(tmp_path):
 
 def test_format_python_ignores_other_files(tmp_path):
     notes = tmp_path / "notes.md"
-    notes.write_text("x=[1,2 ,3]\n")
-    result = run_hook("format_python", post_edit(notes))
+    notes.write_text(MESSY)
+    result = run_format(notes, tmp_path)
     assert_allowed(result)
-    assert notes.read_text() == "x=[1,2 ,3]\n"
+    assert notes.read_text() == MESSY
+
+
+# Only files inside the project are linted (friction log, 3 Dec 2026): a
+# throwaway script in the session scratchpad isn't the repo's code. The path is
+# resolved first, then matched against the whole project folder.
+
+
+@pytest.fixture
+def project(tmp_path) -> Path:
+    folder = tmp_path / "po-agent"
+    (folder / "src").mkdir(parents=True)
+    return folder
+
+
+def messy(path: Path) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(MESSY)
+    return path
+
+
+def test_format_python_formats_a_file_deep_in_the_project(project):
+    source = messy(project / "src" / "pkg" / "messy.py")
+    result = run_format(source, project)
+    assert result.returncode == 0, result.stderr
+    assert source.read_text() == TIDY
+
+
+def test_format_python_formats_a_project_file_given_with_inner_dots(project):
+    source = messy(project / "src" / "messy.py")
+    result = run_format(f"{project}/src/../src/messy.py", project)
+    assert result.returncode == 0, result.stderr
+    assert source.read_text() == TIDY
+
+
+def test_format_python_resolves_a_relative_path_against_cwd(project):
+    source = messy(project / "src" / "messy.py")
+    result = run_format("messy.py", project, cwd=project / "src")
+    assert result.returncode == 0, result.stderr
+    assert source.read_text() == TIDY
+
+
+def test_format_python_skips_a_file_outside_the_project(tmp_path, project):
+    # A scratchpad script: lint it can't fix must not block, and it's untouched.
+    scratch = tmp_path / "Temp" / "claude" / "scratchpad" / "update_notes.py"
+    scratch.parent.mkdir(parents=True)
+    scratch.write_text("x=[1,2 ,3]\nprint(undefined_name)\n")
+    result = run_format(scratch, project)
+    assert_allowed(result)
+    assert scratch.read_text() == "x=[1,2 ,3]\nprint(undefined_name)\n"
+
+
+def test_format_python_skips_a_dot_dot_escape_out_of_the_project(tmp_path, project):
+    outside = messy(tmp_path / "outside" / "messy.py")
+    result = run_format(f"{project}/src/../../outside/messy.py", project)
+    assert_allowed(result)
+    assert outside.read_text() == MESSY
+
+
+def test_format_python_skips_a_relative_escape_out_of_the_project(tmp_path, project):
+    outside = messy(tmp_path / "outside" / "messy.py")
+    result = run_format("../outside/messy.py", project, cwd=project)
+    assert_allowed(result)
+    assert outside.read_text() == MESSY
+
+
+def test_format_python_skips_a_sibling_sharing_the_project_prefix(tmp_path, project):
+    # "po-agent-old" starts with "po-agent" as text but is another folder.
+    sibling = messy(tmp_path / "po-agent-old" / "messy.py")
+    result = run_format(sibling, project)
+    assert_allowed(result)
+    assert sibling.read_text() == MESSY
+
+
+def test_format_python_falls_back_to_the_cwd_without_a_project_dir(tmp_path, project):
+    # An empty CLAUDE_PROJECT_DIR counts as unset; the call's cwd is the project.
+    inside = messy(project / "src" / "messy.py")
+    outside = messy(tmp_path / "outside" / "messy.py")
+    assert run_format(inside, None, cwd=project).returncode == 0
+    assert_allowed(run_format(outside, None, cwd=project))
+    assert inside.read_text() == TIDY
+    assert outside.read_text() == MESSY
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows paths ignore case")
+def test_format_python_matches_the_project_in_the_os_case_rules(project):
+    source = messy(project / "src" / "messy.py")
+    result = run_format(Path(str(source).upper()), project)
+    assert result.returncode == 0, result.stderr
+    assert source.read_text() == TIDY
 
 
 # --- stop_quick_check ------------------------------------------------------
