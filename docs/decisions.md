@@ -69,7 +69,7 @@ After `tasks/plan.md` is approved (the freeze point), add a dated entry here for
 ## 3 Dec 2026 - No more B1 seam-2 runs on the test site (Joey, relayed by the advisor: "I don't want to do B1 home testing on test site anymore"; loosens a proof step)
 
 - **What:** Joey: no more B1 seam-2 runs on the test site. 10.10 closes on the offline tests, `check.py`/CI and the seam-2 W4_W5 pass on 8db00bd; `test_safety` and `test_run_book` are not run (`test_safety` stopped on its non-`/048` pool-Note precondition, nothing written).
-- **Replacement proof for B1, `mysys/` and booker changes (Safe side, Joey to confirm):** offline tests + CI, then the first live hourly run after Joey moves the `production` tag is checked against its run output.
+- **Replacement proof for B1, `mysys/` and booker changes (Joey: "ok", 3 Dec 2026, relayed by the advisor):** offline tests + CI, then the first live hourly run after Joey moves the `production` tag is checked against its run output.
 - **Kept:** the seam-2 tests stay in the repo (`tests/seam2/`), runnable by hand, not a required step. `SPEC.md` -> Testing Strategy (seam 2 and the Summit `mysys/` line) and `tests/seam2/README.md` say so.
 - **Not changed here:** CLAUDE.md "Now" ("B1 changes are still proven on the test site") and Done means 3 still require B1's seam 2; Joey edits them (or asks a session directly), since a session's peer message can't authorise a CLAUDE.md edit.
 
