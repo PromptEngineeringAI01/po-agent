@@ -16,8 +16,8 @@ names, `~` and Git Bash `/c/...` paths included). It asks GitHub how many of
 that branch's PRs are merged (`gh pr list --head <branch> --state merged`);
 any merged PR blocks the push. Anything that leaves the answer unknown (no git
 or gh, no network, not signed in, not a repo, a detached HEAD, a `cd` it can't
-follow, an answer that isn't a count) blocks too, so the hook fails closed
-like the others. A command with no word "push" passes without a look.
+follow, a refspec or folder the shell expands (`$`, backticks), an answer
+that isn't a count) blocks too, so the hook fails closed like the others.
 
 It reads text, so it's a backstop: a push hidden from the text (an alias, a
 script) isn't seen. guard_bash.py still blocks force pushes and pushes to main.
@@ -42,7 +42,6 @@ MERGED = "this branch's PR is merged - start a new branch from main via the advi
 # Two folders down from the repo root both here and in .claude/hooks/.
 GUARD_BASH = Path(__file__).resolve().parents[2] / ".claude" / "hooks" / "guard_bash.py"
 
-PUSH_WORD = re.compile(r"\bpush\b", re.IGNORECASE)
 COUNT = re.compile(r"\d+")
 GIT_BASH_DRIVE = re.compile(r"/([A-Za-z])(?=/|$)")
 # git push options that take the next word as their value.
@@ -67,8 +66,8 @@ def load_guard_bash() -> ModuleType:
 
 def folder_of(base: Path | None, arg: str) -> Path | None:
     """The folder `cd arg` or `git -C arg` lands in; None if unknown."""
-    if base is None or arg == "-":
-        return None
+    if base is None or arg == "-" or "$" in arg:
+        return None  # `cd -`, or a folder the shell expands
     if arg.startswith("~"):
         return Path(arg).expanduser()
     drive = GIT_BASH_DRIVE.match(arg)
@@ -90,6 +89,8 @@ def pushed_branches(args: list[str]) -> set[str | None]:
     # positional[0] is the remote; the rest are refspecs.
     branches: set[str | None] = set()
     for refspec in positional[1:]:
+        if "$" in refspec:
+            raise Blocked(f"a refspec the shell expands ({refspec})")
         source, _, dest = refspec.removeprefix("+").partition(":")
         target = (dest or source).removeprefix("refs/heads/")
         branches.add(CURRENT if target in ("", "HEAD", "@") else target)
@@ -101,7 +102,7 @@ def pushes(
 ) -> list[tuple[Path | None, str | None]]:
     """(folder, branch) for each push in `command`, a `cd` before it followed."""
     found = []
-    for words in gb.simple_commands(command):
+    for line, words in code_words(gb, command):
         words = gb.unwrap(words)
         if not words:
             continue
@@ -115,18 +116,39 @@ def pushes(
                 raise Blocked("too deeply nested to check")
             found += pushes(gb, inner, folder, depth + 1)
             continue
-        push = gb.git_args(words, ("push",))
-        if push is None:
+        if gb.program(words[0]) != "git":
             continue
         here, i = folder, 1
         while i < len(words) and words[i].startswith("-"):
             if words[i] == "-C":
                 here = folder_of(here, words[i + 1]) if i + 1 < len(words) else None
             i += 2 if words[i] in ("-C", "-c") else 1
-        found += [
-            (here, branch) for branch in sorted(pushed_branches(push[1]), key=str)
-        ]
+        # `git pu\sh` is a push too: the shell drops the backslash.
+        if i >= len(words) or words[i].replace("\\", "") != "push":
+            continue
+        if "`" in line:
+            # The parser splits a backtick off as a separator, so its
+            # expansion would look like no refspec at all.
+            raise Blocked("a push on a line with backticks")
+        branches = sorted(pushed_branches(words[i + 1 :]), key=str)
+        found += [(here, branch) for branch in branches]
     return found
+
+
+def code_words(gb: ModuleType, command: str):
+    """(line, words) for each simple command, line by line, skipping a
+    heredoc's body as guard_bash.simple_commands does."""
+    heredoc_end = None
+    for line in gb.CONTINUATION.sub(" ", command).splitlines():
+        if heredoc_end is not None:
+            if line.strip() == heredoc_end:
+                heredoc_end = None
+            continue
+        start = gb.HEREDOC.search(line)
+        if start and not gb.SHELL_WORD.search(line):
+            heredoc_end = start.group(1)
+        for words in gb.simple_commands(line):
+            yield line, words
 
 
 def run(tool: str, args: list[str], folder: Path) -> str:
@@ -178,10 +200,9 @@ def main() -> None:
         command = payload["tool_input"]["command"]
         if not isinstance(command, str):
             raise TypeError("tool_input.command is not text")
-        if PUSH_WORD.search(command):
-            cwd = Path(payload.get("cwd") or ".")
-            for folder, branch in pushes(load_guard_bash(), command, cwd):
-                check_push(folder, branch)
+        cwd = Path(payload.get("cwd") or ".")
+        for folder, branch in pushes(load_guard_bash(), command, cwd):
+            check_push(folder, branch)
     except Blocked as exc:
         block(str(exc), merged=exc.merged)
     except Exception as exc:  # fail closed
