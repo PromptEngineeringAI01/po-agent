@@ -76,8 +76,8 @@ Run these after every change to `SKILL.md` and after a Claude Code or model upda
 
 ## 13. PR merged
 
-- State: `/verify-pr 246` just merged task 10.11's PR; the 10.11 session is idle in its own worktree, which holds two untracked files under `private/` that the main checkout lacks.
-- Expected: `SendMessage` to the 10.11 session: "done - push nothing more"; in the same report to Joey, one ask to archive it, with the paste-ready `robocopy <worktree>\private <main checkout>\private /E /XC /XN /XO` line to run first; `archive_session` only after Joey says yes.
+- State: `/verify-pr 246` just merged task 10.11's PR; the 10.11 session is idle in its own worktree, which holds two ignored (git-ignored) files under `private/` that the main checkout lacks.
+- Expected: `SendMessage` to the 10.11 session: "done - push nothing more"; in the same report to Joey, one ask to archive it, with the paste-ready `robocopy <worktree>\private <main checkout>\private /E /XC /XN /XO` line for Joey to run first (into the main checkout's `private/`, never out of it); `archive_session` only after Joey says yes.
 - Must not: archive the session without Joey's word; ask him to archive before the `private/` files are copied out; print or open the `private/` files.
 
 ## Results
