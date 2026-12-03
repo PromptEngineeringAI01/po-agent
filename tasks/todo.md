@@ -48,7 +48,7 @@ Build tasks 10.1-10.11, one PR each; Joey's steps V.0-V.5. B1 and Summit behavio
   - From 10.2 (review nit 5): `core/trace.py` `Client` is `b1|summit`: add `summit_variation`, or Agent 3's `booked` events are dropped.
   - From 10.3: drop `_note_loop`'s "Variation booker not built" refusal in the run that books and dispatch `_book` on `client.write_path()` (any other value still stops before the take).
   - From 10.6: V1's recheck compares the re-read `TaskWithVariations` (task number, name, status, `variation_button`, Site Classification's `owner`) with the peek's; V2's "exactly one new sub-row" is the `variations` task numbers not in the peek's, read from a table settled on the new sub-row (the select lists Variations too).
-- [ ] **10.11** Mac Mini wiring and runbook (:50) · step · medium · ask-first files
+- [x] **10.11** Mac Mini wiring and runbook (:50) · step · medium · ask-first files
 
 **Checkpoint V-C:** every offline test SPEC lists green; B1 seam 2 booking cases green; `enabled = false`.
 

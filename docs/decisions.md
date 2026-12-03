@@ -66,6 +66,18 @@ Source of truth for decisions behind `docs/intent.md`, `SPEC.md` (MVP) and `docs
 
 After `tasks/plan.md` is approved (the freeze point), add a dated entry here for every change to what the agent does in MySys or prints in its run output, and for anything that loosens a safety control, in the same commit as the `SPEC.md` changes (`tasks/plan.md` only when a task's plan changes; 5 Nov 2026). Tightening a dev-tooling rule needs only a clear commit message (24 Oct 2026, below).
 
+## 3 Dec 2026 - Agent 3 on the Mac Mini wrapper, plist and status (task 10.11; carries out 30 Nov 2026, Agent 3: Summit variations, The run; Joey: "Start 10.11", relayed by the advisor; loosens nothing)
+
+- **What:** `scripts/macmini-run.sh <mode> live summit_variation` runs Agent 3 as a third client beside B1 and Summit: `--client summit_variation`; `enabled` read on `origin/main` from `config/live.toml` and `config/clients/summit_variation.toml` (either false: no run, exit 0); alert issues `po-agent alert summit_variation <run_id>`; its own Healthchecks check; its own Playwright browsers folder and kill pattern. New plist `scripts/au.com.prompteng.po-agent.summit_variation.plist` at :50, 07:50-17:50 Monday-Friday Perth, loaded only at V.5. `scripts/macmini_status.py` gains Agent 3's row. `docs/macmini-setup.md` section 14 (V.1-V.5) and `docs/ops-runbook.md` entries. `enabled = false` and the caps are untouched.
+- **Unchanged:** B1's and Summit's runs (their wrapper tests are untouched and pass). The wrapper's Summit-only `summit.toml` read became "a named client's own file", the same read for Summit.
+- **Status test change:** the status tests' generated good day gains Agent 3's :50 runs, the live-table test names three rows, and the one-run-is-not-a-repeat test gains an earlier Agent 3 run (its own `test:` commit).
+- **Safe side, Joey to confirm:**
+  - The shared wrapper is extended; no new script.
+  - Agent 3 skips the GitHub heartbeat, which keeps meaning "B1 ran"; its Healthchecks check is its watch.
+  - The shared `runs.log` and `launchd.log` are told apart by the header line (`... macmini-run.sh run live summit_variation`).
+  - Names by analogy with Summit: Keychain item `healthchecks_ping_url_summit_variation`, env `PO_AGENT_HEALTHCHECKS_PING_URL_SUMMIT_VARIATION`, browsers `$HOME/Library/Caches/ms-playwright-summit_variation`, kill pattern `ms-playwright-summit_variation/` (it can't match Summit's `ms-playwright-summit/` or B1's `ms-playwright/`, nor theirs it; a test proves each way).
+  - Agent 3's row is in the status table now: from the tag move that brings it until V.5 loads its job and it first runs, status says `summit_variation` ATTENTION (job not loaded, no run found). Expected, and the runbook says so; hiding the row would hide a job that should be running once loaded.
+
 ## 3 Dec 2026 - No more B1 seam-2 runs on the test site (Joey, relayed by the advisor: "I don't want to do B1 home testing on test site anymore"; loosens a proof step)
 
 - **What:** Joey: no more B1 seam-2 runs on the test site. 10.10 closes on the offline tests, `check.py`/CI and the seam-2 W4_W5 pass on 8db00bd; `test_safety` and `test_run_book` are not run (`test_safety` stopped on its non-`/048` pool-Note precondition, nothing written).

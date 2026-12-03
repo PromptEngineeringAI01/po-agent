@@ -56,6 +56,11 @@ class Client:
 CLIENTS = (
     Client("b1", None, "au.com.prompteng.po-agent"),
     Client("summit", "summit", "au.com.prompteng.po-agent.summit"),
+    Client(
+        "summit_variation",
+        "summit_variation",
+        "au.com.prompteng.po-agent.summit_variation",
+    ),
 )
 
 RUNS_LOG = Path.home() / "Library" / "Logs" / "po-agent" / "runs.log"

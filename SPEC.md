@@ -111,7 +111,7 @@ Supervised demo:     uv run po-agent demo --site test --headed [--until-check]  
 Secrets pre-flight:  uv run po-agent preflight --site test|live [--client b1|summit|summit_variation]   secret names and ok / not set / malformed / store unavailable, never values; no login, no network; exit 2 if any is not ok (decisions, 20 Nov 2026, secrets pre-flight)
 Link probe:          uv run po-agent demo --site test --probe-link   opens Choose Project, searches, snapshots, selects nothing (decisions, 28 Oct 2026)
 Laptop extras:       --headed (watch the browser), --slow-mo 500, --detailed-log (JSON lines in logs/)
-Mac Mini (poagent):  scripts/macmini-run.sh run|spike|decide-only test|live [summit]   site required; fetch, enabled from config/<site>.toml (and Summit's client file) on main, production tag, sync, run, log, alert
+Mac Mini (poagent):  scripts/macmini-run.sh run|spike|decide-only test|live [summit|summit_variation]   site required; fetch, enabled from config/<site>.toml (and the named client's own file) on main, production tag, sync, run, log, alert
 Live (Joey only):    on the Mac Mini, through the wrapper or launchd (`run live`); never from the laptop, never by Claude (Must never #3)
 Mac Mini run now:    launchctl kickstart gui/$(id -u)/au.com.prompteng.po-agent   (Summit's job: au.com.prompteng.po-agent.summit)
 Mac Mini status:     cd ~/po-agent && uv run --no-sync scripts/macmini_status.py   read-only, per client: job loaded, last run, today's slots vs runs.log, ALERT kinds, NOTE outcome + reason counts, a reason repeated in every run (needs a person); overall OK exit 0 / ATTENTION exit 1; never a Note ID (docs/ops-runbook.md section 2a)
