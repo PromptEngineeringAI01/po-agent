@@ -56,11 +56,11 @@ Build tasks 10.1-10.11, one PR each; Joey's steps V.0-V.5. B1 and Summit behavio
 **V-D Live, Joey** (each with its decisions entry; plan -> Joey's live steps V.1-V.5)
 - [ ] **V.1** Agent 3's secrets, pre-flight, My Notes empty · by hand
 - [ ] **V.2** Kill-switch PR, tag move, the spike (A3-4: a Note A and a Note B listed) · by hand
-  - [x] Precondition (10.10 review, Important 1): Joey's guard PR spares `unassign` for `open_stage_owner` (screen-map rows 19, 38). Done 3 Dec 2026: PR 248 spares an owner reading exactly "Unassigned" (decisions, 3 Dec 2026, Agent 3 guard: stage owner and sub-row arrow).
+  - [x] Precondition (10.10 review, Important 1): Joey's guard PR spares `unassign` for `open_stage_owner` (screen-map rows 19, 38). Done 3 Dec 2026, on main (PR 248; reaches live with V.2's tag move): the guard spares an owner reading exactly "Unassigned" (decisions, 3 Dec 2026, Agent 3 guard: stage owner and sub-row arrow).
   - Joey confirms `max_peeks_per_run` (10.2's draft is 5 jobs, about 10 Notes; review nit 1).
 - [ ] **V.3** Decide-only, every NOTE line read · by hand
 - [ ] **V.4** Booking run, cap 1, watched, each write checked in MySys · by hand
-  - [x] Precondition: V.2's (the owner "Unassigned" guard spare) and the sub-row's text arrow, both done by PR 248 (3 Dec 2026).
+  - [x] Precondition: V.2's (the owner "Unassigned" guard spare) and the sub-row's text arrow, both done 3 Dec 2026, on main (PR 248; reaches live with V.2's tag move).
   - See on live: a new Variation's Active Stage owner reading exactly "Unassigned" (rows 19, 38; not yet seen live), the sub-row's arrow (V1 stops before Submit when an existing sub-row reads otherwise), live's Note control, the filed PDF name, and where the PDF link sits in the Variation detail.
 - [ ] **V.5** launchd job and Healthchecks check, first hourly run watched · by hand
 

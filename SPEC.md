@@ -255,7 +255,7 @@ Never print or log a secret, the environment, cookies or browser storage state. 
 
 ## MySys screen rules
 
-What the driver and booker do on each screen, built from `docs/screen-map.md` v1.3 (row numbers below). Every screen the MVP uses is mapped.
+What the driver and booker do on each screen, built from `docs/screen-map.md` v1.17 (row numbers below). Every screen the MVP uses is mapped.
 
 **Windows and locators**
 - Every locator is scoped to its floating window, found by its heading: `Note <note id> - …` (a pln appears in it after linking), the project heading starting `<pln> `, `Create New Task`, `Hold Task: <task no>`. Minimised windows stay in the page, so an unscoped locator can match a hidden copy.
@@ -828,7 +828,7 @@ On PROCEED in `run`:
   - **Note:** Note B's body.
   - Every field read back before **Submit** (also PO Contact "Choose...", no box ticked and the PDF once in the whole form); any mismatch is `WRITE_NOT_STARTED` before the first Submit.
 - **V2, read back the Variation:** after Submit, once two reads of the Tasks table agree, the table holds exactly one new Variation sub-row under that task (a task number not there at the peek), Lodged By Agent 3, Task Creator as read; its detail (opened from its details row's Task Creator cell) shows the PO Number, the Note (whitespace-collapsed) and the PDF in Client Documents (Summit's `-`/`_` file-name rule; the code counts it once among the detail window's links). Else `ACCURACY_BREACH`.
-- **V3, the stage owner:** open the new Variation; under Active Stage, its owner button as it reads (the guard's value; the middle one: the date button and **Complete** are never pressed); in "Assign Stage Owner for Stage", **Assign Stage to** = the option whose name before its last ` (` is exactly the owner (an option is "Name (Role)"; Site Classification: the task's Owner; Residential Analysis: `Benson Hui`), exactly one option, read back chosen; Pool (it must read `--- Select Pool ---`), Attach client file and Note left as they are (Joey: "ok"); Submit; read back the Active Stage owner. A new Variation's owner reading "Unassigned" is refused by the guard's denylist after the Submit (a partial write) until Joey's guard PR spares it.
+- **V3, the stage owner:** open the new Variation; under Active Stage, its owner button as it reads (the guard's value; the middle one: the date button and **Complete** are never pressed); in "Assign Stage Owner for Stage", **Assign Stage to** = the option whose name before its last ` (` is exactly the owner (an option is "Name (Role)"; Site Classification: the task's Owner; Residential Analysis: `Benson Hui`), exactly one option, read back chosen; Pool (it must read `--- Select Pool ---`), Attach client file and Note left as they are (Joey: "ok"); Submit; read back the Active Stage owner. A new Variation's owner reading exactly "Unassigned" is spared by the guard for `open_stage_owner` (Guard additions; decisions, 3 Dec 2026, Agent 3 guard: stage owner and sub-row arrow); V.4 shows it on live.
 - **V4, Note A:** found again, "Assignee:" still Agent 3; Send Email unticked; Link to the pln; **Solved** (B1's W4 and W5 read-backs, Solved by Agent 3).
 - **V5, Note B:** found again, "Assignee:" still Agent 3; Send Email unticked; user list `Benson Hui` (exactly once in the list), pool list `--Select Pool--`; Assign; read back "Assignee:" Benson Hui and the new "User Assigned" log line. Nothing else (Joey: "just close it").
 - No trace `booked` event (the hold re-check reads Compaction Test holds only).
