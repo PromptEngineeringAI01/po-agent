@@ -60,7 +60,12 @@ from po_agent.core.models import VariationSubRow as SubRow
 from po_agent.core.runlog import RunLog
 from po_agent.mysys import booking, driver, wait
 from po_agent.mysys import tasks as task_table
-from po_agent.mysys.guard import LABEL_TARGETS, STAGE_OWNER_BINDING, ActionGuard
+from po_agent.mysys.guard import (
+    LABEL_TARGETS,
+    STAGE_OWNER_BINDING,
+    ActionGuard,
+    Refused,
+)
 
 NEW_VARIATION = "New Variation"
 SAME_AS_PROJECT = "Same as Project"
@@ -147,6 +152,7 @@ def variation(
             guard, page, *login, proceed.pln, proceed.internal_no, project_rule, names
         )
         recheck(tasks, task)
+        check_sub_rows(guard, project, task)
         form = open_variation_form(guard, page, project, task.task_no)
         creator = variation_creator(form)
         if creator != task.task_creator or creator.strip() in NOT_A_CREATOR:
@@ -384,18 +390,44 @@ def variation_detail_window(page: Page, variation_no: str) -> Locator:
     )
 
 
+def _detail_cell(
+    project: Locator, variation_no: str, creator: str
+) -> tuple[Locator, Locator]:
+    """A Variation sub-row's header row and its details row's Task Creator
+    cell, the one V2 opens."""
+    header = _rows(
+        project, rf"(?:Variation\s+)?\({re.escape(variation_no)} Variation\)"
+    )
+    details = header.locator("xpath=following-sibling::tr[1]")
+    return header, details.get_by_role("cell", name=creator, exact=True)
+
+
+def check_sub_rows(
+    guard: ActionGuard, project: Locator, task: TaskWithVariations
+) -> None:
+    """Before the form opens: each sub-row the task already has (its details
+    read) is found once and its detail cell allowed by the guard (read
+    only), as V2 will find and open the new one; else WriteNotStarted.
+    Safe side (review of 10.10): a sub-row's text the guard can't read (an
+    arrow drawn as text) stops here, not after the Submit."""
+    for sub in task.variations:
+        if not sub.task_creator:
+            continue  # details unread: nothing for V2 to compare
+        header, cell = _detail_cell(project, sub.task_no, sub.task_creator)
+        if header.count() != 1 or isinstance(
+            guard.vet("open_variation_detail", project, cell), Refused
+        ):
+            raise WriteNotStarted("Variation row not as V2 reads it", field="task")
+
+
 def open_variation_detail(
     guard: ActionGuard, page: Page, project: Locator, variation_no: str, creator: str
 ) -> Locator:
     """The Task Creator cell of the Variation's own details row (never its
     header row, which holds Cancel and Hold); returns its detail window."""
-    header = _rows(
-        project, rf"(?:Variation\s+)?\({re.escape(variation_no)} Variation\)"
-    )
+    header, cell = _detail_cell(project, variation_no, creator)
     if header.count() != 1:
         raise PartialWrite("Variation row not found once")
-    details = header.locator("xpath=following-sibling::tr[1]")
-    cell = details.get_by_role("cell", name=creator, exact=True)
     guard.act("open_variation_detail", project, cell)
     window = variation_detail_window(page, variation_no)
     if not _shows(window, wait.LOAD_TIMEOUT_MS):
