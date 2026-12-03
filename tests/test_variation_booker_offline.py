@@ -57,8 +57,9 @@ from po_agent.core.errors import (
     UnexpectedScreen,
     WriteNotStarted,
 )
-from po_agent.core.models import VariationSubRow
+from po_agent.core.models import TaskWithVariations, VariationSubRow
 from po_agent.mysys import booking, driver, variation
+from po_agent.mysys import tasks as task_table
 from po_agent.mysys.guard import STAGE_OWNER_BINDING, ActionGuard
 
 # Local fakes: every MySys wait short (tests/fakes/browser.py).
@@ -125,6 +126,7 @@ def fake_project(
     stage_options: list[str] | None = None,
     owner_before: str = "Fake Admin",
     owner_after: str | None = None,
+    arrow_as_text: bool = False,
 ) -> str:
     """The project window, New Variation (hidden until the task's Variation)
     and, after its Submit, `new_rows` Variation sub-rows 300 ms later.
@@ -138,7 +140,10 @@ def fake_project(
     Task Creator `row_creator`. The detail shows what was submitted unless
     `detail` names another po_number, notes or files. The dialog's options
     are `stage_options`; its Submit makes the owner the chosen name, or
-    `owner_after`; before it the Active Stage owner reads `owner_before`."""
+    `owner_after`; before it the Active Stage owner reads `owner_before`.
+    `arrow_as_text`: the older sub-row's arrow is a "↳" in its text, not an
+    icon (live not yet mapped; review of 10.10)."""
+    arrow = "<span>↳</span>" if arrow_as_text else '<i class="icon-share-alt"></i>'
     data = json.dumps(
         {
             "mangle": mangle,
@@ -176,7 +181,7 @@ def fake_project(
   <div id="tasks"><table><tbody id="task_rows">
     <tr><td><span>({TASK})</span> <span>| Residential Analysis</span> <button onclick="openForm()">Variation</button><button>Unassign</button></td></tr>
     <tr>{details_cells("Fake Admin", OWNER, "Certification Passed")}</tr>
-    <tr><td><i class="icon-share-alt"></i> <span class="badge">Variation</span> <span>({OLDER} Variation)</span> <button>Unassign</button></td></tr>
+    <tr><td>{arrow} <span class="badge">Variation</span> <span>({OLDER} Variation)</span> <button>Unassign</button></td></tr>
     <tr id="older_details">{details_cells("Fake Admin", OWNER, "Certification Passed")}</tr>
     <tr><td><span>(tsk_300003)</span> <span>| Site Classification &amp; Footing Details</span> <button>Cancel</button><button>Unassign</button><button>Hold</button></td></tr>
     <tr>{details_cells("Fake Admin", "Punit Kerai", "Inspection Analysis")}</tr>
@@ -421,6 +426,34 @@ def test_a_form_without_po_number_is_write_not_started_before_any_field_is_set(
 
 
 # --- V2: Submit, the one new sub-row and its detail ---------------------------
+
+
+# --- V1: the task's existing sub-rows as V2 will read its new one -------------
+
+
+def task_as_read(project: Locator) -> TaskWithVariations:
+    tasks = task_table.tasks_with_variations(driver.task_rows(project))
+    return next(task for task in tasks if task.task_no == TASK)
+
+
+def test_existing_sub_rows_read_as_v2_will_read_the_new_one(page, guard):
+    project = project_of(page)
+
+    variation.check_sub_rows(guard, project, task_as_read(project))
+
+    assert guard.history == []
+
+
+def test_a_sub_row_v2_could_not_open_is_write_not_started_before_the_form(page, guard):
+    project = project_of(page, arrow_as_text=True)
+    task = task_as_read(project)
+    assert [sub.task_no for sub in task.variations] == [OLDER]  # the peek reads it
+
+    with pytest.raises(WriteNotStarted):
+        variation.check_sub_rows(guard, project, task)
+
+    assert guard.history == []
+    assert page.locator("#form").is_hidden()
 
 
 def test_v2_submits_once_and_finds_the_one_new_variation_sub_row(page, guard):
