@@ -30,14 +30,12 @@ HOOKS = ROOT / ".claude" / "hooks"
 HOOK_NAMES = (
     "protect_paths",
     "guard_bash",
+    "guard_merged_push",
     "guard_browser",
     "format_python",
     "stop_quick_check",
 )
 SETTINGS = ROOT / ".claude" / "settings.json"
-# guard_bash's parser fix (decisions, 3 Dec 2026, guard_bash parser): Joey
-# applies it to .claude/hooks/ by hand; until then the tests run this copy.
-GUARD_BASH_PROPOSED = ROOT / "tasks" / "guard-bash-parser" / "guard_bash.py"
 
 LIVE_HOST = "prompt.mysys.com.au"
 TEST_URL = "https://test-prompt.mysys.com.au/index.php?option=com_cweb"
@@ -61,9 +59,6 @@ def no_outer_git_env(monkeypatch):
 
 
 def hook_path(name: str) -> Path:
-    """The hook's file: guard_bash's proposed copy while there is one."""
-    if name == "guard_bash" and GUARD_BASH_PROPOSED.is_file():
-        return GUARD_BASH_PROPOSED
     return HOOKS / f"{name}.py"
 
 

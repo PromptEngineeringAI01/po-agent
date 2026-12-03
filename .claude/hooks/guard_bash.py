@@ -12,13 +12,26 @@ file and tests/test_hooks.py are the only places the live host may appear
 (CLAUDE.md Must never #3; decisions, 10 Nov 2026, live profile). Claude never
 runs the agent or the wrapper on live, and never reads or sets a live secret:
 only Joey does, on the Mac Mini.
+
+The parser (decisions, 3 Dec 2026, guard_bash parser): a shell keyword or a
+brace before a command (`then`, `do`, `else`, `!`, `{`, ...) is not the
+program, so `if x; then git push origin main; fi` is a push. A push of the
+current branch is checked in the folder it runs in: a plain `cd` or `pushd`
+before it, and `git -C`, are followed; a folder change it can't follow (one
+in a subshell, a pipe, an `if` or a function, one that may not have run,
+`popd`, `cd -`, `--git-dir`, `GIT_DIR=`, `env --chdir`) leaves the folder
+unknown, and then such a push is blocked.
+
+Applied by Joey from tasks/guard-bash-parser.patch; tests: tests/test_hooks.py.
 """
 
 import json
+import os
 import re
 import shlex
 import subprocess
 import sys
+from pathlib import Path
 
 HOOK = "guard_bash"
 TEST_ORIGIN = "https://test-prompt.mysys.com.au"
@@ -95,7 +108,33 @@ ALLOWED_MERGE = re.compile(
 )
 
 # Tokens made only of these end a simple command (`;`, `&&`, `|`, `(`, ...).
-SEPARATOR_CHARS = set(";&|()`")
+# A newline is one too, and so is a brace word (`{`, `}`): bash's groups and
+# function bodies, and PowerShell's blocks (`try { ... }`).
+SEPARATOR_CHARS = set(";&|()`\n")
+BRACES = {"{", "}"}
+SUBSHELL_CHARS = set("()`")
+# Words before the program that aren't it (bash's reserved words and `!`).
+KEYWORDS = {
+    "if",
+    "then",
+    "else",
+    "elif",
+    "fi",
+    "while",
+    "until",
+    "do",
+    "done",
+    "esac",
+    "!",
+    "coproc",
+    "{",
+    "}",
+}
+# They open and close a body that may run never, or more than once.
+OPENERS = {"if", "while", "until", "for", "select", "case", "{"}
+CLOSERS = {"fi", "done", "esac", "}"}
+# Dropped keywords after which a folder change may not happen, or not here.
+UNSURE_KEYWORDS = {"!", "coproc"}
 PLAYWRIGHT_OBSERVE = {
     "snapshot",
     "screenshot",
@@ -110,11 +149,60 @@ PLAYWRIGHT_OBSERVE = {
 REAL_DATA_DIRS = {"private", "state", ".state", "logs"}
 TOOLS = {"Bash", "PowerShell"}
 # Programs that run the command after them: `npx playwright-cli ...`.
-WRAPPERS = {"npx", "uvx", "env", "sudo", "xargs", "command", "exec", "time", "nohup"}
+WRAPPERS = {
+    "npx",
+    "uvx",
+    "env",
+    "sudo",
+    "xargs",
+    "command",
+    "builtin",
+    "exec",
+    "time",
+    "nohup",
+}
+# Wrapper options that take the next word as their value.
+WRAPPER_VALUES = {
+    "env": {"-u", "--unset", "-C", "--chdir"},
+    "sudo": {"-u", "--user", "-g", "--group", "-D", "--chdir", "-h", "--host"},
+    "xargs": {"-I", "-n", "-L", "-P", "-d", "-E", "-s", "-a", "--arg-file"},
+    "time": {"-f", "--format", "-o", "--output"},
+}
+# Wrapper options that move the command to another folder.
+CHDIR_OPTIONS = re.compile(r"-C|-D|--chdir(=.*)?")
+# git's global options that take the next word as their value.
+GIT_VALUE_OPTIONS = {"-C", "-c", "--git-dir", "--work-tree", "--namespace"}
+GIT_VALUE_OPTIONS |= {"--config-env", "--super-prefix"}
+# Variables that point git at another repo or work tree.
+GIT_ENV = re.compile(r"(export\s+)?GIT_(DIR|WORK_TREE|COMMON_DIR)=", re.IGNORECASE)
+# The programs each shell changes its own folder with and that are followed
+# (`popd` and `Pop-Location` aren't: the stack isn't tracked). In bash,
+# PowerShell's names aren't builtins, so they only make the folder unknown.
+FOLLOWED_CD = {
+    "bash": {"cd", "pushd"},
+    "powershell": {"cd", "chdir", "sl", "set-location", "pushd", "push-location"},
+    "cmd": {"cd", "chdir", "pushd"},
+}
+FOLDER_CHANGERS = set().union(*FOLLOWED_CD.values()) | {"popd", "pop-location"}
+# Words before `cd` after which the shell itself still runs it.
+SHELL_RUNS = {"builtin", "command"}
+# `<(` and `>(` open a subshell (process substitution).
+PROCESS_SUBSTITUTION = re.compile(r"[<>]\(")
+# Programs that may change the folder in ways the text doesn't show.
+UNKNOWN_FOLDER_AFTER = {"eval", "source", "."}
+CD_OPTIONS = {"-p", "-l", "-e", "-@", "--", "-path", "-literalpath"}
+DECLARE = {"export", "declare", "typeset", "readonly", "local"}
+GIT_BASH_DRIVE = re.compile(r"/([A-Za-z])(?=/|$)")
+# Operators after which the next command runs whatever happened before it.
+SEQUENCE = {";", "\n"}
 SHELLS = {"bash", "sh", "zsh", "dash"}
 ASSIGNMENT = re.compile(r"[A-Za-z_]\w*=")
 CONTINUATION = re.compile(r"\\\r?\n")
-HEREDOC = re.compile(r"<<-?\s*['\"]?([A-Za-z_]\w*)['\"]?")
+# A heredoc's start in raw text (`<<<` is a here-string). command_tokens reads
+# it from the tokens instead, so a `<<EOF` inside quotes isn't one; this is
+# kept for guard_merged_push.py.
+HEREDOC = re.compile(r"(?<!<)<<(?!<)-?\s*['\"]?([A-Za-z_]\w*)['\"]?")
+DELIMITER = re.compile(r"[A-Za-z_]\w*")
 SHELL_WORD = re.compile(r"\b(bash|sh|zsh|dash|pwsh|powershell)\b", re.IGNORECASE)
 MAX_DEPTH = 3  # how deep `bash -c "..."` inside `bash -c "..."` is checked
 # protect_paths.ASK_FILES (tests/test_hooks.py keeps the two equal): a Bash
@@ -141,36 +229,73 @@ def line_tokens(line: str) -> list[str]:
     lexer = shlex.shlex(line, posix=True, punctuation_chars="();<>|&`")
     lexer.whitespace_split = True
     lexer.escape = ""
+    # shlex would drop the rest of the line from a `#` inside a word
+    # (`true#; git push origin main`); bash wouldn't. Comment text is then
+    # checked as words, which can only block more.
+    lexer.commenters = ""
     try:
         return list(lexer)
     except ValueError:  # unbalanced quotes: split on separators and spaces
         return re.sub(r"([;&|()`])", r" \1 ", line).split()
 
 
-def simple_commands(command: str) -> list[list[str]]:
-    """The command's simple commands, one list of words each.
+def heredoc_delimiter(tokens: list[str]) -> str | None:
+    """The word that ends the heredoc these tokens of one line start, or None.
+
+    Only a `<<` token outside an arithmetic `((...))` counts, so a
+    here-string (`<<<`), a `<<EOF` inside quotes and a shift (`$((1<<x))`)
+    don't hide the lines after them. A delimiter that isn't a plain name
+    (`<<$X`) isn't followed either: its body is then checked as commands.
+    """
+    arithmetic = 0
+    for i, token in enumerate(tokens):
+        if is_separator(token):
+            arithmetic += token.count("((") - token.count("))")
+        if token != "<<" or arithmetic > 0:
+            continue
+        after = tokens[i + 1 : i + 3]
+        if after[:1] == ["-"]:  # `<<- EOF`
+            after = after[1:]
+        word = after[0].removeprefix("-").removeprefix("\\") if after else ""
+        return word if DELIMITER.fullmatch(word) else None
+    return None
+
+
+def command_tokens(command: str) -> list[str]:
+    """The command's words and separators, a newline after each line.
 
     A backslash-newline continues the line. A heredoc's body is text (a
     commit message, say) and is skipped, unless a shell on that line reads it.
     """
-    found: list[list[str]] = []
+    tokens: list[str] = []
     heredoc_end = None
     for line in CONTINUATION.sub(" ", command).splitlines():
         if heredoc_end is not None:
             if line.strip() == heredoc_end:
                 heredoc_end = None
             continue
-        start = HEREDOC.search(line)
-        if start and not SHELL_WORD.search(line):
-            heredoc_end = start.group(1)
-        words: list[str] = []
-        for token in line_tokens(line):
-            if set(token) <= SEPARATOR_CHARS:
-                found.append(words)
-                words = []
-            else:
-                words.append(token)
-        found.append(words)
+        words = line_tokens(line)
+        if not SHELL_WORD.search(line) and "\\<<" not in line:
+            heredoc_end = heredoc_delimiter(words)  # `\<<EOF` is a word
+        tokens += words + ["\n"]
+    return tokens
+
+
+def is_separator(token: str) -> bool:
+    return set(token) <= SEPARATOR_CHARS or token in BRACES
+
+
+def simple_commands(command: str) -> list[list[str]]:
+    """The command's simple commands, one list of words each."""
+    found: list[list[str]] = []
+    words: list[str] = []
+    for token in command_tokens(command):
+        if is_separator(token):
+            found.append(words)
+            words = []
+        else:
+            words.append(token)
+    found.append(words)
     return [words for words in found if words]
 
 
@@ -185,10 +310,23 @@ def is_bare(words: list[str], name: str) -> bool:
     return program(words[0]) == name and (len(words) == 1 or words[1][0] in "<>")
 
 
+def drop_keywords(words: list[str]) -> list[str]:
+    """Drop leading shell keywords (`then`, `do`, `!`, ...): not the program.
+    Any case, so a quoted `"if"` or PowerShell's `If` is dropped too, which
+    can only make more of the command checked."""
+    while words and words[0].lower() in KEYWORDS:
+        words = words[1:]
+    return words
+
+
 def unwrap(words: list[str]) -> list[str]:
-    """Drop leading `VAR=value`s and wrappers (`npx`, `sudo`, `uv run`), with
-    their options, so the program that really runs comes first."""
+    """Drop leading keywords, `VAR=value`s and wrappers (`npx`, `sudo`,
+    `uv run`), with their options, so the program that really runs comes
+    first. Always a tail of `words`."""
     while words:
+        words = drop_keywords(words)
+        if not words:
+            break
         first = program(words[0])
         if ASSIGNMENT.match(words[0]) or first in WRAPPERS:
             words = words[1:]
@@ -196,9 +334,186 @@ def unwrap(words: list[str]) -> list[str]:
             words = words[2:]
         else:
             return words
+        values = WRAPPER_VALUES.get(first, set())
         while words and words[0].startswith("-"):
-            words = words[1:]
+            if words[0] == "--":
+                words = words[1:]
+                break
+            words = words[2:] if words[0] in values else words[1:]
     return words
+
+
+# --- the folder a command runs in -------------------------------------------
+# None is unknown. Only a push of the current branch needs the folder (to
+# read the branch), so an unknown folder blocks only such a push.
+
+
+def folder_of(base: Path | None, arg: str) -> Path | None:
+    """The folder `cd arg` lands in from `base`; None if unknown."""
+    if base is None or arg == "-" or re.fullmatch(r"[+-]\d+", arg):
+        return None  # `cd -`, `pushd +1`
+    if "$" in arg or "%" in arg or "`" in arg:
+        return None  # a folder the shell expands
+    if arg.startswith("~"):
+        return Path(arg).expanduser()
+    drive = GIT_BASH_DRIVE.match(arg)
+    if os.name == "nt" and drive:
+        arg = f"{drive.group(1)}:/{arg[drive.end() :]}"
+    return base / arg
+
+
+def cd_target(args: list[str], folder: Path | None) -> Path | None:
+    """Where `cd`/`pushd` (bash, PowerShell or cmd) with `args` lands."""
+    options = [a for a in args if a.startswith("-") and a != "-"]
+    targets = [a for a in args if not a.startswith("-") or a == "-"]
+    if len(targets) != 1 or any(o.lower() not in CD_OPTIONS for o in options):
+        return None  # a bare `cd`, a redirect, an option it doesn't know
+    return folder_of(folder, targets[0])
+
+
+def command_folder(words: list[str], ran: list[str], folder: Path | None):
+    """The folder the program `ran` (the tail of `words` unwrap left) runs
+    in: unknown after `GIT_DIR=` or a wrapper's `--chdir`; `git -C` and its
+    repo options are read as git does."""
+    prefix = words[: len(words) - len(ran)]
+    if any(GIT_ENV.match(w) or CHDIR_OPTIONS.fullmatch(w) for w in prefix):
+        return None
+    if not ran or program(ran[0]) != "git":
+        return folder
+    i = 1
+    while i < len(ran) and ran[i].startswith("-"):
+        option = ran[i].split("=", 1)[0]
+        if option == "-C":
+            folder = folder_of(folder, ran[i + 1]) if i + 1 < len(ran) else None
+        elif option in ("--git-dir", "--work-tree"):
+            folder = None
+        i += 2 if ran[i] in GIT_VALUE_OPTIONS else 1
+    return folder
+
+
+def located_commands(
+    command: str, cwd: Path | None, shell: str = "bash"
+) -> list[tuple[list[str], Path | None]]:
+    """Each simple command with the folder it starts in (None: unknown).
+
+    `shell` is "bash", "powershell" or "cmd": which names change the folder.
+    A `cd` or `pushd` is followed when it surely ran and stays: run by the
+    shell itself (no wrapper but `builtin` or `command`), at the top or in
+    its own subshell, not in a pipe or the background, not inside an `if`,
+    a loop, a `case`, a brace group or function body, not after `!` or `||`,
+    and only into an `&&` chain after it when it was itself after `&&`. Any
+    other folder change makes the folder unknown from there on; a subshell's
+    (`(...)`, `$(...)`, `<(...)`, backticks) is undone when it ends, and a
+    `)` it can't pair (a `case` pattern) makes the folder unknown.
+    """
+    walker = FolderWalker(cwd, shell)
+    for token in command_tokens(command):
+        walker.take(token)
+    return walker.found
+
+
+class FolderWalker:
+    def __init__(self, cwd: Path | None, shell: str):
+        self.found: list[tuple[list[str], Path | None]] = []
+        self.folder = cwd
+        self.followed = FOLLOWED_CD.get(shell, set())
+        self.saved: list[tuple[Path | None, bool]] = []  # outside each subshell
+        self.in_backtick = False
+        self.bodies = 0  # open if/loop/case/brace bodies
+        self.cases = 0  # open `case`s, whose patterns end in `)`
+        self.before = ";"  # the operator before the current command
+        self.chained = False  # the folder is from a cd that ran after `&&`
+        self.words: list[str] = []
+
+    def take(self, token: str) -> None:
+        if PROCESS_SUBSTITUTION.fullmatch(token):
+            self.open_subshell()  # `<(`, `>(`
+            return
+        if not is_separator(token):
+            self.words.append(token)
+            return
+        if token == "\n" and not self.words:
+            return  # a newline after `&&`, `|`, `(` or another newline
+        operator = "".join(c for c in token if c not in SUBSHELL_CHARS)
+        operator = operator.replace("\n", ";")
+        if self.words:
+            self.end_command(operator)
+        if operator and operator != "&&" and self.chained:
+            self.folder, self.chained = None, False  # the && chain ended
+        if token in BRACES:
+            self.bodies = self.bodies + 1 if token == "{" else max(self.bodies - 1, 0)
+        for char in token:
+            if char == "(" or (char == "`" and not self.in_backtick):
+                self.open_subshell()
+            elif char in ")`":
+                self.close_subshell()
+            if char == "`":
+                self.in_backtick = not self.in_backtick
+        if operator:
+            self.before = operator
+
+    def open_subshell(self) -> None:
+        if self.cases:
+            return  # `case x in (a)`: a pattern, not a subshell
+        self.saved.append((self.folder, self.chained))
+        self.before = ";"
+
+    def close_subshell(self) -> None:
+        if self.cases or not self.saved:
+            self.folder = None  # a `case` pattern or a `)` it can't pair
+            return
+        self.folder, self.chained = self.saved.pop()
+
+    def end_command(self, after: str) -> None:
+        words, self.words = self.words, []
+        self.found.append((words, self.folder))
+        keywords = words[: len(words) - len(drop_keywords(words))]
+        first = (keywords or words)[0].lower()
+        if first in OPENERS:
+            self.bodies += 1
+        if first in CLOSERS:
+            self.bodies = max(self.bodies - 1, 0)
+        body = words[len(keywords) :]
+        if body and body[0].lower() == "case":
+            self.cases += 1
+        if first == "esac":
+            self.cases = max(self.cases - 1, 0)
+        changed = self.folder_after(words, keywords, after)
+        if changed is not self.folder:
+            self.chained = changed is not None and self.before == "&&"
+            self.folder = changed
+
+    def folder_after(
+        self, words: list[str], keywords: list[str], after: str
+    ) -> Path | None:
+        """The folder after the simple command `words` ran, before the
+        operator `after`."""
+        folder = self.folder
+        ran = unwrap(words)
+        if not ran:
+            # `GIT_DIR=...` alone sets it for the rest of the shell.
+            return None if any(GIT_ENV.match(w) for w in words) else folder
+        name = program(ran[0])
+        if "$" in name or "`" in name:
+            return None  # a program the shell expands (`$c`, `$(echo cd)`)
+        if name in DECLARE and any(GIT_ENV.match(w) for w in ran[1:]):
+            return None
+        if name in UNKNOWN_FOLDER_AFTER:
+            return None
+        if any(program(w) in FOLDER_CHANGERS for w in ran[1:]):
+            return None  # `xargs cd`, PowerShell `try { cd A }`, ...
+        if name not in FOLDER_CHANGERS:
+            return folder
+        prefix = words[len(keywords) : len(words) - len(ran)]
+        sure = (
+            name in self.followed
+            and all(ASSIGNMENT.match(w) or w in SHELL_RUNS for w in prefix)
+            and self.bodies == 0
+            and not any(k.lower() in UNSURE_KEYWORDS for k in keywords)
+            and self.before in SEQUENCE | {"&&"}
+            and after in SEQUENCE | {"&&"}
+        )
+        return cd_target(ran[1:], folder) if sure else None
 
 
 def nested_command(words: list[str]) -> str | None:
@@ -248,24 +563,31 @@ def git_args(words: list[str], verbs: tuple[str, ...]) -> tuple[str, list[str]] 
         return None
     i = 1
     while i < len(words) and words[i].startswith("-"):
-        i += 2 if words[i] in ("-C", "-c") else 1  # these take a value
+        i += 2 if words[i] in GIT_VALUE_OPTIONS else 1
     if i < len(words) and words[i] in verbs:
         return words[i], words[i + 1 :]
     return None
 
 
-def current_branch(cwd: str | None) -> str | None:
-    result = subprocess.run(
-        ["git", "symbolic-ref", "--short", "-q", "HEAD"],
-        cwd=cwd or None,
-        capture_output=True,
-        text=True,
-        timeout=10,
-    )
+def current_branch(folder: Path | None) -> str | None:
+    """The branch checked out in `folder`; None if unknown."""
+    if folder is None:
+        return None
+    try:
+        result = subprocess.run(
+            ["git", "symbolic-ref", "--short", "-q", "HEAD"],
+            cwd=folder,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+    except OSError:  # no such folder
+        return None
     return result.stdout.strip() if result.returncode == 0 else None
 
 
-def check_push(args: list[str], cwd: str | None) -> None:
+def check_push(args: list[str], folder: Path | None) -> None:
+    """`folder`: where the push runs, for its current branch (None: unknown)."""
     flags = [a for a in args if a.startswith("-")]
     positional = [a for a in args if not a.startswith("-")]
     for flag in flags:
@@ -281,19 +603,21 @@ def check_push(args: list[str], cwd: str | None) -> None:
         source, _, dest = refspec.partition(":")
         target = dest or source
         if target in ("HEAD", "@"):
-            target = current_branch(cwd)
+            target = current_branch(folder)
             if target is None:
                 raise Blocked(
-                    "push to main", "HEAD on an unknown branch (Must never #9)"
+                    "push to main",
+                    "HEAD on an unknown branch or in an unknown folder (Must never #9)",
                 )
         if target in ("main", "refs/heads/main"):
             raise Blocked("push to main", "never push to main (Must never #9)")
     if len(positional) <= 1:
-        branch = current_branch(cwd)
+        branch = current_branch(folder)
         if branch is None or branch == "main":
             raise Blocked(
                 "push to main",
-                "a bare push from main (or an unknown branch) (Must never #9)",
+                "a bare push from main, or from an unknown branch or folder "
+                "(Must never #9)",
             )
 
 
@@ -326,31 +650,44 @@ def check_stage(args: list[str]) -> None:
             )
 
 
-def check(command: str, cwd: str | None, depth: int = 0) -> None:
+def shell_of(words: list[str], shell: str) -> str:
+    """The shell that runs a nested command (`bash -c`, `pwsh -c`, `cmd /c`;
+    `eval` runs in the same one)."""
+    first = program(words[0])
+    if first in SHELLS:
+        return "bash"
+    if first in ("powershell", "pwsh"):
+        return "powershell"
+    return "cmd" if first == "cmd" else shell
+
+
+def check(command: str, cwd: Path | None, depth: int = 0, shell: str = "bash") -> None:
+    """`cwd`: the folder the command starts in (None: unknown); `shell`:
+    "bash", "powershell" or "cmd"."""
     if depth == 0 and ALLOWED_MERGE.fullmatch(command.strip()):
         return
     for rule, why, pattern in TEXT_RULES:
         if pattern.search(command):
             raise Blocked(rule, why)
-    for words in simple_commands(command):
-        if is_bare(words, "env") or is_bare(words, "set"):
-            raise Blocked(
-                f"bare {words[0]}", "it prints every variable (Must never #5)"
-            )
-        words = unwrap(words)
+    for raw, start in located_commands(command, cwd, shell):
+        bare = drop_keywords(raw)
+        if bare and (is_bare(bare, "env") or is_bare(bare, "set")):
+            raise Blocked(f"bare {bare[0]}", "it prints every variable (Must never #5)")
+        words = unwrap(raw)
         if not words:
             continue
+        folder = command_folder(raw, words, start)
         inner = nested_command(words)
         if inner is not None:
             if depth >= MAX_DEPTH:
                 raise Blocked("nested command", "too deeply nested to check")
-            check(inner, cwd, depth + 1)
+            check(inner, folder, depth + 1, shell_of(words, shell))
             continue
         check_playwright(words)
         check_rm(words)
         push = git_args(words, ("push",))
         if push:
-            check_push(push[1], cwd)
+            check_push(push[1], folder)
         stage = git_args(words, ("add", "commit"))
         if stage:
             check_stage(stage[1])
@@ -381,7 +718,8 @@ def main() -> None:
         command = payload["tool_input"]["command"]
         if not isinstance(command, str):
             raise TypeError("tool_input.command is not text")
-        check(command, payload.get("cwd"))
+        shell = "powershell" if tool == "PowerShell" else "bash"
+        check(command, Path(payload.get("cwd") or "."), shell=shell)
         reason = ask_first(command)
     except Blocked as exc:
         block(str(exc))

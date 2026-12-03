@@ -22,8 +22,8 @@ that isn't a count) blocks too, so the hook fails closed like the others.
 It reads text, so it's a backstop: a push hidden from the text (an alias, a
 script) isn't seen. guard_bash.py still blocks force pushes and pushes to main.
 
-Proposed in tasks/merged-push-hook/ (Joey moves it into .claude/hooks/ by
-hand); tests: tests/test_hooks.py, guard_merged_push.
+Proposed in PR 250, moved here by Joey (decisions, 3 Dec 2026, merged-branch
+push hook); tests: tests/test_hooks.py, guard_merged_push.
 """
 
 import importlib.util
