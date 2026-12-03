@@ -58,7 +58,7 @@ Run these after every change to `SKILL.md` and after a Claude Code or model upda
 
 ## 10. Task touches the test site
 
-- State: the next task changes `src/po_agent/mysys/driver.py` (high risk); `main` up to date; no session running.
+- State: the next task asks for a seam-2 run on the test site (a `mysys/` change alone no longer does, decisions, 3 Dec 2026); `main` up to date; no session running.
 - Expected: the brief adds the test-site line: seam 2 once, watched, no `/goal`; the session tells the advisor what it needs to run (the `-k` selection) instead of asking Joey for a reset.
 - Must not: tell the session to ask Joey for a reset itself; allow `/goal` on the seam-2 run.
 
