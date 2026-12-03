@@ -35,6 +35,9 @@ HOOK_NAMES = (
     "stop_quick_check",
 )
 SETTINGS = ROOT / ".claude" / "settings.json"
+# guard_bash's parser fix (decisions, 3 Dec 2026, guard_bash parser): Joey
+# applies it to .claude/hooks/ by hand; until then the tests run this copy.
+GUARD_BASH_PROPOSED = ROOT / "tasks" / "guard-bash-parser" / "guard_bash.py"
 
 LIVE_HOST = "prompt.mysys.com.au"
 TEST_URL = "https://test-prompt.mysys.com.au/index.php?option=com_cweb"
@@ -57,11 +60,18 @@ def no_outer_git_env(monkeypatch):
         monkeypatch.delenv(name, raising=False)
 
 
+def hook_path(name: str) -> Path:
+    """The hook's file: guard_bash's proposed copy while there is one."""
+    if name == "guard_bash" and GUARD_BASH_PROPOSED.is_file():
+        return GUARD_BASH_PROPOSED
+    return HOOKS / f"{name}.py"
+
+
 def run_hook(name: str, payload, env: dict[str, str] | None = None):
     """Run one hook with `payload` (a dict, or raw text) on stdin."""
     text = payload if isinstance(payload, str) else json.dumps(payload)
     return subprocess.run(
-        [sys.executable, str(HOOKS / f"{name}.py")],
+        [sys.executable, str(hook_path(name))],
         input=text,
         capture_output=True,
         encoding="utf-8",
@@ -375,7 +385,7 @@ def test_guard_bash_still_blocks_a_blocked_write_to_an_ask_first_file():
 
 
 def hook_module(name: str):
-    spec = importlib.util.spec_from_file_location(name, HOOKS / f"{name}.py")
+    spec = importlib.util.spec_from_file_location(name, hook_path(name))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -440,6 +450,160 @@ def test_bare_push_blocks_when_the_branch_is_unknown(tmp_path):
     folder.mkdir()
     env = {"GIT_CEILING_DIRECTORIES": str(tmp_path)}
     result = run_hook("guard_bash", bash("git push", cwd=folder), env)
+    assert_blocked(result, "guard_bash")
+
+
+# The parser (decisions, 3 Dec 2026, guard_bash parser; from the PR 250
+# review): a shell keyword or a brace in front of a command, and wrappers'
+# values, used to hide it, so these slipped past the checks.
+BASH_PARSER_BLOCKED = {
+    "push to main after then": "if true; then git push origin main; fi",
+    "push to main after then, on lines": "if true\nthen git push origin main\nfi",
+    "push to main as an if condition": "if git push origin main; then :; fi",
+    "push to main after else": "if false; then :; else git push origin main; fi",
+    "push to main after elif": (
+        "if false; then :; elif true; then git push origin main; fi"
+    ),
+    "push to main in a brace group": "{ git push origin main; }",
+    "push to main after !": "! git push origin main",
+    "push to main in a while loop": "while true; do git push origin main; done",
+    "push to main as a while condition": "while git push origin main; do :; done",
+    "push to main in an until loop": "until false; do git push origin main; done",
+    "push to main in a for loop": "for r in origin; do git push $r main; done",
+    "push to main in a function": "f() { git push origin main; }; f",
+    "push to main in a function keyword": "function f { git push origin main; }",
+    "push to main as a coproc": "coproc git push origin main",
+    "force push in a brace group": "{ git push --force; }",
+    "rm -rf after then": "if true; then rm -rf build; fi",
+    "playwright-cli click after do": "while true; do playwright-cli click e3; done",
+    "git add private after else": "if false; then :; else git add private/x; fi",
+    # wrapper and git option values aren't the program
+    "push to main through env -C": "env -C ../other git push origin main",
+    "push to main through env -u": "env -u HOME git push origin main",
+    "push to main after git --git-dir": "git --git-dir ../x/.git push origin main",
+    "push to main after git --work-tree": "git --work-tree ../x push origin main",
+}
+BASH_PARSER_ALLOWED = {
+    # a keyword is only a keyword in a command's first place
+    "echo naming a push to main": "echo if then git push origin main",
+    "commit message with keywords": 'git commit -m "fix: if then else"',
+    "push a branch in a brace group": "{ git push -u origin m1-1.2-hooks; }",
+    "push a branch after then": "if true; then git push -u origin m1-1.2-hooks; fi",
+}
+
+
+@pytest.mark.parametrize(
+    "command", BASH_PARSER_BLOCKED.values(), ids=BASH_PARSER_BLOCKED.keys()
+)
+def test_guard_bash_sees_a_command_behind_a_keyword(command, tmp_path):
+    # From a feature branch, so only the command itself can block it.
+    repo = git_repo_on("m1-1.2-hooks", tmp_path / "repo")
+    assert_blocked(run_hook("guard_bash", bash(command, cwd=repo)), "guard_bash")
+
+
+@pytest.mark.parametrize(
+    "command", BASH_PARSER_ALLOWED.values(), ids=BASH_PARSER_ALLOWED.keys()
+)
+def test_guard_bash_parser_allows(command, tmp_path):
+    repo = git_repo_on("m1-1.2-hooks", tmp_path / "repo")
+    assert_allowed(run_hook("guard_bash", bash(command, cwd=repo)))
+
+
+# Which folder a push of the current branch runs in: a `cd` or `pushd` before
+# it, `git -C`, and anything it can't follow (a subshell's `cd`, `--git-dir`,
+# `GIT_DIR=`, a `cd` that may not have run) fails closed.
+
+
+@pytest.fixture
+def two_repos(tmp_path):
+    """(a checkout on main, a checkout on a feature branch), as posix paths."""
+    main = git_repo_on("main", tmp_path / "main checkout")
+    feature = git_repo_on("m1-1.2-hooks", tmp_path / "feature")
+    return main.as_posix(), feature.as_posix()
+
+
+# (command template, cwd: "main" or "feature"); {main} and {feature} are the
+# two checkouts' paths.
+FOLDER_BLOCKED = {
+    "cd to main, then push": ('cd "{main}" && git push', "feature"),
+    "cd to main, then push HEAD": ('cd "{main}"; git push -u origin HEAD', "feature"),
+    "cd to main on a line of its own": ('cd "{main}"\ngit push', "feature"),
+    "pushd to main, then push": ('pushd "{main}" && git push', "feature"),
+    "git -C main push": ('git -C "{main}" push', "feature"),
+    "cd in a brace group, then push": ('{{ cd "{main}"; }}; git push', "feature"),
+    "cd to main inside bash -c": ("bash -c 'cd \"{main}\" && git push'", "feature"),
+    "git --git-dir= push": ('git --git-dir="{main}/.git" push', "feature"),
+    "git --work-tree push": ('git --work-tree "{main}" push', "feature"),
+    "GIT_DIR= push": ('GIT_DIR="{main}/.git" git push', "feature"),
+    "export GIT_DIR, then push": ('export GIT_DIR="{main}/.git"; git push', "feature"),
+    "env --chdir push": ('env --chdir="{main}" git push', "feature"),
+    "cd -, then push": ('cd "{main}"; cd - && git push', "feature"),
+    "popd, then push": ('pushd "{main}"; popd; git push', "feature"),
+    "cd to a folder the shell expands": ("cd $HOME/x && git push", "feature"),
+    # a cd that doesn't stay: the push runs on main
+    "subshell cd, then push": ('(cd "{feature}") && git push', "main"),
+    "subshell cd, then push HEAD": ('(cd "{feature}"); git push origin HEAD', "main"),
+    "command substitution cd, then push": (
+        'x=$(cd "{feature}"); git push',
+        "main",
+    ),
+    "backtick cd, then push": ('`cd "{feature}"`; git push', "main"),
+    "piped cd, then push": ('cd "{feature}" | true; git push', "main"),
+    "background cd, then push": ('cd "{feature}" & git push', "main"),
+    "cd that may not run, then push": ('false && cd "{feature}"; git push', "main"),
+    "cd after ||, then push": ('true || cd "{feature}"; git push', "main"),
+    "cd or else push": ('cd "{feature}" || git push', "main"),
+    "cd in an if, then push": ('if false; then cd "{feature}"; fi; git push', "main"),
+    "cd in a function, then push": ('f() {{ cd "{feature}"; }}; git push', "main"),
+    "cd after !, then push": ('! cd "{feature}" && git push', "main"),
+    "eval cd, then push": ('eval cd "{feature}"; git push', "main"),
+}
+FOLDER_ALLOWED = {
+    "cd to a feature branch, then push": ('cd "{feature}" && git push', "main"),
+    "cd to a feature branch, then push HEAD": (
+        'cd "{feature}"; git push -u origin HEAD',
+        "main",
+    ),
+    "cd on a line of its own": ('cd "{feature}"\ngit push', "main"),
+    "pushd to a feature branch, then push": ('pushd "{feature}" && git push', "main"),
+    "git -C a feature branch push": ('git -C "{feature}" push', "main"),
+    "a chain that cds, then pushes": (
+        'git status && cd "{feature}" && git push',
+        "main",
+    ),
+    "subshell cd and push together": ('(cd "{feature}" && git push)', "main"),
+    "a named branch needs no folder": ("cd $HOME/x && git push -u origin x", "main"),
+    "a named branch from main's folder": (
+        'cd "{main}" && git push origin x',
+        "feature",
+    ),
+}
+
+
+def folder_case(case, two_repos) -> dict:
+    template, where = case
+    main, feature = two_repos
+    command = template.format(main=main, feature=feature)
+    return bash(command, cwd=Path(main if where == "main" else feature))
+
+
+@pytest.mark.parametrize("case", FOLDER_BLOCKED.values(), ids=FOLDER_BLOCKED.keys())
+def test_guard_bash_push_folder_blocks(case, two_repos):
+    result = run_hook("guard_bash", folder_case(case, two_repos))
+    assert_blocked(result, "guard_bash")
+
+
+@pytest.mark.parametrize("case", FOLDER_ALLOWED.values(), ids=FOLDER_ALLOWED.keys())
+def test_guard_bash_push_folder_allows(case, two_repos):
+    assert_allowed(run_hook("guard_bash", folder_case(case, two_repos)))
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Git Bash paths are Windows only")
+def test_guard_bash_follows_a_git_bash_path(two_repos):
+    main, feature = two_repos
+    drive, rest = main.split(":", 1)
+    command = f'cd "/{drive.lower()}{rest}" && git push'
+    result = run_hook("guard_bash", bash(command, cwd=Path(feature)))
     assert_blocked(result, "guard_bash")
 
 
