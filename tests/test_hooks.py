@@ -596,7 +596,7 @@ def test_merged_push_blocks_when_several_prs_merged(fakes, repo):
 
 def test_merged_push_allows_a_push_from_an_unmerged_branch(fakes, repo):
     fakes.gh("0")
-    assert_allowed(fakes.run(bash("git push -u origin claude/some-task", cwd=repo)))
+    assert_allowed(fakes.run(bash("git push -u origin HEAD", cwd=repo)))
     assert [c["tool"] for c in fakes.calls()] == ["git", "gh"]
 
 
