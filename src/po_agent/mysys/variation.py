@@ -106,6 +106,8 @@ def book(
     Variations' numbers. `request_assignee`: the user Note B goes to."""
     if isinstance(proceed, Proceed):
         raise TypeError("the Variation booker takes only Agent 3's PROCEED")
+    if not proceed.targets:  # never V4/V5 with no Variation booked
+        raise WriteNotStarted("no target task", step="V1", field="targets")
     names = tuple(target.task.name for target in proceed.targets)
     for target in proceed.targets:
         variation(
