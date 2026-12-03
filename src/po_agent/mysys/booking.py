@@ -928,6 +928,11 @@ def back_to_project(
     return project
 
 
+# A section of the project's Documents tab is headed by a task or project
+# number (row 19).
+_SECTION_HEADING = re.compile(r"^(tsk|pln)_\d+$", re.IGNORECASE)
+
+
 def project_tabs_window(page: Page, pln: str) -> Locator:
     """The project window on any of its tabs: Create New Task shows on the
     Tasks tab only (seam 2, 4 Nov 2026), so the Documents tab is found by the
@@ -972,11 +977,11 @@ def check_project_document(
 
     def read() -> tuple[tuple[str, ...], ...] | None:
         """The section's rows; None while it is not the task's own section
-        (one heading: until the task's rows render, the innermost match is
-        the container of every task's section) or not readable."""
+        (one task or project heading: until the task's rows render, the
+        innermost match is the container of every section) or not readable."""
         nonlocal readable
         try:
-            if section.get_by_role("heading").count() != 1:
+            if section.get_by_role("heading", name=_SECTION_HEADING).count() != 1:
                 return None
             rows = section.locator("tr").filter(has=page.locator("td")).all()
             read_rows = tuple(
@@ -990,7 +995,8 @@ def check_project_document(
 
     # Live 3 Dec 2026 (issue 256): read once, the tab showed the section
     # before its one row. Exactly one row, the same on two reads in a row,
-    # within LOAD_TIMEOUT_MS; none or several -> AccuracyBreach.
+    # within LOAD_TIMEOUT_MS; none or several -> AccuracyBreach, never
+    # readable as the task's own section -> UnexpectedScreen.
     settled = wait.settled(wait.within(page), read, lambda rows: len(rows) == 1)
     if settled is None:
         if not readable:
