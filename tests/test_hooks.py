@@ -482,6 +482,20 @@ BASH_PARSER_BLOCKED = {
     "push to main through env -u": "env -u HOME git push origin main",
     "push to main after git --git-dir": "git --git-dir ../x/.git push origin main",
     "push to main after git --work-tree": "git --work-tree ../x push origin main",
+    # `<<` that doesn't start a heredoc doesn't hide the lines after it
+    "push to main after a here-string": "cat <<<hello\ngit push origin main",
+    "push to main after <<EOF in a quoted message": (
+        'git commit -m "doc: <<EOF example"\ngit push origin main'
+    ),
+    "push to main after <<EOF in single quotes": (
+        "echo 'a <<EOF b'\ngit push origin main"
+    ),
+    "push to main after an arithmetic shift": "echo $((1<<x))\ngit push origin main",
+    "rm -rf after a here-string": "cat <<<x\nrm -rf build",
+    "push to main after a heredoc ends": "cat <<EOF\ntext\nEOF\ngit push origin main",
+    "push to main after a dash heredoc ends": (
+        "cat <<-EOF\n\ttext\n\tEOF\ngit push origin main"
+    ),
 }
 BASH_PARSER_ALLOWED = {
     # a keyword is only a keyword in a command's first place
@@ -489,6 +503,10 @@ BASH_PARSER_ALLOWED = {
     "commit message with keywords": 'git commit -m "fix: if then else"',
     "push a branch in a brace group": "{ git push -u origin m1-1.2-hooks; }",
     "push a branch after then": "if true; then git push -u origin m1-1.2-hooks; fi",
+    # a real heredoc's body is still text
+    "heredoc with a quoted delimiter": "cat <<'END'\ngit push origin main\nEND",
+    "heredoc with a dash": "cat <<-EOF\n\trm -rf is text\n\tEOF\ngit status",
+    "heredoc with no space": "cat <<EOF > notes.md\ngit push --force\nEOF",
 }
 
 
