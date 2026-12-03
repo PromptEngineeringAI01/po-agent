@@ -31,9 +31,9 @@ fake but the staff names SPEC lets us commit (Benson Hui, Punit Kerai).
   text before its last " (" is exactly the owner is chosen and read back,
   the Pool left at its placeholder, Submit; the owner read back. No such
   option or two: PartialWrite, nothing chosen or submitted.
-- V5: Note B to a user: Send Email unticked and read back right before the
-  one Assign, the user exactly once in the user list, the pool list at
-  --Select Pool--; "Assignee:" and the "User Assigned" line read back.
+- V5: Note B to a user only when the user is exactly once in the user list;
+  otherwise nothing is pressed. (Its Send Email page tests were dropped,
+  decisions 3 Dec 2026; the shared control keeps its own tests.)
 """
 
 import html
@@ -45,7 +45,6 @@ from playwright.sync_api import Browser, Locator, Page
 from test_summit_take_return import (
     NOTE_ID,
     RUN_ID,
-    events,
     note_page,
     window_of,
 )
@@ -571,36 +570,11 @@ def test_an_owner_not_read_back_after_submit_is_an_accuracy_breach(page, guard):
 # --- V5: Note B to its user -----------------------------------------------------
 
 HOLDER = "Agent 2 (Summit Homes)"  # the fake Note window's holder
-USERS = (HOLDER, "Fake Admin", OWNER)
 
 
 @pytest.fixture
 def log(guard, tmp_path) -> runlog.RunLog:
     return runlog.RunLog(RUN_ID, guard, directory=tmp_path)
-
-
-def test_v5_assigns_note_b_to_the_user_with_send_email_unticked(
-    page, guard, log, tmp_path
-):
-    window = window_of(page, note_page(users=USERS))
-
-    driver.assign_to_user(guard, window, HOLDER, OWNER, log, NOTE_ID, "V5")
-
-    assert body_data(page, "assigned") == f"{OWNER}|--Select Pool--"
-    assert body_data(page, "assigns") == "1"
-    assert body_data(page, "emailed") is None
-    assert driver.read_assignee(window) == OWNER
-    assert actions(guard) == [
-        "untick_send_email_notification",
-        "select_note_user",
-        "assign_note",
-    ]
-    order = [e.get("action") or e.get("field") or e["event"] for e in events(tmp_path)]
-    # Send Email read back unticked after the user is chosen, right before Assign.
-    assert order.index("email_notification_unticked") > order.index("select_note_user")
-    assert order.index("email_notification_unticked") < order.index("assign_note")
-    assert {"assignee", "log_line"} <= set(order)
-    assert {e["step"] for e in events(tmp_path)} == {"V5"}
 
 
 @pytest.mark.parametrize(
@@ -618,14 +592,4 @@ def test_v5_a_user_not_once_in_the_list_is_never_pressed_for(users, page, guard,
         driver.assign_to_user(guard, window, HOLDER, OWNER, log, NOTE_ID, "V5")
 
     assert guard.history == []
-    assert body_data(page, "assigns") == "0"
-
-
-def test_v5_send_email_ticked_again_stops_before_the_assign(page, guard, log, tmp_path):
-    window = window_of(page, note_page(users=USERS, reticks_email=True))
-
-    with pytest.raises(UnexpectedScreen):
-        driver.assign_to_user(guard, window, HOLDER, OWNER, log, NOTE_ID, "V5")
-
-    assert "assign_note" not in actions(guard)
     assert body_data(page, "assigns") == "0"

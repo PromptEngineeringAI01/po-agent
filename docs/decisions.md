@@ -66,6 +66,12 @@ Source of truth for decisions behind `docs/intent.md`, `SPEC.md` (MVP) and `docs
 
 After `tasks/plan.md` is approved (the freeze point), add a dated entry here for every change to what the agent does in MySys or prints in its run output, and for anything that loosens a safety control, in the same commit as the `SPEC.md` changes (`tasks/plan.md` only when a task's plan changes; 5 Nov 2026). Tightening a dev-tooling rule needs only a clear commit message (24 Oct 2026, below).
 
+## 3 Dec 2026 - Agent 3 10.10: one PR, V5 Send Email page tests dropped, safe-side items to Checkpoint V-C (Joey, 2-3 Dec 2026, relayed by the advisor; loosens test coverage only)
+
+- **One PR:** task 10.10 (V1-V5) lands as one PR, not split into V1-V2 and V3-V5: V1-V5 share the stop rule and the run's held/submitted state, and V1-V2 alone would be dormant.
+- **Tests dropped (CLAUDE.md Must never #8):** `tests/test_variation_booker_offline.py` loses `test_v5_assigns_note_b_to_the_user_with_send_email_unticked` and `test_v5_send_email_ticked_again_stops_before_the_assign`, in their own `test:` commit. Why: Joey removed the Send Email Must-never (entry below, PR 241) and asked for the slim fake "Send Email only". The code still unticks the box and reads it back before V5's Assign (the safe side); the shared control in `mysys/driver.py` keeps its own tests. Kept: `test_v5_a_user_not_once_in_the_list_is_never_pressed_for`, the per-field read-back tests and the slim-fake paths.
+- **Stays as built until Checkpoint V-C:** the "Safe side, Joey to confirm" items of the 10.10 entry below; Joey confirms them there. A new Variation's owner reading "Unassigned" stays a `GUARD_REFUSAL` after the Submit (partial write, both Notes kept); sparing it for `open_stage_owner` is a later guard PR, Joey's.
+
 ## 2 Dec 2026 - Agent 3 Variation writes V1-V5 (task 10.10; carries out 30 Nov 2026, Agent 3, and Joey's answer 3 of 2 Dec 2026; replaces 10.9's stop after the take; kill switch still off)
 
 - **What:** after the take, `run --client summit_variation` books the job (`mysys/variation.py`, called by `core/run.py` `_book_job`). Per target task in write order (case a: Site Classification & Footing Details, then Residential Analysis), V1-V3, each stage owner right after its own Variation (Joey's answer 3); then V4 on Note A and V5 on Note B:
