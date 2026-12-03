@@ -10,6 +10,17 @@ from po_agent.core.models import Proceed
 PO_PATTERN = r"^[0-9]+/[0-9]+/[0-9]+$"
 
 
+def filed_names(file_name: str) -> tuple[str, ...]:
+    """The names MySys may show an uploaded PDF as: its own, or with every
+    "-" as "_": MySys was seen filing a staff upload's "-" as "_" (S.0; the
+    agent's own upload is unproven, so both are accepted, nothing else;
+    advisor, 26 Nov 2026)."""
+    filed = file_name.replace("-", "_")
+    if filed == file_name:
+        return (file_name,)
+    return (file_name, filed)
+
+
 class SummitProceed(Proceed):
     """Summit's step 11: the shared `Proceed` with Summit's PO checked again,
     the Note's original assignee (the take's recheck and the return, 9.13)
@@ -26,14 +37,8 @@ class SummitProceed(Proceed):
 
     @property
     def document_names(self) -> tuple[str, ...]:
-        """The PDF's name, or that name with every "-" as "_": MySys was
-        seen filing a staff upload's "-" as "_" (S.0; the agent's own
-        upload is unproven, so both are accepted, nothing else; advisor,
-        26 Nov 2026)."""
-        filed = self.pdf_file_name.replace("-", "_")
-        if filed == self.pdf_file_name:
-            return (self.pdf_file_name,)
-        return (self.pdf_file_name, filed)
+        """The PDF's name, or that name with every "-" as "_" (`filed_names`)."""
+        return filed_names(self.pdf_file_name)
 
     @model_validator(mode="after")
     def _consistent(self) -> Self:

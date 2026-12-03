@@ -1,23 +1,31 @@
-"""Agent 3's run for a job of two Notes: the peek, decide-only, the take and
-the return (task 10.9; SPEC.md -> Agent 3: Summit variations, The peek, The
-take and the writes, Stops; tasks/plan.md 10.9; docs/decisions.md, 2 Dec
-2026, Agent 3 peek, decide-only, take and return).
+"""Agent 3's run for a job of two Notes: the peek, decide-only, the take,
+the return and the Variation writes V1-V5 (tasks 10.9 and 10.10; SPEC.md
+-> Agent 3: Summit variations, The peek, The take and the writes, Stops;
+tasks/plan.md 10.9, 10.10; docs/decisions.md, 2 Dec 2026, Agent 3 peek,
+decide-only, take and return).
 
-The command, the run loop, Agent 3's client, its pairing, decision engine
-and both PDF readers run for real; MySys is the offline fake
-(tests/fakes/mysys.py) and the clock is replaced. Per job, read-only:
-Note B found again, its "Assignee:" (`---`), Link to Project and email
-body; Note A the same, its one PDF downloaded; the project and its Tasks
-read with Agent 3's target tasks; decide. Decide-only stops there. The run
-that books then takes Note B, then Note A (each found again, "Assignee:"
-still as peeked, Agent 3 assigned, Link to Project still shown); until
-10.10 builds the Variation writes it stops before any form, ALERT CONFIG
-"Variation booker not built", and a stop before the first Submit returns
-both Notes to `---` by the Assignee Unlink.
+The command, the run loop, Agent 3's client, its pairing, decision engine,
+both PDF readers and the Variation booker's steps and stops run for real;
+MySys is the offline fake (tests/fakes/mysys.py) and the clock is
+replaced. Per job, read-only: Note B found again, its "Assignee:" (`---`),
+Link to Project and email body; Note A the same, its one PDF downloaded;
+the project and its Tasks read with Agent 3's target tasks; decide.
+Decide-only stops there. The run that books then takes Note B, then Note
+A (each found again, "Assignee:" still as peeked, Agent 3 assigned, Link
+to Project still shown), then per target task (case a: Site
+Classification & Footing Details, then Residential Analysis) the recheck,
+the New Variation form, Submit, the new sub-row and detail read back and
+the stage owner; then Note A Linked and Solved, Note B to Benson Hui. A
+stop before the first Submit returns both Notes to `---` by the Assignee
+Unlink; from the first Submit on both stay with Agent 3, ALERT
+PARTIAL_WRITE. The page steps themselves are pinned on fake pages in
+tests/test_variation_booker_offline.py.
 
 Joey's answers (2 Dec 2026): Note B no longer `---`, or not found again,
 at the peek or the take leaves the job untouched, nothing written; Note B's
-body empty or unreadable skips the job, `NO_REQUEST_BODY`.
+body empty or unreadable skips the job, `NO_REQUEST_BODY`; case a sets each
+Variation's stage owner right after it, a failure midway is the
+partial-write ALERT.
 
 Values are fake; expected values are written out from SPEC.md and the plan.
 """
@@ -31,12 +39,15 @@ import pytest
 from fakes.config import switched
 from fakes.mysys import (
     PERSON,
+    REQUEST_BODY,
     RESIDENTIAL,
     SITE_CLASSIFICATION,
     UNASSIGNED,
     VARIATION_AGENT,
     FakeMySys,
+    case_a_note_a,
     install,
+    summit_file,
     variation_note_a,
     variation_note_b,
     variation_rows,
@@ -266,25 +277,62 @@ def test_an_untouched_job_in_the_run_that_books_is_read_only(
     assert actions(fake) <= READ_ONLY
 
 
-# --- the take, and the return of both ------------------------------------------------
+# --- the take, the Variation writes V1-V5 and the stops ----------------------------
 
 
-def test_the_take_is_note_b_then_note_a_and_a_stop_before_submit_returns_both(
-    env, capsys, tmp_path
-):
-    # Until 10.10 builds the Variation writes, the run that books stops
-    # right after the take, before any form opens: a stop before the first
-    # Submit, so both Notes go back to `---` by the Assignee Unlink.
+def booked_line(task_id: str) -> dict:
+    """Note A's NOTE line for a booked job: the full PO, the pln and the
+    new Variation numbers (SPEC.md -> The separate run, Run output)."""
+    return {**note_line(None, PLN), "outcome": "booked", "task_id": task_id}
+
+
+def from_take(fake: FakeMySys) -> list[str]:
+    """The fake calls from the take on (after the peek's project lookup)."""
+    calls = after_list(fake)
+    return calls[calls.index(f"lookup {NOTE_A}") + 1 :]
+
+
+# V1-V3 for one target task, on Note A's job (SPEC.md -> The take and the
+# writes): the recheck, the task's sub-rows read as V2 will read the new one
+# (review of 10.10), the form, its read-back, Submit, the new sub-row, its
+# detail, the stage owner.
+ONE_VARIATION = [
+    f"reopen_variation {NOTE_A}",
+    f"sub_rows {NOTE_A}",
+    f"variation_form {NOTE_A}",
+    f"creator {NOTE_A}",
+    f"fill_variation {NOTE_A}",
+    f"check_variation {NOTE_A}",
+    f"submit_variation {NOTE_A}",
+    f"new_variation {NOTE_A}",
+    f"variation_detail {NOTE_A}",
+    f"check_detail {NOTE_A}",
+    f"stage_owner {NOTE_A}",
+]
+# V4 and V5: Note A found again, still Agent 3's, Linked and Solved (B1's
+# W4 and W5 read-backs); Note B found again, still Agent 3's, assigned.
+NOTES_DONE = [
+    f"find_again {NOTE_A}",
+    f"assignee {NOTE_A}",
+    f"link {NOTE_A}",
+    f"log_count {NOTE_A}",
+    f"solved {NOTE_A}",
+    f"solved_log {NOTE_A}",
+    f"gone {NOTE_A}",
+    f"find_again {NOTE_B}",
+    f"assignee {NOTE_B}",
+    f"assign_to {NOTE_B}",
+]
+
+
+def test_the_run_books_a_case_b_job_v1_to_v5(env, capsys, tmp_path):
     fake = one_job(env, tmp_path)
 
     code, lines = run_cli(capsys, BOOK)
 
-    assert code == 2
-    kind, alert = alert_of(lines)
-    assert (kind, alert["note_id"]) == ("CONFIG", NOTE_A)
-    assert alert["detail"].startswith("Variation booker not built")
-    taken = after_list(fake)[after_list(fake).index(f"lookup {NOTE_A}") + 1 :]
-    assert taken[:8] == [
+    assert code == 0
+    assert notes_of(lines) == [booked_line("tsk_400001")]
+    assert from_take(fake) == [
         f"find_again {NOTE_B}",
         f"assignee {NOTE_B}",  # still `---`, as peeked
         f"take {NOTE_B}",
@@ -293,16 +341,177 @@ def test_the_take_is_note_b_then_note_a_and_a_stop_before_submit_returns_both(
         f"assignee {NOTE_A}",
         f"take {NOTE_A}",
         f"2a {NOTE_A}",
+        *ONE_VARIATION,
+        *NOTES_DONE,
+        "closed",  # the run's browser, at its end
     ]
+    # The form: the full PO, Note B's body, Note A's PDF (SPEC.md -> V1).
+    assert fake.variation_forms == [("tsk_300002", PO, REQUEST_BODY, summit_file(PO))]
+    # Residential Analysis's stage goes to Benson Hui; Note B to Benson Hui.
+    assert fake.stage_owners == ["Benson Hui"]
+    assert fake.assigned_users == ["Benson Hui"]
+    assert fake.notes[NOTE_B].assignee == "Benson Hui"
+    assert not [c for c in fake.calls if c.startswith("return")]
+    summary = json.loads(lines[-1].removeprefix("RUN_SUMMARY "))
+    assert (summary["booked"], summary["partial"]) == (1, 0)
+
+
+def test_case_a_books_site_classification_then_residential_each_with_its_owner(
+    env, capsys, tmp_path
+):
+    # Joey, 2 Dec 2026: each stage owner right after its own Variation.
+    fake = one_job(env, tmp_path, note_a=case_a_note_a())
+
+    code, lines = run_cli(capsys, BOOK)
+
+    assert code == 0
+    assert notes_of(lines) == [booked_line("tsk_400001/tsk_400002")]
+    assert from_take(fake)[8:] == [
+        *ONE_VARIATION,
+        *ONE_VARIATION,
+        *NOTES_DONE,
+        "closed",
+    ]
+    assert [form[0] for form in fake.variation_forms] == ["tsk_300003", "tsk_300002"]
+    # Site Classification's to its Owner, Residential Analysis's to Benson Hui.
+    assert fake.stage_owners == ["Punit Kerai", "Benson Hui"]
+
+
+@pytest.mark.parametrize(
+    "stop",
+    [
+        # The second Variation's recheck finds its task changed.
+        {"recheck_changed_at": "reopen_variation#2"},
+        # The second form's Creator default is not the task's Task Creator.
+        {"form_creator_at": "creator#2"},
+        # The second form's read-back fails.
+        {"fail_at": "check_variation#2"},
+        # The second Variation's stage owner can't be set: after its Submit.
+        {"fail_at": "stage_owner#2", "submits": 2},
+    ],
+)
+def test_case_a_s_second_variation_failing_is_a_partial_write_both_notes_kept(
+    stop, env, capsys, tmp_path
+):
+    # From the first Submit on: B1's partial-write rule, both Notes stay
+    # with Agent 3, no return, nothing linked (SPEC.md -> Stops).
+    note_a = case_a_note_a(fail_at=stop.get("fail_at"))
+    fake = one_job(env, tmp_path, note_a=note_a)
+    fake.recheck_changed_at = stop.get("recheck_changed_at")
+    if "form_creator_at" in stop:
+        fake.form_creator_at = stop["form_creator_at"]
+        fake.form_creator = "Same as Task Creator"
+
+    code, lines = run_cli(capsys, BOOK)
+
+    assert code == 1
+    kind, alert = alert_of(lines)
+    assert (kind, alert["note_id"]) == ("PARTIAL_WRITE", NOTE_A)
+    assert [c for c in fake.calls if c.startswith("submit_variation")] == [
+        f"submit_variation {NOTE_A}"
+    ] * stop.get("submits", 1)
+    assert [fake.notes[n].assignee for n in (NOTE_A, NOTE_B)] == [VARIATION_AGENT] * 2
+    assert not [c for c in fake.calls if c.split()[0] in {"return", "link"}]
+    assert notes_of(lines) == []
+    summary = json.loads(lines[-1].removeprefix("RUN_SUMMARY "))
+    assert (summary["booked"], summary["partial"]) == (0, 1)
+
+
+@pytest.mark.parametrize(
+    ("stop", "reason"),
+    [
+        # The Creator default is not the task's Task Creator (SPEC.md -> V1).
+        ({"form_creator": "Same as Task Creator"}, "CREATOR_UNKNOWN"),
+        ({"form_creator": "Fake Other Creator"}, "CREATOR_UNKNOWN"),
+        # The recheck finds the task changed since the peek.
+        ({"recheck_changed_at": "reopen_variation#1"}, None),
+        # A read-back before the first Submit fails.
+        ({"fail_at": "check_variation"}, None),
+    ],
+)
+def test_a_stop_before_the_first_submit_returns_both_notes(
+    stop, reason, env, capsys, tmp_path
+):
+    note_a = variation_note_a(fail_at=stop.get("fail_at"))
+    fake = one_job(env, tmp_path, note_a=note_a)
+    fake.form_creator = stop.get("form_creator")
+    fake.recheck_changed_at = stop.get("recheck_changed_at")
+
+    code, lines = run_cli(capsys, BOOK)
+
+    assert code == 1
+    kind, alert = alert_of(lines)
+    assert (kind, alert["note_id"]) == ("UNEXPECTED_SCREEN", NOTE_A)
+    assert "step=V1" in alert["detail"]
+    if reason:
+        assert f"reason={reason}" in alert["detail"]
+    assert not [c for c in fake.calls if c.startswith("submit_variation")]
     assert sorted(c for c in fake.calls if c.startswith("return")) == [
         f"return {NOTE_B}",
         f"return {NOTE_A}",
     ]
     assert "unlink_assignee" in actions(fake)
-    for note_id in (NOTE_A, NOTE_B):
-        assert fake.notes[note_id].taken == 1
-        assert fake.notes[note_id].assignee == UNASSIGNED
-    assert not {"reopen", "form", "submit"} & {c.split()[0] for c in fake.calls}
+    assert [fake.notes[n].assignee for n in (NOTE_A, NOTE_B)] == [UNASSIGNED] * 2
+
+
+def test_a_recheck_change_opens_no_form(env, capsys, tmp_path):
+    fake = one_job(env, tmp_path)
+    fake.recheck_changed_at = "reopen_variation"
+
+    run_cli(capsys, BOOK)
+
+    assert not [c for c in fake.calls if c.startswith("variation_form")]
+
+
+@pytest.mark.parametrize(
+    ("kill_at", "code", "kept"),
+    [
+        # Before the first Submit: KillSwitch, both returned, exit 0.
+        ("fill_variation", 0, UNASSIGNED),
+        # After it: a partial write, both stay with Agent 3.
+        ("new_variation", 1, VARIATION_AGENT),
+    ],
+)
+def test_the_kill_switch_mid_job(kill_at, code, kept, env, capsys, tmp_path):
+    fake = one_job(env, tmp_path, note_a=variation_note_a(kill_at=kill_at))
+
+    got, lines = run_cli(capsys, BOOK)
+
+    assert got == code
+    assert [fake.notes[n].assignee for n in (NOTE_A, NOTE_B)] == [kept] * 2
+    if code == 0:
+        assert "INFO  kill switch on: run stopped" in lines
+        assert not [c for c in fake.calls if c.startswith("submit_variation")]
+    else:
+        assert alert_of(lines)[0] == "PARTIAL_WRITE"
+        assert not [c for c in fake.calls if c.split()[0] in {"link", "stage_owner"}]
+
+
+@pytest.mark.parametrize(
+    ("taken", "not_done"),
+    [
+        # A person takes Note A before V4: it is never linked or solved.
+        ({NOTE_A: "find_again#3"}, {"link", "solved", "assign_to"}),
+        # A person takes Note B before V5: it is never assigned.
+        ({NOTE_B: "find_again#3"}, {"assign_to"}),
+    ],
+)
+def test_a_note_a_person_takes_after_the_variations_is_left_partial(
+    taken, not_done, env, capsys, tmp_path
+):
+    ((note_id, at),) = taken.items()
+    notes = {
+        NOTE_A: variation_note_a(person_takes_at=at if note_id == NOTE_A else None),
+        NOTE_B: variation_note_b(person_takes_at=at if note_id == NOTE_B else None),
+    }
+    fake = fake_mysys(env, tmp_path, notes, variation_rows(NOTE_A, NOTE_B))
+
+    code, lines = run_cli(capsys, BOOK)
+
+    assert code == 1
+    assert alert_of(lines)[0] == "PARTIAL_WRITE"
+    assert fake.notes[note_id].assignee == PERSON
+    assert not [c for c in fake.calls if c.split()[0] in not_done | {"return"}]
 
 
 @pytest.mark.parametrize(
@@ -369,9 +578,11 @@ def test_the_kill_switch_read_before_the_take_takes_nothing(env, capsys, tmp_pat
 
 
 def test_notes_not_returned_stay_with_agent_3_with_an_alert(env, capsys, tmp_path):
-    # The stale-Note stop then holds every later Agent 3 run (SPEC.md ->
-    # Agent 3, The separate run).
+    # A stop before the first Submit (the form's Creator default not the
+    # task's) whose returns fail. The stale-Note stop then holds every
+    # later Agent 3 run (SPEC.md -> Agent 3, The separate run).
     fake = one_job(env, tmp_path)
+    fake.form_creator = "Same as Task Creator"
     fake.fail_return = True
 
     code, lines = run_cli(capsys, BOOK)

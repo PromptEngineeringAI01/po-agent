@@ -78,6 +78,10 @@ class VariationClient:
         # Every task a case can need: case a's are both.
         return TARGETS_BY_CASE[Case.A]
 
+    def request_assignee(self) -> str:
+        # V5: Note B to the client file's user (SPEC.md -> The take and the writes).
+        return self.profile.request_note_assignee
+
     def decide(
         self,
         snapshot: NoteSnapshot,
@@ -124,4 +128,4 @@ class VariationClient:
         return original
 
     def write_path(self) -> WritePath:
-        return VARIATION  # the Variation booker (10.10)
+        return VARIATION  # the Variation booker (mysys/variation.py)

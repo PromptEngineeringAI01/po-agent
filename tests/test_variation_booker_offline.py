@@ -1,0 +1,628 @@
+# ruff: noqa: E501 - the fake page HTML and JS read better unwrapped
+"""Agent 3's Variation writes on fake pages (task 10.10; SPEC.md -> Agent 3:
+The take and the writes, V1-V5; docs/screen-map.md rows 35-39, 02-04).
+
+Headless Chromium on local HTML (page.set_content), offline: a Summit
+project window whose Tasks table holds a finished Residential Analysis
+task with its Variation button (row 35), the New Variation form laid out
+as live (row 36: Creator preselected the task's Task Creator, PO Number,
+PO Documents, No Charge, Client Documents as Fine Uploader's opacity-0
+input, Note), the Variation sub-row its Submit adds, the Variation's detail
+(row 37) with its Active Stage owner (row 38) and the Assign Stage Owner
+dialog (row 39). Note B's window is tests/test_summit_take_return.py's
+fake (rows 02-04). Tests never act on the page themselves
+(guard_check.py): what a click did shows through inline JS. Every value is
+fake but the staff names SPEC lets us commit (Benson Hui, Punit Kerai).
+
+- V1: the task's own Variation opens New Variation; its Creator is read as
+  the page preselects it (the booker compares it with the task's Task
+  Creator: tests/test_summit_variation_run.py); PO Number, the PDF to
+  Client Documents from memory and Note are filled; every field is read
+  back before Submit: Creator, Task Name empty, Task Client "Same as
+  Project", PO Number, PO Contact "Choose...", no file in PO Documents,
+  no box ticked (No Charge), the PDF once in Client Documents, Note. Any
+  mismatch is WriteNotStarted with its field; nothing is submitted.
+- V2: Submit once; the form closes; exactly one new Variation sub-row under
+  the task, Lodged By the agent, Task Creator the task's; none or two is
+  AccuracyBreach. Its detail, opened from its own details row, shows the
+  PO Number, Note B's body (whitespace collapsed) and the PDF once; a
+  value not as booked is AccuracyBreach.
+- V3: the Active Stage owner opens Assign Stage Owner; the one option whose
+  text before its last " (" is exactly the owner is chosen and read back,
+  the Pool left at its placeholder, Submit; the owner read back. No such
+  option or two: PartialWrite, nothing chosen or submitted.
+- V5: Note B to a user only when the user is exactly once in the user list;
+  otherwise nothing is pressed. (Its Send Email page tests were dropped,
+  decisions 3 Dec 2026; the shared control keeps its own tests.)
+"""
+
+import html
+import json
+from collections.abc import Iterator
+
+import pytest
+from playwright.sync_api import Browser, Locator, Page
+from test_summit_take_return import (
+    NOTE_ID,
+    RUN_ID,
+    note_page,
+    window_of,
+)
+
+from po_agent.core import runlog
+from po_agent.core.errors import (
+    AccuracyBreach,
+    GuardRefusal,
+    PartialWrite,
+    UnexpectedScreen,
+    WriteNotStarted,
+)
+from po_agent.core.models import TaskWithVariations, VariationSubRow
+from po_agent.mysys import booking, driver, variation
+from po_agent.mysys import tasks as task_table
+from po_agent.mysys.guard import STAGE_OWNER_BINDING, ActionGuard
+
+# Local fakes: every MySys wait short (tests/fakes/browser.py).
+pytestmark = pytest.mark.usefixtures("short_waits")
+
+AGENT = "Agent 3 (Summit Variations)"
+PLN = "pln_20001"
+TASK = "tsk_300002"
+OLDER = "tsk_300102"  # the task's older, certified Variation
+NEW = "tsk_400001"
+CREATOR = "Fake Creator"  # the task's Task Creator
+PO = "123456/020/03"
+BODY = "Fake amended report request\n\nDisclaimer:   fake disclaimer text"
+FILE = "FAKE-123456_020_03.pdf"
+FILED = ("FAKE-123456_020_03.pdf", "FAKE_123456_020_03.pdf")  # the - / _ rule
+PDF = b"%PDF-1.4 fake"
+OWNER = "Benson Hui"
+STAGE_OPTIONS = [
+    "Benson Hui (Team Leader)",
+    "Punit Kerai (Engineer Level 3)",
+    "Agent 3 (Summit Variations) (Engineer Level 1)",
+    "Fake Admin ()",
+]
+CLOSE = '<div><span title="Close">close</span></div>'
+FILL = [
+    "open_variation_form",
+    "set_variation_po_number",
+    "upload_variation_client_document",
+    "set_variation_note",
+]
+
+
+def details_cells(lodged_by: str, owner: str, status: str, click: str = "") -> str:
+    """A details row's 10 live cells (row 35): Owner is the sixth."""
+    cells = [
+        lodged_by,
+        CREATOR,
+        "02 Dec",
+        "Prompt Engineering Pty Ltd",
+        "Under Analysis",
+        owner,
+        "5",
+        "0",
+        "09 Dec",
+        status,
+    ]
+    return "".join(
+        f'<td onclick="{click}">{html.escape(c)}</td>'
+        if i == 1 and click
+        else f"<td>{html.escape(c)}</td>"
+        for i, c in enumerate(cells)
+    )
+
+
+def fake_project(
+    *,
+    creator: str = CREATOR,
+    po_number: bool = True,
+    mangle: str | None = None,
+    new_rows: int = 1,
+    lodged_by: str = AGENT,
+    row_creator: str = CREATOR,
+    detail: dict[str, object] | None = None,
+    stage_options: list[str] | None = None,
+    owner_before: str = "Fake Admin",
+    owner_after: str | None = None,
+    arrow_as_text: bool = False,
+) -> str:
+    """The project window, New Variation (hidden until the task's Variation)
+    and, after its Submit, `new_rows` Variation sub-rows 300 ms later.
+
+    `creator`: the Creator option preselected. `po_number`: False lays the
+    form out as the test site (no PO Number, PO Contact or PO Documents).
+    `mangle`: the form changes one field after the agent sets it or opens
+    otherwise: po_number, note, documents (a second file), po_documents
+    (the file in PO Documents too), no_charge (ticked), task_name (filled),
+    po_contact (someone chosen). A sub-row's Lodged By is `lodged_by`, its
+    Task Creator `row_creator`. The detail shows what was submitted unless
+    `detail` names another po_number, notes or files. The dialog's options
+    are `stage_options`; its Submit makes the owner the chosen name, or
+    `owner_after`; before it the Active Stage owner reads `owner_before`.
+    `arrow_as_text`: the older sub-row's arrow is a "↳" in its text, not an
+    icon (live not yet mapped; review of 10.10)."""
+    arrow = "<span>↳</span>" if arrow_as_text else '<i class="icon-share-alt"></i>'
+    data = json.dumps(
+        {
+            "mangle": mangle,
+            "newRows": new_rows,
+            "lodgedBy": lodged_by,
+            "rowCreator": row_creator,
+            "detail": detail or {},
+            "stageOptions": STAGE_OPTIONS if stage_options is None else stage_options,
+            "ownerBefore": owner_before,
+            "ownerAfter": owner_after,
+            "agent": AGENT,
+            "binding": STAGE_OWNER_BINDING,
+        }
+    )
+    creators = "".join(
+        f"<option{' selected' if c == creator else ''}>{html.escape(c)}</option>"
+        for c in ["Same as Task Creator", CREATOR, "Fake Other Creator", ""]
+    )
+    po_blocks = (
+        """
+  <div><label>PO Number</label><input id="po_number"></div>
+  <div><label>PO Contact</label><select id="po_contact"><option selected>Choose...</option><option>Fake Creator</option></select></div>
+  <div><label>PO Documents</label><div id="po_docs"><div>Drop files here to upload</div><div>Upload <input type="file" onchange="addDoc(this, 'po_docs')"></div></div></div>"""
+        if po_number
+        else ""
+    )
+    return f"""
+<div id="project"><div>
+  <h3 id="heading">{PLN} Summit Homes Group 1 Fake Street</h3>
+  <select id="task_select"><option selected>-- Select Task --</option>
+    <option>({TASK}) [Residential Analysis]</option>
+    <option>↳ ({OLDER} Variation) [Residential Analysis]</option></select>
+  <div id="task_view" hidden></div>
+  <div id="tabs"><button>Tasks</button><button>Documents</button><button>Create New Task</button></div>
+  <div id="tasks"><table><tbody id="task_rows">
+    <tr><td><span>({TASK})</span> <span>| Residential Analysis</span> <button onclick="openForm()">Variation</button><button>Unassign</button></td></tr>
+    <tr>{details_cells("Fake Admin", OWNER, "Certification Passed")}</tr>
+    <tr><td>{arrow} <span class="badge">Variation</span> <span>({OLDER} Variation)</span> <button>Unassign</button></td></tr>
+    <tr id="older_details">{details_cells("Fake Admin", OWNER, "Certification Passed")}</tr>
+    <tr><td><span>(tsk_300003)</span> <span>| Site Classification &amp; Footing Details</span> <button>Cancel</button><button>Unassign</button><button>Hold</button></td></tr>
+    <tr>{details_cells("Fake Admin", "Punit Kerai", "Inspection Analysis")}</tr>
+  </tbody></table></div>
+</div>{CLOSE}</div>
+<div id="form" hidden><div>
+  <div><h3>New Variation</h3><button onclick="submitVariation()">Submit</button></div>
+  <div><label>Task Name</label><input id="task_name" aria-label="Task Name" placeholder="Task Name"></div>
+  <div><label>Project Client</label><span>Summit Homes Group</span></div>
+  <div><label>Task Client</label><div>Same as Project <button>Select Client</button></div></div>
+  <div><label>Creator</label><select id="creator">{creators}</select></div>{po_blocks}
+  <div><label>No Charge</label><input type="checkbox" name="on" id="no_charge"></div>
+  <div><label>No Charge Reason</label><input aria-label="Reason" placeholder="Reason"></div>
+  <div><label>Client Documents</label><div class="qq-uploader" id="client_docs"><div style="display: none">Drop files here</div>
+    <div class="qq-upload-button" style="position: relative; overflow: hidden">Upload<input type="file" name="file" multiple style="position: absolute; right: 0; top: 0; opacity: 0" onchange="addDoc(this, 'client_docs')"></div></div></div>
+  <div><label>Note</label><textarea id="note"></textarea></div>
+</div>{CLOSE}</div>
+<div id="assign" hidden></div>
+<script>
+const FAKE = {data};
+const byId = (id) => document.getElementById(id);
+document.body.dataset.submitted = '0';
+document.body.dataset.stageSubmits = '0';
+function openForm() {{ byId('form').hidden = false; }}
+function addDoc(input, area) {{
+  const name = input.files[0].name.replaceAll('-', '_');  // MySys files - as _ (row 36)
+  const rows = [[area, name]];
+  if (area === 'client_docs' && FAKE.mangle === 'documents') rows.push([area, 'FAKE_999999_020_01.pdf']);
+  if (area === 'client_docs' && FAKE.mangle === 'po_documents') rows.push(['po_docs', name]);
+  for (const [id, file] of rows) byId(id).insertAdjacentHTML('beforeend',
+    '<table><tbody><tr><td><a href="#">' + file + '</a></td><td>close</td></tr></tbody></table>');
+}}
+if (FAKE.mangle === 'po_number') byId('po_number').addEventListener('input', (e) => {{ e.target.value += '9'; }});
+if (FAKE.mangle === 'note') byId('note').addEventListener('input', (e) => {{ e.target.value += ' X'; }});
+if (FAKE.mangle === 'no_charge') byId('no_charge').checked = true;
+if (FAKE.mangle === 'task_name') byId('task_name').value = 'Fake name';
+if (FAKE.mangle === 'po_contact') byId('po_contact').selectedIndex = 1;
+let submitted = null;
+function submitVariation() {{
+  document.body.dataset.submitted = String(Number(document.body.dataset.submitted) + 1);
+  const files = [...byId('client_docs').querySelectorAll('a')].map((a) => a.textContent);
+  submitted = {{ po_number: byId('po_number') ? byId('po_number').value : '', notes: byId('note').value, files }};
+  byId('form').hidden = true;
+  setTimeout(() => {{
+    let after = byId('older_details');
+    for (let i = 0; i < FAKE.newRows; i++) {{
+      const task = 'tsk_' + (400001 + i);
+      after.insertAdjacentHTML('afterend',
+        '<tr><td><i class="icon-share-alt"></i> <span class="badge">Variation</span> <span>(' + task + ' Variation)</span> <button>Cancel</button><button>Unassign</button><button>Hold</button></td></tr>'
+        + '<tr><td>' + FAKE.lodgedBy + '</td><td onclick="openDetail(\\'' + task + '\\')">' + FAKE.rowCreator + '</td><td>02 Dec</td><td>Prompt Engineering Pty Ltd</td><td>Under Analysis</td><td>' + FAKE.ownerBefore + '</td><td>5</td><td>0</td><td>09 Dec</td><td>Under Analysis</td></tr>');
+      after = after.nextElementSibling.nextElementSibling;
+      const option = document.createElement('option');
+      option.textContent = '↳ (' + task + ' Variation) [Residential Analysis]';
+      byId('task_select').appendChild(option);
+    }}
+  }}, 300);
+}}
+function openDetail(task) {{
+  document.body.dataset.opened = task;
+  const d = Object.assign({{}}, submitted, FAKE.detail);
+  byId('heading').textContent = 'TSK_' + task.slice(4) + ' PLN_{PLN[4:]} Summit Homes Group 1 Fake Street';
+  byId('task_select').value = '↳ (' + task + ' Variation) [Residential Analysis]';
+  const owner = document.createElement('span');
+  owner.className = 'btn btn-mini';
+  owner.setAttribute('data-bind', FAKE.binding);
+  owner.title = FAKE.ownerBefore;
+  owner.innerHTML = '<b>' + FAKE.ownerBefore + '</b>';
+  owner.onclick = openAssign;
+  const view = byId('task_view');
+  view.innerHTML =
+    '<div><div><h3>Active Stage</h3></div><div id="stage_line"><span>09 Dec</span> </div><div>Under Analysis <button>Assign Logs (1)</button></div></div>'
+    + '<div><div><h3>Variation ' + task + ' Variation [Residential Analysis]</h3></div><div><ul>'
+    + '<li><strong>Created:</strong> <span>02/12/2026</span></li>'
+    + '<li><strong>Lodged By:</strong> <span>' + FAKE.agent + '</span></li>'
+    + '<li><strong>PO Contact:</strong> <a href="#">Fake Creator</a></li>'
+    + '<li><strong>PO Number:</strong> <span>' + d.po_number + '</span></li></ul>'
+    + '<div><hr><strong>Notes</strong><span id="notes"></span></div></div></div>'
+    + '<div><div>Certify Form</div><div><strong>Client Documents (' + d.files.length + ')</strong><table><tbody>'
+    + d.files.map((f) => '<tr><td><a href="#">' + f + '</a></td><td>Remove ×</td></tr>').join('')
+    + '</tbody></table><button>Save</button></div></div>';
+  byId('stage_line').appendChild(owner);
+  byId('stage_line').insertAdjacentHTML('beforeend', ' <button>Complete</button>');
+  byId('notes').textContent = d.notes;
+  byId('tabs').hidden = true;
+  byId('tasks').hidden = true;
+  view.hidden = false;
+}}
+function openAssign() {{
+  document.body.dataset.stageOpens = String(Number(document.body.dataset.stageOpens || 0) + 1);
+  const options = FAKE.stageOptions.map((o) => '<option>' + o + '</option>').join('');
+  const dialog = byId('assign');
+  dialog.innerHTML = '<div><div><h3>Assign Stage Owner for Stage: Under Analysis</h3></div>'
+    + '<div><label>Assign Stage to</label><select id="stage_user"><option>--- Select User ---</option>' + options + '</select>'
+    + ' <select id="stage_pool"><option selected>--- Select Pool ---</option><option>Fake Pool</option></select></div>'
+    + '<div><label>Attach client file</label><input type="checkbox" checked aria-label="Attach client file"></div>'
+    + '<div><label>Note</label><input aria-label="Note"></div>'
+    + '<div><button onclick="assignStage()">Submit</button></div></div>{CLOSE}';
+  dialog.hidden = false;
+}}
+function assignStage() {{
+  document.body.dataset.stageSubmits = String(Number(document.body.dataset.stageSubmits) + 1);
+  const user = byId('stage_user').value;
+  document.body.dataset.stageChosen = user + '|' + byId('stage_pool').value;
+  byId('assign').innerHTML = '';
+  byId('assign').hidden = true;
+  setTimeout(() => {{
+    const name = FAKE.ownerAfter || user.slice(0, user.lastIndexOf(' ('));
+    const owner = document.querySelector('[data-bind="' + FAKE.binding + '"]');
+    owner.title = name;
+    owner.innerHTML = '<b>' + name + '</b>';
+  }}, 200);
+}}
+</script>"""
+
+
+# `browser` is tests/conftest.py's: one headless Chromium per module.
+
+
+@pytest.fixture
+def page(browser: Browser) -> Iterator[Page]:
+    page = browser.new_page()
+    page.set_default_timeout(2000)
+    yield page
+    page.close()
+
+
+@pytest.fixture
+def guard() -> ActionGuard:
+    return ActionGuard()
+
+
+def actions(guard: ActionGuard) -> list[str]:
+    return [action for action, _ in guard.history]
+
+
+def body_data(page: Page, name: str) -> str | None:
+    return page.locator("body").get_attribute(f"data-{name}")
+
+
+def project_of(page: Page, **fake: object) -> Locator:
+    page.set_content(fake_project(**fake))  # type: ignore[arg-type]
+    return booking.project_window(page, PLN)
+
+
+def filled(guard: ActionGuard, page: Page, project: Locator) -> Locator:
+    """V1 up to Submit: the form opened and filled, every field read back."""
+    form = variation.open_variation_form(guard, page, project, TASK)
+    variation.fill_variation_form(guard, form, PO, BODY, FILE, PDF)
+    variation.check_variation_form(
+        form, creator=CREATOR, po_number=PO, body=BODY, filed_as=FILED
+    )
+    return form
+
+
+def submitted(guard: ActionGuard, page: Page, project: Locator) -> VariationSubRow:
+    """V1, then V2's Submit and the one new sub-row."""
+    form = filled(guard, page, project)
+    variation.submit_variation(guard, form)
+    return variation.new_variation(
+        form, project, TASK, {OLDER}, agent=AGENT, creator=CREATOR
+    )
+
+
+# --- V1: the form, filled and read back before Submit -------------------------
+
+
+def test_v1_opens_the_tasks_variation_fills_three_fields_and_reads_back_every_one(
+    page, guard
+):
+    project = project_of(page)
+
+    form = variation.open_variation_form(guard, page, project, TASK)
+    creator = variation.variation_creator(form)
+    variation.fill_variation_form(guard, form, PO, BODY, FILE, PDF)
+    variation.check_variation_form(
+        form, creator=creator, po_number=PO, body=BODY, filed_as=FILED
+    )
+
+    # The Creator as live preselects it: the task's Task Creator (row 36).
+    assert creator == CREATOR
+    assert actions(guard) == FILL
+    assert page.locator("#po_number").input_value() == PO
+    assert page.locator("#note").input_value() == BODY  # line breaks kept
+    assert page.locator("#client_docs a").all_inner_texts() == [FILED[1]]
+    assert page.locator("#po_docs a").count() == 0
+    assert body_data(page, "submitted") == "0"
+
+
+def test_the_creator_is_read_as_the_page_preselects_it(page, guard):
+    # "Same as Task Creator" is no name: the booker stops CREATOR_UNKNOWN
+    # (tests/test_summit_variation_run.py); here it is only read.
+    form = variation.open_variation_form(
+        guard, page, project_of(page, creator="Same as Task Creator"), TASK
+    )
+
+    assert variation.variation_creator(form) == "Same as Task Creator"
+    assert actions(guard) == ["open_variation_form"]
+
+
+@pytest.mark.parametrize(
+    ("fake", "creator", "field"),
+    [
+        ({"mangle": "po_number"}, CREATOR, "po_number"),
+        ({"mangle": "note"}, CREATOR, "note"),
+        ({"mangle": "documents"}, CREATOR, "documents"),
+        ({"mangle": "po_documents"}, CREATOR, "documents"),
+        ({"mangle": "no_charge"}, CREATOR, "ticked"),
+        ({"mangle": "task_name"}, CREATOR, "task_name"),
+        ({"mangle": "po_contact"}, CREATOR, "po_contact"),
+        # The Creator changed after it was read.
+        ({}, "Fake Other Creator", "creator"),
+    ],
+)
+def test_each_read_back_mismatch_is_write_not_started_and_nothing_is_submitted(
+    fake, creator, field, page, guard
+):
+    form = variation.open_variation_form(guard, page, project_of(page, **fake), TASK)
+    variation.fill_variation_form(guard, form, PO, BODY, FILE, PDF)
+
+    with pytest.raises(WriteNotStarted) as stopped:
+        variation.check_variation_form(
+            form, creator=creator, po_number=PO, body=BODY, filed_as=FILED
+        )
+
+    assert stopped.value.field == field
+    assert body_data(page, "submitted") == "0"
+
+
+def test_a_form_without_po_number_is_write_not_started_before_any_field_is_set(
+    page, guard
+):
+    # The test site's form (row 36, flag 5): no PO Number to fill.
+    form = variation.open_variation_form(
+        guard, page, project_of(page, po_number=False), TASK
+    )
+
+    with pytest.raises(WriteNotStarted) as stopped:
+        variation.fill_variation_form(guard, form, PO, BODY, FILE, PDF)
+
+    assert stopped.value.field == "po_number"
+    assert actions(guard) == ["open_variation_form"]
+
+
+# --- V2: Submit, the one new sub-row and its detail ---------------------------
+
+
+# --- V1: the task's existing sub-rows as V2 will read its new one -------------
+
+
+def task_as_read(project: Locator) -> TaskWithVariations:
+    tasks = task_table.tasks_with_variations(driver.task_rows(project))
+    return next(task for task in tasks if task.task_no == TASK)
+
+
+def test_existing_sub_rows_read_as_v2_will_read_the_new_one(page, guard):
+    project = project_of(page)
+
+    variation.check_sub_rows(guard, project, task_as_read(project))
+
+    assert guard.history == []
+
+
+def test_a_sub_row_v2_could_not_open_is_write_not_started_before_the_form(page, guard):
+    project = project_of(page, arrow_as_text=True)
+    task = task_as_read(project)
+    assert [sub.task_no for sub in task.variations] == [OLDER]  # the peek reads it
+
+    with pytest.raises(WriteNotStarted):
+        variation.check_sub_rows(guard, project, task)
+
+    assert guard.history == []
+    assert page.locator("#form").is_hidden()
+
+
+def test_v2_submits_once_and_finds_the_one_new_variation_sub_row(page, guard):
+    project = project_of(page)
+
+    row = submitted(guard, page, project)
+
+    assert row == VariationSubRow(task_no=NEW, lodged_by=AGENT, task_creator=CREATOR)
+    assert actions(guard) == [*FILL, "submit_variation"]
+    assert body_data(page, "submitted") == "1"
+
+
+@pytest.mark.parametrize(
+    ("fake", "field"),
+    [
+        ({"new_rows": 0}, "variation"),  # none: the Submit made nothing seen
+        ({"new_rows": 2}, "variation"),  # two: one more than booked
+        ({"lodged_by": "Fake Admin"}, "lodged_by"),
+        ({"row_creator": "Fake Other Creator"}, "task_creator"),
+    ],
+)
+def test_a_new_sub_row_not_as_booked_is_an_accuracy_breach(fake, field, page, guard):
+    project = project_of(page, **fake)
+
+    with pytest.raises(AccuracyBreach) as stopped:
+        submitted(guard, page, project)
+
+    assert stopped.value.field == field
+
+
+def test_v2_opens_the_variations_detail_and_reads_it_back(page, guard):
+    project = project_of(page)
+    row = submitted(guard, page, project)
+
+    window = variation.open_variation_detail(guard, page, project, row.task_no, CREATOR)
+    variation.check_variation_detail(window, row.task_no, PO, BODY, FILED)
+
+    assert body_data(page, "opened") == NEW  # its own details row
+    assert actions(guard)[-1] == "open_variation_detail"
+
+
+@pytest.mark.parametrize(
+    ("detail", "field"),
+    [
+        ({"po_number": "123456/020/09"}, "po_number"),
+        ({"notes": "Another request"}, "notes"),
+        ({"files": []}, "documents"),
+        ({"files": ["FAKE_999999_020_01.pdf"]}, "documents"),
+        ({"files": [FILED[1], FILED[1]]}, "documents"),
+    ],
+)
+def test_a_detail_value_not_as_booked_is_an_accuracy_breach(detail, field, page, guard):
+    project = project_of(page, detail=detail)
+    row = submitted(guard, page, project)
+    window = variation.open_variation_detail(guard, page, project, row.task_no, CREATOR)
+
+    with pytest.raises(AccuracyBreach) as stopped:
+        variation.check_variation_detail(window, row.task_no, PO, BODY, FILED)
+
+    assert stopped.value.field == field
+
+
+# --- V3: the stage owner ------------------------------------------------------
+
+
+def detail_of(page: Page, guard: ActionGuard, **fake: object) -> Locator:
+    project = project_of(page, **fake)
+    row = submitted(guard, page, project)
+    return variation.open_variation_detail(guard, page, project, row.task_no, CREATOR)
+
+
+def test_v3_assigns_the_stage_to_the_owners_one_option_and_reads_it_back(page, guard):
+    window = detail_of(page, guard)
+
+    variation.set_stage_owner(guard, page, window, OWNER)
+
+    assert (
+        body_data(page, "stage-chosen")
+        == "Benson Hui (Team Leader)|--- Select Pool ---"
+    )
+    assert body_data(page, "stage-submits") == "1"
+    assert actions(guard)[-3:] == [
+        "open_stage_owner",
+        "select_stage_owner",
+        "submit_stage_owner",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("options", "owner", "chosen"),
+    [
+        # The name before the last " (": a name holding brackets itself.
+        (STAGE_OPTIONS, "Agent 3 (Summit Variations)", STAGE_OPTIONS[2]),
+        # An empty role.
+        (STAGE_OPTIONS, "Fake Admin", STAGE_OPTIONS[3]),
+    ],
+)
+def test_the_owners_option_is_the_one_whose_name_before_the_last_bracket_is_exact(
+    options, owner, chosen
+):
+    assert variation.owner_option(options, owner) == chosen
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        ["Punit Kerai (Engineer Level 3)"],  # not an option
+        ["Benson Hui (Team Leader)", "Benson Hui (Engineer Level 1)"],  # twice
+        ["benson hui (Team Leader)"],  # case differs: never a near match
+        ["Benson Huiz (Team Leader)", "Benson Hui"],  # a longer name; no role
+    ],
+)
+def test_an_owner_not_once_among_the_options_is_a_partial_write_and_nothing_is_chosen(
+    options, page, guard
+):
+    window = detail_of(page, guard, stage_options=options)
+
+    with pytest.raises(PartialWrite):
+        variation.set_stage_owner(guard, page, window, OWNER)
+
+    assert "select_stage_owner" not in actions(guard)
+    assert body_data(page, "stage-submits") == "0"
+
+
+def test_an_owner_reading_unassigned_is_never_pressed(page, guard):
+    # Row 38: a stage can read "Unassigned"; the guard's denylist holds
+    # "Unassign", so V3 stops there, nothing chosen (decisions, 2 Dec 2026:
+    # safe side, Joey to confirm sparing it for `open_stage_owner`).
+    window = detail_of(page, guard, owner_before="Unassigned")
+
+    with pytest.raises(GuardRefusal):
+        variation.set_stage_owner(guard, page, window, OWNER)
+
+    assert body_data(page, "stage-opens") is None
+    assert "select_stage_owner" not in actions(guard)
+
+
+def test_an_owner_not_read_back_after_submit_is_an_accuracy_breach(page, guard):
+    window = detail_of(page, guard, owner_after="Fake Admin")
+
+    with pytest.raises(AccuracyBreach) as stopped:
+        variation.set_stage_owner(guard, page, window, OWNER)
+
+    assert stopped.value.field == "stage_owner"
+
+
+# --- V5: Note B to its user -----------------------------------------------------
+
+HOLDER = "Agent 2 (Summit Homes)"  # the fake Note window's holder
+
+
+@pytest.fixture
+def log(guard, tmp_path) -> runlog.RunLog:
+    return runlog.RunLog(RUN_ID, guard, directory=tmp_path)
+
+
+@pytest.mark.parametrize(
+    "users",
+    [
+        (HOLDER, "Fake Admin"),  # not in the list
+        (HOLDER, OWNER, OWNER),  # twice
+        (HOLDER, "benson hui"),  # case differs
+    ],
+)
+def test_v5_a_user_not_once_in_the_list_is_never_pressed_for(users, page, guard, log):
+    window = window_of(page, note_page(users=users))
+
+    with pytest.raises(UnexpectedScreen):
+        driver.assign_to_user(guard, window, HOLDER, OWNER, log, NOTE_ID, "V5")
+
+    assert guard.history == []
+    assert body_data(page, "assigns") == "0"

@@ -52,6 +52,9 @@ STEPS = ("W1", "W2", "W3", "W4", "W5")
 NOT_SUBMITTED = ("W1", "W2")
 # D7: a fresh Note Pool read leaves the window the booker is in.
 ASSIGNEE_CHECK_STEPS = ("W1", "W4")
+# Agent 3's Variation writes (task 10.10; SPEC.md -> Agent 3, The take and
+# the writes): V1-V3 per target task, V4 on Note A, V5 on Note B.
+VARIATION_STEPS = ("V1", "V2", "V3", "V4", "V5")
 
 AssigneeCheck = Callable[[str, str], None]
 
@@ -261,3 +264,27 @@ class Controls:
             raise KillSwitch(note_id=note_id, step=step)
         if step in ASSIGNEE_CHECK_STEPS:
             self.assignee_check(note_id, step)
+
+    def before_variation(self, note_id: str, step: str, *, submitted: bool) -> None:
+        """Before each of Agent 3's V steps (task 10.10): the kill switch
+        re-read. `submitted`: a Variation was submitted in this job, so the
+        Notes stay with the agent. Off -> KillSwitch (nothing submitted) or
+        PartialWrite; a file that can't be read -> ConfigError or
+        PartialWrite. No Note Pool assignee check: V4 and V5 read the Note's
+        own "Assignee:" in a freshly opened window before writing on it."""
+        if step not in VARIATION_STEPS:
+            raise ValueError("not a Variation step")
+        try:
+            enabled = self._enabled()
+        except ConfigError:
+            if submitted:
+                raise PartialWrite(
+                    "config not readable mid-booking", note_id=note_id, step=step
+                ) from None
+            raise
+        if not enabled:
+            if submitted:
+                raise PartialWrite(
+                    "kill switch on mid-booking", note_id=note_id, step=step
+                )
+            raise KillSwitch(note_id=note_id, step=step)

@@ -31,6 +31,7 @@ from po_agent.core.models import (
     ProjectTask,
     SearchRow,
     TaskWithVariations,
+    VariationSubRow,
 )
 from po_agent.mysys import booking, driver
 from po_agent.mysys.guard import ActionGuard
@@ -143,6 +144,25 @@ class FakeMySys:
     # of action a run took. Off: B1's tests see the history as before.
     record_actions: bool = False
     guard: ActionGuard | None = None  # the run's guard, kept at login
+    # Agent 3's Variation writes (task 10.10; screen-map rows 35-39). The
+    # New Variation form's Creator default: None, the task's Task Creator,
+    # as live preselects it (row 36). `recheck_changed_at` names a reopen
+    # call ("reopen_variation#2": the second) whose Tasks read shows every
+    # target task with an open Variation: Status Variation, no Variation
+    # button (row 35). Each Submit adds one Variation sub-row, numbered from
+    # `variation_no`, Lodged By the agent that took the Note and Task
+    # Creator the task's (row 35).
+    form_creator: str | None = None
+    form_creator_at: str | None = None  # the creator call it applies at; None: all
+    recheck_changed_at: str | None = None
+    variation_no: int = 400001
+    taker: str | None = None  # the agent the last take named
+    # What the writes were given: (task, PO Number, Note, file name) per
+    # form filled, each stage owner set and each user Note B went to.
+    variation_forms: list = field(default_factory=list)
+    stage_owners: list = field(default_factory=list)
+    assigned_users: list = field(default_factory=list)
+    variation_tasks: dict = field(default_factory=dict)  # task number -> task
 
     def _acted(self, guard: ActionGuard, *actions: str) -> None:
         if self.record_actions:
@@ -308,6 +328,7 @@ class FakeMySys:
         # After Assign, "Assignee:" reads the agent (screen-map rows 03-04).
         _, note = self._note(window)
         note.taken += 1
+        self.taker = agent
         self._call("take", note_id)
         self._acted(
             guard, "untick_send_email_notification", "select_note_user", "assign_note"
@@ -534,7 +555,9 @@ class FakeMySys:
     def check_on_hold(self, project, task_no):
         self._step("on_hold")  # Un-Hold and "On-hold" (screen-map row 12)
 
-    def link_project(self, guard, page, window, pln, *, log=None, note_id=None):
+    def link_project(
+        self, guard, page, window, pln, *, log=None, note_id=None, step="W4"
+    ):
         # The real one reads Send Email back unticked right before Link to
         # Project and again right before its committing select, each an
         # `email_notification_unticked` event in `log`, as guard.act records
@@ -542,20 +565,20 @@ class FakeMySys:
         # control; screen-map rows 13, 20).
         self._step("link")
         for action in ("link_to_project", "link_select_project"):
-            _unticked(log, note_id, "W4")
+            _unticked(log, note_id, step)
             guard.history.append((action, "done"))
 
     def log_line_count(self, window):
         self._step("log_count")
         return 0
 
-    def mark_solved(self, guard, window, agent, *, log=None, note_id=None):
+    def mark_solved(self, guard, window, agent, *, log=None, note_id=None, step="W5"):
         # Send Email read back unticked (an event in `log`), then Solved once
         # (decisions, 4 Nov 2026, W4 and W5; 20 Nov 2026, one Send Email
         # control; screen-map row 14).
         self._step("solved")
         self.agents.append(("solved", agent))
-        _unticked(log, note_id, "W5")
+        _unticked(log, note_id, step)
         guard.history.append(("mark_solved", "done"))  # as guard.act records it
 
     def check_solved_log(self, window, before):
@@ -564,6 +587,112 @@ class FakeMySys:
     def gone_from_pending(self, guard, page, base_url, username, password, note_id):
         # A Solved Note leaves the Pending list (screen-map row 14).
         self._call("gone", note_id)
+
+    # --- Agent 3's Variation writes (task 10.10), named after the Note in hand ---
+
+    def reopen_variation_project(
+        self, guard, page, base_url, username, password, pln, internal_no, rule, names
+    ):
+        # V1's reopen: the project found and opened again, its Tasks table
+        # read once settled on the target tasks (screen-map rows 06, 07, 35).
+        self._step("reopen_variation")
+        self.rules.append(("reopen_variation", rule))
+        self.targets.append(tuple(names))
+        self._acted(
+            guard,
+            "open_project_tab",
+            "open_projects_subtab",
+            "search_project",
+            "submit_project_search",
+            "open_project",
+        )
+        tasks = self.notes[self.current].lookup.variation_tasks
+        count = self.counts[self.current, "reopen_variation"]
+        if self.recheck_changed_at in ("reopen_variation", f"reopen_variation#{count}"):
+            tasks = tuple(
+                t.model_copy(update={"status": "Variation", "variation_button": False})
+                for t in tasks
+            )
+        self.variation_tasks.update({t.task_no: t for t in tasks})
+        return "project", tasks
+
+    def check_sub_rows(self, guard, project, task):
+        # The task's existing sub-rows read as V2 will read the new one (read
+        # only; review of 10.10).
+        self._step("sub_rows")
+
+    def open_variation_form(self, guard, page, project, task_no):
+        # The task header's Variation opens New Variation (screen-map row 36).
+        self._step("variation_form")
+        self._acted(guard, "open_variation_form")
+        return f"form-{task_no}"
+
+    def variation_creator(self, form):
+        # The Creator select's preselected option (screen-map row 36).
+        self._step("creator")
+        task = self.variation_tasks[form.removeprefix("form-")]
+        count = self.counts[self.current, "creator"]
+        at = (None, "creator", f"creator#{count}")
+        if self.form_creator is None or self.form_creator_at not in at:
+            return task.task_creator
+        return self.form_creator
+
+    def fill_variation_form(self, guard, form, po_number, body, file_name, data):
+        self._step("fill_variation")  # PO Number, Client Documents, Note (row 36)
+        self._acted(
+            guard,
+            "set_variation_po_number",
+            "upload_variation_client_document",
+            "set_variation_note",
+        )
+        self.variation_forms.append(
+            (form.removeprefix("form-"), po_number, body, file_name)
+        )
+
+    def check_variation_form(self, form, *, creator, po_number, body, filed_as):
+        self._step("check_variation")  # every field read back (row 36)
+
+    def submit_variation(self, guard, form):
+        self._step("submit_variation")  # the write (row 36)
+        guard.history.append(("submit_variation", "done"))
+
+    def new_variation(self, form, project, task_no, before, *, agent, creator):
+        # The one new sub-row under the task, Lodged By the agent that took
+        # the Note and Task Creator the task's (screen-map row 35).
+        self._step("new_variation")
+        number = f"tsk_{self.variation_no}"
+        self.variation_no += 1
+        task = self.variation_tasks[task_no]
+        return VariationSubRow(
+            task_no=number, lodged_by=self.taker, task_creator=task.task_creator
+        )
+
+    def open_variation_detail(self, guard, page, project, variation_no, creator):
+        self._step("variation_detail")  # its details row clicked (row 37)
+        self._acted(guard, "open_variation_detail")
+        return f"detail-{variation_no}"
+
+    def check_variation_detail(self, window, variation_no, po_number, body, filed_as):
+        self._step("check_detail")  # PO Number, Notes, Client Documents (row 37)
+
+    def set_stage_owner(self, guard, page, window, owner):
+        # Active Stage's owner -> Assign Stage Owner for Stage (rows 38-39).
+        self._step("stage_owner")
+        self._acted(
+            guard, "open_stage_owner", "select_stage_owner", "submit_stage_owner"
+        )
+        self.stage_owners.append(owner)
+
+    def assign_to_user(self, guard, window, agent, user, log, note_id, step):
+        # V5: one Assign to a user, --Select Pool--; "Assignee:" reads the
+        # user (screen-map rows 03-04).
+        _, note = self._note(window)
+        self._call("assign_to", note_id)
+        self._acted(
+            guard, "untick_send_email_notification", "select_note_user", "assign_note"
+        )
+        self.assigned_users.append(user)
+        note.assignee = user
 
 
 def _unticked(log, note_id, step):
@@ -602,8 +731,26 @@ DRIVER_NAMES = (
 )
 # Summit's return to the original assignee (task 9.13).
 SUMMIT_DRIVER_NAMES = ("return_to_assignee",)
-# Agent 3's find of Note B, which may have left the list (task 10.9).
-VARIATION_DRIVER_NAMES = ("find_listed_note",)
+# Agent 3's find of Note B, which may have left the list (task 10.9), and
+# its Variation writes' driver steps (task 10.10).
+VARIATION_DRIVER_NAMES = (
+    "find_listed_note",
+    "reopen_variation_project",
+    "assign_to_user",
+)
+# Agent 3's Variation booker's MySys steps (task 10.10).
+VARIATION_NAMES = (
+    "check_sub_rows",
+    "open_variation_form",
+    "variation_creator",
+    "fill_variation_form",
+    "check_variation_form",
+    "submit_variation",
+    "new_variation",
+    "open_variation_detail",
+    "check_variation_detail",
+    "set_stage_owner",
+)
 # The booker's MySys steps (4.5).
 BOOKER_DRIVER_NAMES = (
     "search_note",
@@ -770,9 +917,13 @@ RESIDENTIAL = "Residential Analysis"
 SITE_CLASSIFICATION = "Site Classification & Footing Details"
 
 
-def variation_pdf(po: str = VARIATION_PO, company: str = SUMMIT_COMPANY) -> bytes:
+def variation_pdf(
+    po: str = VARIATION_PO, company: str = SUMMIT_COMPANY, *, site_report: bool = False
+) -> bytes:
     """A case-b Note A PO as both readers read it: the re-certification
-    item alone (SPEC.md -> Agent 3, PDF patterns)."""
+    item alone; with `site_report`, case a: one SITE REPORT item more
+    (SPEC.md -> Agent 3, PDF patterns)."""
+    site = ["SITE REPORT 1.000 EA 50.00 50.00"] if site_report else []
     return text_pdf(
         [
             company,
@@ -780,6 +931,7 @@ def variation_pdf(po: str = VARIATION_PO, company: str = SUMMIT_COMPANY) -> byte
             "DESCRIPTION Quantity Unit Price Total",
             "STRUCTURAL DRAWINGS 1.000 EA 99.00 99.00",
             "RE-CERTIFICATION SINGLE STOREY",
+            *site,
             "Sub Total: $99.00",
             "Plus GST: $9.90",
             "Order Total: $108.90",
@@ -788,11 +940,13 @@ def variation_pdf(po: str = VARIATION_PO, company: str = SUMMIT_COMPANY) -> byte
 
 
 def variation_lookup(
-    client_ref: str = "123456", *, pln: str = "pln_20001"
+    client_ref: str = "123456", *, pln: str = "pln_20001", case_a: bool = False
 ) -> MySysLookup:
     """One Summit project by Client Ref No. whose Residential Analysis task
     is finished and shows its Variation button (screen-map row 35), read
-    once as every task and as Agent 3's Tasks read (task 10.6)."""
+    once as every task and as Agent 3's Tasks read (task 10.6). With
+    `case_a`, a finished Site Classification & Footing Details task too,
+    Owner Punit Kerai (one of SPEC's two), with an older Variation."""
     task = TaskWithVariations(
         task_no="tsk_300002",
         name=RESIDENTIAL,
@@ -802,22 +956,50 @@ def variation_lookup(
         variation_button=True,
         variations=(),
     )
+    site = TaskWithVariations(
+        task_no="tsk_300003",
+        name=SITE_CLASSIFICATION,
+        status="Certification Passed",
+        task_creator="Fake Creator",
+        owner="Punit Kerai",
+        variation_button=True,
+        variations=(
+            VariationSubRow(
+                task_no="tsk_300103",
+                lodged_by="Fake Admin",
+                task_creator="Fake Creator",
+            ),
+        ),
+    )
+    tasks = (task, site) if case_a else (task,)
     return MySysLookup(
         search_rows=(
             SearchRow(pln=pln, client_ref_no=client_ref, company=SUMMIT_COMPANY),
         ),
         more_pages=False,
         project_internal_no=client_ref,
-        project_tasks=(
+        project_tasks=tuple(
             ProjectTask(
-                task_no=task.task_no,
-                name=task.name,
-                status=task.status,
-                task_creator=task.task_creator,
-            ),
+                task_no=t.task_no,
+                name=t.name,
+                status=t.status,
+                task_creator=t.task_creator,
+            )
+            for t in tasks
         ),
-        variation_tasks=(task,),
+        variation_tasks=tasks,
     )
+
+
+def case_a_note_a(po: str = VARIATION_PO, **kwargs) -> FakeNote:
+    """Note A of a case-a job: two Variations, Site Classification &
+    Footing Details then Residential Analysis (SPEC.md -> Agent 3)."""
+    values: dict = {
+        "pdf": variation_pdf(po, site_report=True),
+        "lookup": variation_lookup(po.split("/")[0], case_a=True),
+    }
+    values.update(kwargs)
+    return variation_note_a(po, **values)
 
 
 def variation_note_a(po: str = VARIATION_PO, **kwargs) -> FakeNote:
@@ -897,4 +1079,9 @@ def install(
     if booker:
         for name in BOOKING_NAMES:
             monkeypatch.setattr(booking, name, getattr(fake, name))
+    if booker and variation:
+        from po_agent.mysys import variation as variation_booker
+
+        for name in VARIATION_NAMES:
+            monkeypatch.setattr(variation_booker, name, getattr(fake, name))
     return fake

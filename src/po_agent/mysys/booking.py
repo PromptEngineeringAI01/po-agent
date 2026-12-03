@@ -211,11 +211,13 @@ def mark_solved(
     *,
     log: RunLog | None = None,
     note_id: str | None = None,
+    step: str = "W5",
 ) -> None:
     """Step 9 / W5: Send Email unticked and checked right before Solved (an
-    event in `log`); read back "Solved by <agent>" and Solved disabled."""
+    event in `log` under `step`: Agent 3's V4 passes its own); read back
+    "Solved by <agent>" and Solved disabled."""
     untick_send_email(guard, window)
-    check_send_email(window, log, note_id, "W5", log_may_fail=True)
+    check_send_email(window, log, note_id, step, log_may_fail=True)
     solved = window.get_by_role("button", name="Solved", exact=True)
     guard.act("mark_solved", window, solved)
     if not _reads(window, "Status:", f"Solved by {agent}"):
@@ -311,13 +313,14 @@ def _search_choose_project(
     snapshots: bool,
     log: RunLog | None = None,
     note_id: str | None = None,
+    step: str = "W4",
 ) -> Locator:
-    """Send Email unticked and checked (an event in `log`), Link to Project,
-    then in Choose Project (up to 60 s to load): fill its own Search/filter
-    with the pln and run the search. Only reads and opens: nothing is linked
-    until a result is selected."""
+    """Send Email unticked and checked (an event in `log` under `step`),
+    Link to Project, then in Choose Project (up to 60 s to load): fill its
+    own Search/filter with the pln and run the search. Only reads and
+    opens: nothing is linked until a result is selected."""
     untick_send_email(guard, window)
-    check_send_email(window, log, note_id, "W4", log_may_fail=True)
+    check_send_email(window, log, note_id, step, log_may_fail=True)
     link = window.get_by_role("button", name="Link to Project", exact=True)
     guard.act("link_to_project", window, link)
     picker = choose_project_window(page)
@@ -354,6 +357,7 @@ def link_project(
     *,
     log: RunLog | None = None,
     note_id: str | None = None,
+    step: str = "W4",
 ) -> None:
     """Step 8 / W4: Send Email unticked and checked, Link to Project ->
     Choose Project: search the pln (Enter), Send Email checked again (it
@@ -361,13 +365,14 @@ def link_project(
     once; read back the Note's project button and a Status that still starts
     "Pending" (live it reads "Pending by <user>"). Another pln on the button
     is a wrong project: AccuracyBreach (docs/specs/spec.md §6). Each check
-    is an `email_notification_unticked` event in `log`."""
+    is an `email_notification_unticked` event in `log` under `step` (Agent
+    3's V4 passes its own)."""
     picker = _search_choose_project(
-        guard, page, window, pln, snapshots=False, log=log, note_id=note_id
+        guard, page, window, pln, snapshots=False, log=log, note_id=note_id, step=step
     )
     cell = _pln_cell(picker, pln)
     # Right before the committing select.
-    check_send_email(window, log, note_id, "W4", log_may_fail=True)
+    check_send_email(window, log, note_id, step, log_may_fail=True)
     guard.act("link_select_project", picker, cell)
     project = window.get_by_role("button", name=driver.PROJECT_BUTTON)
     if not _shows(project.first, wait.LOAD_TIMEOUT_MS):
