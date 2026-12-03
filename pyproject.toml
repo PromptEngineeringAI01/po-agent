@@ -35,6 +35,8 @@ select = ["E", "F", "W", "I", "UP", "B", "BLE", "T10", "T20", "RUF100"]
 "src/po_agent/core/output.py" = ["T20"]
 # Joey's hooks fail closed on any error by design.
 ".claude/hooks/*" = ["BLE"]
+# The same for guard_bash's proposed copy, until Joey applies it.
+"tasks/guard-bash-parser/*" = ["BLE"]
 
 [tool.ruff.lint.isort]
 # A module not built yet is still sorted as ours (friction log, 20 Nov 2026).
