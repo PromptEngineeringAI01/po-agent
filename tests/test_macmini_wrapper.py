@@ -33,6 +33,8 @@ TAG_SHA = "0123456789abcdef0123456789abcdef01234567"
 REAL_CONFIG = (ROOT / "config" / "test.toml").read_text()
 SUMMIT_CONFIG = (ROOT / "config" / "clients" / "summit.toml").read_text()
 SUMMIT_PLIST = ROOT / "scripts" / "au.com.prompteng.po-agent.summit.plist"
+VARIATION_CONFIG = (ROOT / "config" / "clients" / "summit_variation.toml").read_text()
+VARIATION_PLIST = ROOT / "scripts" / "au.com.prompteng.po-agent.summit_variation.plist"
 
 
 def live_config() -> str:
@@ -79,6 +81,12 @@ case "$1" in
         printf '%s\\n' "$STUB_CLIENT_CONFIG"
       else
         cat "$STUB_DIR/client.toml"
+      fi
+    elif [ "$2" = origin/main:config/clients/summit_variation.toml ]; then
+      if [ -n "${STUB_VARIATION_CONFIG+set}" ]; then
+        printf '%s\\n' "$STUB_VARIATION_CONFIG"
+      else
+        cat "$STUB_DIR/variation.toml"
       fi
     elif [ -n "${STUB_MAIN_CONFIG+set}" ]; then
       printf '%s\\n' "$STUB_MAIN_CONFIG"
@@ -136,6 +144,12 @@ fi
 if [ -n "${STUB_KEYCHAIN_URL_SUMMIT:-}" ] && [ "$*" = \\
   "find-generic-password -s po-agent -a healthchecks_ping_url_summit -w" ]; then
   printf '%s\\n' "$STUB_KEYCHAIN_URL_SUMMIT"
+  exit 0
+fi
+if [ -n "${STUB_KEYCHAIN_URL_SUMMIT_VARIATION:-}" ] && [ "$*" = \\
+  "find-generic-password -s po-agent -a healthchecks_ping_url_summit_variation \\
+-w" ]; then
+  printf '%s\\n' "$STUB_KEYCHAIN_URL_SUMMIT_VARIATION"
   exit 0
 fi
 echo "security: SecKeychainSearchCopyNext: The specified item could not be found." >&2
@@ -207,6 +221,7 @@ class Box:
         (self.stubs / "main.toml").write_text(REAL_CONFIG, newline="\n")
         # config/clients/summit.toml on origin/main: the committed file.
         (self.stubs / "client.toml").write_text(SUMMIT_CONFIG, newline="\n")
+        (self.stubs / "variation.toml").write_text(VARIATION_CONFIG, newline="\n")
         # The checkout's own config (an old tag's) still says enabled = true.
         (self.repo / "config").mkdir()
         (self.repo / "config" / "test.toml").write_text(REAL_CONFIG, newline="\n")
@@ -215,6 +230,7 @@ class Box:
         environ = dict(os.environ)
         environ.pop("PO_AGENT_HEALTHCHECKS_PING_URL", None)
         environ.pop("PO_AGENT_HEALTHCHECKS_PING_URL_SUMMIT", None)
+        environ.pop("PO_AGENT_HEALTHCHECKS_PING_URL_SUMMIT_VARIATION", None)
         environ.pop("PLAYWRIGHT_BROWSERS_PATH", None)
         self.env = {
             **environ,
@@ -1057,6 +1073,335 @@ def test_summit_plist_runs_at_half_past_on_weekdays():
     assert all(set(entry) == {"Weekday", "Hour", "Minute"} for entry in entries)
     assert {(e["Weekday"], e["Hour"], e["Minute"]) for e in entries} == set(
         itertools.product(range(1, 6), range(7, 18), (30,))
+    )
+    for key in ("StandardOutPath", "StandardErrorPath"):
+        assert plist[key].startswith("/Users/poagent/Library/Logs/po-agent/")
+    assert "RunAtLoad" not in plist
+    assert "KeepAlive" not in plist
+
+
+# Agent 3's run on the Mac Mini (task 10.11; SPEC.md -> Agent 3, The separate
+# run): `macmini-run.sh <mode> live summit_variation`, its own kill switch
+# (config/clients/summit_variation.toml beside the site's), alert title,
+# Healthchecks check, Playwright browsers and plist at :50; no GitHub
+# heartbeat (it keeps meaning "B1 ran").
+
+HC_URL_VARIATION = "https://hc-ping.example/22222222-fake-uuid-variation-check"
+VARIATION_BROWSERS = "/Library/Caches/ms-playwright-summit_variation"
+
+
+def variation_on() -> str:
+    return re.sub(r"(?m)^enabled = \w+", "enabled = true", VARIATION_CONFIG)
+
+
+def variation_off() -> str:
+    return re.sub(r"(?m)^enabled = \w+", "enabled = false", VARIATION_CONFIG)
+
+
+VARIATION_FETCH_CALLS = [
+    FETCH_CALLS[0],
+    "git show origin/main:config/live.toml",
+    "git show origin/main:config/clients/summit_variation.toml",
+]
+VARIATION_SETUP_CALLS = [*VARIATION_FETCH_CALLS, *SETUP_CALLS[2:]]
+
+
+@pytest.mark.parametrize(
+    ("mode", "agent_call"),
+    (
+        ("run", "uv run po-agent run --site live --client summit_variation"),
+        (
+            "decide-only",
+            "uv run po-agent run --decide-only --site live --client summit_variation",
+        ),
+        ("spike", "uv run po-agent spike --site live --client summit_variation"),
+    ),
+)
+def test_agent3_client_reaches_the_agent(box, mode, agent_call):
+    box.agent([summary(0)], 0)
+
+    result = box.run(
+        mode,
+        "live",
+        "summit_variation",
+        STUB_MAIN_CONFIG=live_on(),
+        STUB_VARIATION_CONFIG=variation_on(),
+        # Summit's switch is off: Agent 3 reads only its own and the site's.
+        STUB_CLIENT_CONFIG=summit_off(),
+    )
+
+    assert result.returncode == 0
+    # No GitHub heartbeat and no read of Summit's client file.
+    assert box.calls() == [*VARIATION_SETUP_CALLS, agent_call]
+    header = f"macmini-run.sh {mode} live summit_variation ==="
+    assert header in box.runs_log().splitlines()[0]
+
+
+def test_agent3_switch_off_on_main_runs_nothing(box):
+    box.agent([summary(0)], 0)
+
+    result = box.run(
+        "run",
+        "live",
+        "summit_variation",
+        STUB_MAIN_CONFIG=live_on(),
+        STUB_VARIATION_CONFIG=variation_off(),
+        STUB_CLIENT_CONFIG=summit_on(),
+        PO_AGENT_HEALTHCHECKS_PING_URL_SUMMIT_VARIATION=HC_URL_VARIATION,
+    )
+
+    assert result.returncode == 0
+    assert box.calls() == VARIATION_FETCH_CALLS
+    assert box.gh_args() is None
+    log = box.runs_log().splitlines()
+    assert "wrapper: enabled = false on main, agent not run" in log
+    assert hc_pings(box) == 1  # the run still ended: its own check hears it
+    assert hc_url_sent(box) == HC_URL_VARIATION
+
+
+def test_agent3_with_the_site_switched_off_on_main_runs_nothing(box):
+    box.agent([summary(0)], 0)
+    live_off = re.sub(r"(?m)^enabled = \w+", "enabled = false", live_config())
+
+    result = box.run(
+        "run",
+        "live",
+        "summit_variation",
+        STUB_MAIN_CONFIG=live_off,
+        STUB_VARIATION_CONFIG=variation_on(),
+    )
+
+    assert result.returncode == 0
+    assert not any("po-agent" in call for call in box.calls())
+    assert box.gh_args() is None
+    log = box.runs_log().splitlines()
+    assert "wrapper: enabled = false on main, agent not run" in log
+
+
+@pytest.mark.parametrize(
+    "variation_config",
+    (
+        'client = "summit_variation"',
+        "enabled = maybe",
+        "enabled = true\nenabled = true",
+    ),
+)
+def test_agent3_client_file_without_one_enabled_line_alerts(box, variation_config):
+    box.agent([summary(0)], 0)
+
+    result = box.run(
+        "run",
+        "live",
+        "summit_variation",
+        STUB_MAIN_CONFIG=live_on(),
+        STUB_VARIATION_CONFIG=variation_config,
+    )
+
+    assert result.returncode == 2
+    assert not any("po-agent" in call for call in box.calls())
+    title, body = issue(box.gh_args())
+    assert title == "po-agent alert summit_variation no run_id"
+    line = "wrapper: setup failed (enabled on main), agent not run"
+    assert body.splitlines() == [line, "exit code: 2"]
+
+
+def test_agent3_alert_issue_is_titled_summit_variation(box):
+    # 10.10's partial-write stop: the ALERT line goes to the issue without
+    # its Note ID, and the run's exit code with it.
+    partial = (
+        'ALERT PARTIAL_WRITE {"note_id": "1005", "step": "V2", '
+        '"detail": "second Variation not sent"}'
+    )
+    box.agent([INFO, partial, summary(1)], 1)
+
+    result = box.run(
+        "run",
+        "live",
+        "summit_variation",
+        STUB_MAIN_CONFIG=live_on(),
+        STUB_VARIATION_CONFIG=variation_on(),
+    )
+
+    assert result.returncode == 1
+    title, body = issue(box.gh_args())
+    assert title == f"po-agent alert summit_variation {RUN_ID}"
+    assert body.splitlines() == [
+        'ALERT PARTIAL_WRITE {"step": "V2", "detail": "second Variation not sent"}',
+        "exit code: 1",
+    ]
+
+
+# Near names stay unknown clients: refused and alerted, nothing run.
+@pytest.mark.parametrize(
+    "client",
+    ("summit-variation", "Summit_Variation", "summit_variation2", "variation"),
+)
+def test_near_agent3_names_are_unknown_clients(box, client):
+    box.agent([summary(0)], 0)
+
+    result = box.run(
+        "run",
+        "live",
+        client,
+        PO_AGENT_HEALTHCHECKS_PING_URL_SUMMIT_VARIATION=HC_URL_VARIATION,
+    )
+
+    assert result.returncode == 2
+    assert box.calls() == ["gh issue create"]
+    title, _ = issue(box.gh_args())
+    assert title == "po-agent alert no run_id"
+    assert hc_pings(box) == 0
+
+
+def test_agent3_with_a_fourth_argument_runs_nothing(box):
+    box.agent([summary(0)], 0)
+
+    result = box.run("run", "live", "summit_variation", "extra")
+
+    assert result.returncode == 2
+    assert box.calls() == []
+
+
+@pytest.mark.parametrize(
+    ("client", "sent"),
+    (
+        (None, HC_URL),
+        ("summit", HC_URL_SUMMIT),
+        ("summit_variation", HC_URL_VARIATION),
+    ),
+)
+@pytest.mark.parametrize("source", ("env", "keychain"))
+def test_each_client_pings_only_its_own_check(box, client, sent, source):
+    box.agent([summary(0)], 0)
+    args = ("run", "live") if client is None else ("run", "live", client)
+    urls = {
+        "env": {
+            "PO_AGENT_HEALTHCHECKS_PING_URL": HC_URL,
+            "PO_AGENT_HEALTHCHECKS_PING_URL_SUMMIT": HC_URL_SUMMIT,
+            "PO_AGENT_HEALTHCHECKS_PING_URL_SUMMIT_VARIATION": HC_URL_VARIATION,
+        },
+        "keychain": {
+            "STUB_KEYCHAIN_URL": HC_URL,
+            "STUB_KEYCHAIN_URL_SUMMIT": HC_URL_SUMMIT,
+            "STUB_KEYCHAIN_URL_SUMMIT_VARIATION": HC_URL_VARIATION,
+        },
+    }[source]
+
+    result = box.run(
+        *args,
+        STUB_MAIN_CONFIG=live_on(),
+        STUB_CLIENT_CONFIG=summit_on(),
+        STUB_VARIATION_CONFIG=variation_on(),
+        **urls,
+    )
+
+    assert result.returncode == 0
+    assert hc_pings(box) == 1
+    assert hc_url_sent(box) == sent
+
+
+def test_agent3_without_its_url_never_pings_another_clients_check(box):
+    box.agent([summary(0)], 0)
+
+    result = box.run(
+        "run",
+        "live",
+        "summit_variation",
+        STUB_MAIN_CONFIG=live_on(),
+        STUB_VARIATION_CONFIG=variation_on(),
+        PO_AGENT_HEALTHCHECKS_PING_URL=HC_URL,
+        PO_AGENT_HEALTHCHECKS_PING_URL_SUMMIT=HC_URL_SUMMIT,
+        STUB_KEYCHAIN_URL=HC_URL,
+        STUB_KEYCHAIN_URL_SUMMIT=HC_URL_SUMMIT,
+    )
+
+    assert result.returncode == 0
+    assert hc_pings(box) == 0
+    assert "wrapper: healthchecks ping not configured" in box.runs_log().splitlines()
+
+
+def test_agent3_uses_and_kills_only_its_own_playwright_browsers(box):
+    box.agent([INFO, summary(0)], 0)
+
+    box.run(
+        "run",
+        "live",
+        "summit_variation",
+        STUB_MAIN_CONFIG=live_on(),
+        STUB_VARIATION_CONFIG=variation_on(),
+    )
+
+    browsers = (box.stubs / "uv.browsers").read_text().splitlines()
+    home = posix(box.home)
+    assert f"uv run playwright: {home}{VARIATION_BROWSERS}" in browsers
+    assert f"uv run po-agent: {home}{VARIATION_BROWSERS}" in browsers
+    args = (box.stubs / "pkill.calls").read_text().splitlines()[-1].split()
+    assert args[:2] == ["pkill", "-KILL"]
+    assert args[args.index("-f") + 1] == "ms-playwright-summit_variation/"
+
+
+def kill_pattern_and_browser(tmp: Path, *client: str) -> tuple[str, str]:
+    """(the pkill -f pattern, a Chromium command line in the browsers folder)
+    of one client's clean run, both as the wrapper set them."""
+    box = Box(tmp)
+    box.agent([INFO, summary(0)], 0)
+    box.run(
+        "run",
+        "live",
+        *client,
+        STUB_MAIN_CONFIG=live_on(),
+        STUB_CLIENT_CONFIG=summit_on(),
+        STUB_VARIATION_CONFIG=variation_on(),
+    )
+    args = (box.stubs / "pkill.calls").read_text().splitlines()[-1].split()
+    pattern = args[args.index("-f") + 1]
+    folder = (box.stubs / "uv.browsers").read_text().splitlines()[-1].split(": ")[1]
+    if folder == "unset":  # B1: Playwright's default folder
+        folder = f"{posix(box.home)}/Library/Caches/ms-playwright"
+    return pattern, f"{folder}/chromium-1140/chrome-mac/Chromium.app/Chromium"
+
+
+def test_no_clients_kill_pattern_matches_another_clients_browsers(tmp_path):
+    # pkill -f matches an extended regex anywhere in the command line: one
+    # client's kill at the end of its run must never reach another's browser,
+    # whose run may be going on now (Summit's folder name is a prefix of
+    # Agent 3's, but for the slash).
+    runs = {
+        name: kill_pattern_and_browser(tmp_path / name, *client)
+        for name, client in (
+            ("b1", ()),
+            ("summit", ("summit",)),
+            ("summit_variation", ("summit_variation",)),
+        )
+    }
+
+    for name, (pattern, _) in runs.items():
+        for other, (_, browser) in runs.items():
+            match = subprocess.run(
+                [BASH, "-c", 'printf "%s\\n" "$2" | grep -qE -- "$1"', "_"]
+                + [pattern, browser]
+            )
+            assert (match.returncode == 0) == (name == other), (name, other)
+
+
+def test_agent3_plist_runs_at_ten_to_the_hour_on_weekdays():
+    # Joey (decisions, Agent 3's schedule): 07:50-17:50 Monday-Friday Perth;
+    # B1 stays at :07 and Summit at :30. Loaded only at go-live step V.5.
+    with VARIATION_PLIST.open("rb") as file:
+        plist = plistlib.load(file)
+
+    assert plist["Label"] == "au.com.prompteng.po-agent.summit_variation"
+    assert plist["ProgramArguments"] == [
+        "/Users/poagent/po-agent/scripts/macmini-run.sh",
+        "run",
+        "live",
+        "summit_variation",
+    ]
+    entries = plist["StartCalendarInterval"]
+    assert len(entries) == 55
+    assert all(set(entry) == {"Weekday", "Hour", "Minute"} for entry in entries)
+    assert {(e["Weekday"], e["Hour"], e["Minute"]) for e in entries} == set(
+        itertools.product(range(1, 6), range(7, 18), (50,))
     )
     for key in ("StandardOutPath", "StandardErrorPath"):
         assert plist[key].startswith("/Users/poagent/Library/Logs/po-agent/")

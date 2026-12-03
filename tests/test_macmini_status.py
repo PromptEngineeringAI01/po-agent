@@ -21,6 +21,7 @@ ROOT = Path(__file__).resolve().parent.parent
 PERTH = timezone(timedelta(hours=8))
 B1_LABEL = "au.com.prompteng.po-agent"
 SUMMIT_LABEL = "au.com.prompteng.po-agent.summit"
+VARIATION_LABEL = "au.com.prompteng.po-agent.summit_variation"
 MONDAY = date(2026, 11, 30)
 SATURDAY = date(2026, 11, 28)
 
@@ -113,9 +114,13 @@ def run(when: datetime, client: str, *, body=(), **summary_fields) -> list[str]:
     ]
 
 
-def good_monday(b1_hours=(7, 8, 9, 10), summit_hours=(7, 8, 9, 10)) -> list[str]:
-    """B1 and Summit runs at these hours on Monday, each ended exit 0. B1's
-    skip reason differs between runs, so no reason repeats in every run."""
+def good_monday(
+    b1_hours=(7, 8, 9, 10), summit_hours=(7, 8, 9, 10), variation_hours=(7, 8, 9)
+) -> list[str]:
+    """B1, Summit and Agent 3 runs at these hours on Monday, each ended exit
+    0. B1's skip reason differs between runs, so no reason repeats in every
+    run. Agent 3's :50 runs stop at 09:50, so the log still ends with
+    Summit's 10:30 run, before the tests' usual 10:45."""
     lines: list[str] = []
     for hour in range(7, 18):
         if hour in b1_hours:
@@ -123,6 +128,8 @@ def good_monday(b1_hours=(7, 8, 9, 10), summit_hours=(7, 8, 9, 10)) -> list[str]
             lines += run(at(hour, 7), "b1", body=[NOTE_LINE, skip], booked=1, skipped=1)
         if hour in summit_hours:
             lines += run(at(hour, 30), "summit", booked=0, skipped=2)
+        if hour in variation_hours:
+            lines += run(at(hour, 50), "summit_variation", booked=0, skipped=0)
     return lines
 
 
@@ -413,11 +420,26 @@ def test_a_third_client_is_one_table_row_and_its_plist(st, tmp_path, capsys):
     assert "missed:       none" in section(out, "b1")
 
 
-def test_the_live_table_is_b1_and_summit(st):
+def test_the_live_table_is_b1_summit_and_agent3(st):
+    # Agent 3 (task 10.11): one row plus its plist, as ops-runbook says.
     assert [(c.name, c.header_word, c.label) for c in st.CLIENTS] == [
         ("b1", None, B1_LABEL),
         ("summit", "summit", SUMMIT_LABEL),
+        ("summit_variation", "summit_variation", VARIATION_LABEL),
     ]
+
+
+def test_agent3_run_at_ten_to_fills_its_own_slot(st, tmp_path, capsys):
+    # Agent 3's 10:50 run is told from Summit's 10:30 by its header word.
+    lines = good_monday(variation_hours=(7, 8, 9))
+    code = status(st, tmp_path, lines, at(11, 5, 0))
+    out = capsys.readouterr().out
+    assert code == 1
+    agent3 = section(out, "summit_variation")
+    assert "last run:     2026-11-30 09:50, exit 0, booked 0, skipped 0" in agent3
+    assert "missed:       10:50" in agent3
+    assert "missed:       none" in section(out, "summit")
+    assert out.splitlines()[-1] == "overall: ATTENTION (summit_variation)"
 
 
 # --- NOTE outcomes: what RUN_SUMMARY doesn't count ---------------------------
@@ -472,7 +494,9 @@ def test_a_skip_in_every_run_today_needs_a_person(st, tmp_path, capsys):
 
 
 def test_one_run_today_is_not_a_repeat(st, tmp_path, capsys):
-    lines = run(at(7, 7), "b1", body=[SKIP_LINE], skipped=1)
+    # Agent 3's last run was on Friday; its 07:50 slot isn't due yet.
+    lines = run(at(17, 50, day=MONDAY - timedelta(days=3)), "summit_variation")
+    lines += run(at(7, 7), "b1", body=[SKIP_LINE], skipped=1)
     lines += run(at(7, 30), "summit")
     code = status(st, tmp_path, lines, at(7, 45, 0))
     out = capsys.readouterr().out

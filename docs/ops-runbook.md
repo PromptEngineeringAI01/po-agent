@@ -1,6 +1,6 @@
 # Ops runbook - PO Agent on the Mac Mini (live and test site)
 
-**Version:** 1.3 · 30 Nov 2026 (1.3: the read-only status command, section 2a. 1.2: Summit live since 27 Nov 2026 at one Note per run; which Notes the 07:30 run may take from a colleague; nobody assigns a Note to Agent 2 by hand; decisions, 27 Nov 2026, Summit go-live waiver. 1.1: Summit Home's run beside B1's, task 9.15: its job, alerts, Healthchecks check, Agent 2's Keychain items, giving a Summit Note back by hand, stopping Summit alone; decisions, 26 Nov 2026, Summit on the Mac Mini) · **Owner:** Joey Wu · **For:** the backup admin (go-live gate 4) and Joey · **Spec:** `SPEC.md` → Commands (exit codes), Code style (run output), Production (Safe trace); `docs/macmini-setup.md` sections 8-11
+**Version:** 1.4 · 3 Dec 2026 (1.4: Agent 3, Summit variations, task 10.11: its job at :50, alerts, Healthchecks check, Keychain items, status until V.5, stopping it alone, giving its Notes back and finishing a job by hand (3.1b, 3.4b, 3.5b). 1.3: the read-only status command, section 2a. 1.2: Summit live since 27 Nov 2026 at one Note per run; which Notes the 07:30 run may take from a colleague; nobody assigns a Note to Agent 2 by hand; decisions, 27 Nov 2026, Summit go-live waiver. 1.1: Summit Home's run beside B1's, task 9.15: its job, alerts, Healthchecks check, Agent 2's Keychain items, giving a Summit Note back by hand, stopping Summit alone; decisions, 26 Nov 2026, Summit on the Mac Mini) · **Owner:** Joey Wu · **For:** the backup admin (go-live gate 4) and Joey · **Spec:** `SPEC.md` → Commands (exit codes), Code style (run output), Production (Safe trace); `docs/macmini-setup.md` sections 8-11
 
 What to do when the agent raises an alert. Written so the backup admin can follow it without Joey. From go-live the Mac Mini runs **live MySys** only (`run live`; decisions, 10 Nov 2026, live profile). The steps are the same on both sites; where the sites differ, both are named.
 
@@ -10,13 +10,15 @@ The agent runs on the office Mac Mini as the macOS user `poagent`, every weekday
 
 **Which Summit Notes Agent 2 takes:** every run after 08:00 Perth takes only a Note with no assignee (`---`). The 07:30 run (the first of the day, before 08:00) may also take a Note a colleague holds, to catch one picked up overnight, but only one it will book: a compaction-test PO that passed every check. Any other Note it only reads (opened read-only, nothing changed, no log line) and never takes, so it stays with whoever had it. Nobody assigns a Note to Agent 2 by hand: Agent 2 would hold it and every later Summit run would stop at the start until it is given back (3.4a).
 
-**One run at a time by hand:** before starting any run by hand, as `poagent`: `pgrep -fl macmini-run.sh` must print nothing (no run going). Both jobs use the same checkout `~/po-agent`, and the schedule (:07 and :30, each agent run stopped at 20 minutes) usually keeps them apart; a slow setup (a Chromium download after a Playwright update) can make a B1 run still be going at :30. That is safe unless the `production` tag moved in between, so Joey moves the tag only when no run is going.
+**Agent 3, Summit variations** (from go-live step V.5; `SPEC.md` -> Agent 3) is a third separate run: its own launchd job `au.com.prompteng.po-agent.summit_variation` at **50 minutes past** each hour, 07:50 to 17:50 Perth, weekdays, logged in to live MySys as **Agent 3 (Summit Variations)**. A job is two unassigned (`---`) Notes in the same Note Pool list: **Note A**, Summit's PO (Source `noreply@summithomesgroup.com.au`), and **Note B**, the `AMENDED REPORT` request from a Summit staff address. It reads both, takes both only when every check passed, books one **Variation** on the project's Residential Analysis task (two for a site report: Site Classification & Footing Details first), sets each one's stage owner, links and solves Note A and assigns Note B to **Benson Hui**. One job per run (`max_notes_per_run = 1`). A stop before its first Submit gives both Notes back to `---`; from the first Submit on, both stay with Agent 3 (3.5b). Its runs' first line ends `... live summit_variation ===` and its `RUN_SUMMARY` has `"client": "summit_variation"`. Where Agent 3 differs, the entry says **Agent 3**.
+
+**One run at a time by hand:** before starting any run by hand, as `poagent`: `pgrep -fl macmini-run.sh` must print nothing (no run going). All three jobs use the same checkout `~/po-agent`, and the schedule (:07, :30 and :50, each agent run stopped at 20 minutes) usually keeps them apart; a slow setup (a Chromium download after a Playwright update) can make a B1 run still be going at :30. That is safe unless the `production` tag moved in between, so Joey moves the tag only when no run is going.
 
 **Never, while following this runbook:**
 - Type or paste a password, token or other secret into a chat, an issue, a file or a message. Type it only into the prompt or field that asks for it.
 - Put an address, a client name or text from a PDF into a GitHub issue or comment. The repository is public. Nor a **live** Note ID or pln: those are real client data. A run_id and a step are fine (on the test site a Note ID and pln are too).
 - Leave **Send Email Notification** ticked when you change a Note in MySys by hand. Untick it before every Assign, Link to Project and Solved.
-- Assign a Note to **Agent 2 (Summit Homes)** by hand (Summit runs then stop at the start; above).
+- Assign a Note to **Agent 2 (Summit Homes)** or **Agent 3 (Summit Variations)** by hand (that agent's runs then stop at the start; above).
 - Edit files in `~/po-agent` on the Mac Mini, or move the `production` tag (only Joey moves it).
 - Run the agent from a laptop against the live site (only the Mac Mini runs on live). A laptop test-site run doesn't need the job unloaded.
 
@@ -36,9 +38,10 @@ Every alert is a GitHub issue labelled `po-agent-alert`, and GitHub sends an ema
 | `po-agent alert <run_id>` | The Mac Mini, after a run that printed an `ALERT` line or exited non-zero | The `ALERT` lines without Note IDs, sometimes a `wrapper:` line, and `exit code: <n>` |
 | `po-agent alert no run_id` | The Mac Mini, when the agent didn't start or printed no summary | A `wrapper:` line and `exit code: <n>` |
 | `po-agent alert summit <run_id>` or `po-agent alert summit no run_id` | The Mac Mini, after a **Summit** run, as the two rows above | The same |
+| `po-agent alert summit_variation <run_id>` or `po-agent alert summit_variation no run_id` | The Mac Mini, after an **Agent 3** run, as the two rows above | The same |
 | `po-agent heartbeat missed` | GitHub itself (`.github/workflows/heartbeat.yml`) | No run has finished for more than 2 hours inside the schedule. Checked about once each weekday afternoon, so it can arrive hours after runs stopped. A backup since 19 Nov 2026 |
 
-**One alert is an email, not an issue:** Healthchecks.io emails Joey when the check `po-agent b1-homes` goes **down**: no run has ended within 40 minutes of a scheduled :07 (decisions, 19 Nov 2026). It comes within about an hour of a stop; see "Healthchecks.io down" in section 4. It emails again when the check is **up**. **Summit** has its own check, `po-agent summit` (within 40 minutes of a scheduled :30). The GitHub `po-agent heartbeat missed` issue is about B1's runs only: Summit runs don't update the heartbeat issue.
+**One alert is an email, not an issue:** Healthchecks.io emails Joey when the check `po-agent b1-homes` goes **down**: no run has ended within 40 minutes of a scheduled :07 (decisions, 19 Nov 2026). It comes within about an hour of a stop; see "Healthchecks.io down" in section 4. It emails again when the check is **up**. **Summit** has its own check, `po-agent summit` (within 40 minutes of a scheduled :30), and **Agent 3** its own, `po-agent summit_variation` (:50). The GitHub `po-agent heartbeat missed` issue is about B1's runs only: Summit's and Agent 3's runs don't update the heartbeat issue.
 
 An `ALERT` line looks like this (placeholders in `<>`):
 
@@ -74,7 +77,7 @@ The checkout runs the `production` tag, so this works once the tag includes the 
 cd ~/po-agent/scripts && git show origin/main:scripts/macmini_status.py | ../.venv/bin/python - ; echo "exit $?"
 ```
 
-It only reads: `runs.log`, the job plists in `~/Library/LaunchAgents` (the repo's `scripts/` copy if one is missing) and `launchctl print` for each job. No MySys, no network, no GitHub. It prints, per client (`b1`, `summit`):
+It only reads: `runs.log`, the job plists in `~/Library/LaunchAgents` (the repo's `scripts/` copy if one is missing) and `launchctl print` for each job. No MySys, no network, no GitHub. It prints, per client (`b1`, `summit`, `summit_variation`):
 
 | Line | Means |
 |---|---|
@@ -83,12 +86,14 @@ It only reads: `runs.log`, the job plists in `~/Library/LaunchAgents` (the repo'
 | `slots today:` / `missed:` | today's scheduled starts from the plist that are due (10 minutes past each), how many have a `run live` in `runs.log` starting within 10 minutes of them (a run by hand on the test site, or a spike, doesn't count), and the ones that don't |
 | `runs today:` | today's runs, how many ended with a non-zero exit, and how many ended without a `RUN_SUMMARY` (a crash: the wrapper opened an alert issue with its exit code) |
 | `alerts today:` | today's `ALERT` kinds with counts (kind only: find each in section 4) |
-| `notes today:` | today's `NOTE` outcomes with counts: `booked`, and `skipped` or `untouched` with the reason (Summit's peek outcomes are `untouched`, which `RUN_SUMMARY`'s counts leave out). Outcome and reason only, never the Note |
+| `notes today:` | today's `NOTE` outcomes with counts: `booked`, and `skipped` or `untouched` with the reason (Summit's and Agent 3's peek outcomes are `untouched`, which `RUN_SUMMARY`'s counts leave out). Outcome and reason only, never the Note |
 | `repeated:` | a skip or untouched reason found in every agent run today (2 or more runs): most likely the same Notes coming back each hour, which only a person can clear: **needs a person**. Find them with `grep '"reason": "<REASON>"' ~/Library/Logs/po-agent/runs.log \| tail`, then book by hand (3.6) or hand back (3.4, 3.4a) |
 | `wrapper:` | today's `wrapper:` warnings (`alert issue not opened`, `heartbeat not sent`, `healthchecks ping not sent`, `healthchecks ping not configured`: section 4, Other `wrapper:` lines) |
 | `status:` | `OK`, or `ATTENTION -` and the reasons |
 
 The last line is `overall: OK` (exit 0) or `overall: ATTENTION (<clients>)` (exit 1). An ATTENTION stays for the rest of the day once a run alerted or failed, even after you dealt with it; tomorrow starts clean. It never prints a Note ID, PO number or detail: for those, `runs.log` and the trace as in section 2. A missed slot with the job loaded: see "`poagent` logged out, or an admin session left on" and "Missed heartbeat" in section 4.
+
+**Until go-live step V.5** loads Agent 3's job, `summit_variation` shows `launchd job:  NOT loaded` and `ATTENTION - job not loaded` (also `no run found` until its first run by hand), so the last line reads `overall: ATTENTION (summit_variation)`, exit 1: expected. Read the other clients' rows.
 
 A new client is one row in the command's client table (`scripts/macmini_status.py`, `CLIENTS`) plus its plist.
 
@@ -111,7 +116,7 @@ Either one stops the next run. After an `ACCURACY_BREACH`, do both.
 
 While the job is unloaded, the heartbeat check will open `po-agent heartbeat missed` once 2 hours inside the schedule have passed, at its next weekday-afternoon check. That is expected: leave it open until runs are back. The Healthchecks.io check goes down within about an hour too and emails Joey; if the stop is planned, Joey can **Pause** the check in Healthchecks.io (the next ping resumes it). The kill switch doesn't trip either alert: each run still ends and pings.
 
-These stop B1 and, through the site's switch (`config/live.toml`), Summit too. Unloading B1's job leaves Summit's running; to stop Summit too, also do 3.1a step 1.
+These stop B1 and, through the site's switch (`config/live.toml`), Summit and Agent 3 too. Unloading B1's job leaves Summit's and Agent 3's running; to stop them too, also do step 1 of 3.1a and 3.1b.
 
 ### 3.1a Stop Summit alone
 
@@ -132,6 +137,26 @@ rm -rf "$TMPDIR"po-agent-dl-summit-* /tmp/po-agent-dl-summit-*
 ```
 
 Delete them, don't copy them. Joey can **Pause** the `po-agent summit` check in Healthchecks.io while Summit is stopped on purpose.
+
+### 3.1b Stop Agent 3 alone
+
+B1 and Summit keep running. Either one stops the next Agent 3 run:
+
+1. **Unload Agent 3's job**, as `poagent`:
+   ```bash
+   launchctl bootout gui/$(id -u)/au.com.prompteng.po-agent.summit_variation
+   ```
+   Or as an admin: `sudo launchctl bootout gui/$(id -u poagent)/au.com.prompteng.po-agent.summit_variation`. Check: `launchctl print gui/$(id -u)/au.com.prompteng.po-agent.summit_variation` says it can't find the service. If an Agent 3 run was going (from :50, for up to 20 minutes), it is stopped too and may leave both Notes with Agent 3: check for them (3.3) before you restart.
+2. **Agent 3's kill switch** (Joey): `enabled = false` in `config/clients/summit_variation.toml` on `main`, through a pull request. The next Agent 3 run logs `wrapper: enabled = false on main, agent not run` and exits 0; B1 and Summit are untouched.
+
+**Then, while Agent 3 stays stopped, delete its leftover download folders** (other clients' runs don't clear them; one may hold a Summit PO PDF). Once no run is going (`pgrep -fl macmini-run.sh` prints nothing), as `poagent`:
+
+```bash
+ls -d "$TMPDIR"po-agent-dl-summit_variation-* /tmp/po-agent-dl-summit_variation-* 2>/dev/null
+rm -rf "$TMPDIR"po-agent-dl-summit_variation-* /tmp/po-agent-dl-summit_variation-*
+```
+
+Delete them, don't copy them. Joey can **Pause** the `po-agent summit_variation` check in Healthchecks.io while Agent 3 is stopped on purpose.
 
 ### 3.2 Restart the agent
 
@@ -167,6 +192,19 @@ launchctl kickstart gui/$(id -u)/au.com.prompteng.po-agent.summit
 ```
 The `kickstart` books (up to `max_notes_per_run`); skip it to wait for the next :30.
 
+**Agent 3:** the same steps with Agent 3's names. Step 1: no Pending Note with **Agent 3 (Summit Variations)** (3.3). Step 2: its own switch is `enabled` in `config/clients/summit_variation.toml`; both it and the site's must say `true`, on `main` and at the tag. Step 3 (not within a few minutes of :50, and only when `pgrep -fl macmini-run.sh` prints nothing):
+```bash
+~/po-agent/scripts/macmini-run.sh spike live summit_variation
+tail -20 ~/Library/Logs/po-agent/runs.log
+```
+Healthy as above, with `"client": "summit_variation"` in the `RUN_SUMMARY`. Steps 4-5 with Agent 3's job:
+```bash
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/au.com.prompteng.po-agent.summit_variation.plist
+launchctl print gui/$(id -u)/au.com.prompteng.po-agent.summit_variation | head -30
+launchctl kickstart gui/$(id -u)/au.com.prompteng.po-agent.summit_variation
+```
+The `kickstart` books (one job); skip it to wait for the next :50.
+
 ### 3.3 Find a Note and its project in MySys
 
 Log in to MySys (live after go-live, else the test site) with your own account. Get the `<note_id>` from the Mac Mini (section 2): the alert issue doesn't carry it.
@@ -178,6 +216,8 @@ Log in to MySys (live after go-live, else the test site) with your own account. 
 5. On the project's **Tasks** tab, look for Compaction Test tasks that aren't Cancelled. A task the agent made has Lodged By "Agent 1 (B1 Homes)" ("Agent 1 (MySys Only)" on live tasks made before 30 Nov 2026 and test-site tasks made before 1 Dec 2026).
 
 **Summit:** step 2: still with the agent means Assignee **"Agent 2 (Summit Homes)"** and Status Pending. Step 3: the Note's title carries the PO number (`<internal no>/...`); the PDF keeps its own name (MySys may file a `-` in it as `_`). Step 4: search the PO number's part before the first `/` and open the row whose Client Ref No. is exactly that and whose Company is a Summit company (`config/clients/summit.toml`). Step 5: Lodged By "Agent 2 (Summit Homes)".
+
+**Agent 3:** step 1 with Assigned User = **Agent 3 (Summit Variations)** and Status Pending lists the Notes it holds: a job's **Note A** (Source `noreply@summithomesgroup.com.au`; its title carries the PO number, its PDF is the PO) and **Note B** (title starts `AMENDED REPORT` and holds the 6-digit client ref). The alert's `note_id` is Note A's (for "Note not returned", the Note not returned). Step 4 as Summit's: Client Ref No. is the PO number's part before the first `/`, the same 6 digits as Note B's client ref. Step 5: Agent 3's Variations are `(tsk_<n> Variation)` sub-rows under the **Residential Analysis** task (and under **Site Classification & Footing Details** for a site report), Lodged By "Agent 3 (Summit Variations)".
 
 **Who had a Summit Note before Agent 2** (its original assignee): open the Note; its log's "User Assigned" line for Agent 2's take names who had it (a person, a pool such as PO Allocation Pool, or nobody: `---`).
 
@@ -206,6 +246,15 @@ The next run picks it up again. Never use Unassign or Unlink.
 
 **The agent's own `---` return (from 27 Nov 2026, once the `production` tag includes it):** a Summit run that took a `---` Note and stopped before Submit presses the Assignee block's Unlink itself. Its first time on live is the only real proof (Summit has no seam 2). After a Summit `ALERT` that is **not** "Note not returned", as `poagent`: `grep unlink_assignee ~/Library/Logs/po-agent/trace/<YYYY-MM-DD>.jsonl`. A line there means the agent pressed it: check that run's `read_back.assignee`, `read_back.log_line` and `read_back.unlink_button` lines all say `pass`, then in MySys (3.3) that the Note reads "Assignee: ---", has one new log line "Unassigned from Agent 2 (Summit Homes) to", and that no email went out. Tell Joey either way.
 
+### 3.4b Give Agent 3's Notes back by hand
+
+**Agent 3** only, for a job where **no Variation was made** (no new Variation Lodged By Agent 3 on the project). Agent 3 takes only `---` Notes and gives both back to `---` itself (the same Unlink as 3.4a); when it can't (`ALERT UNEXPECTED_SCREEN` "run stopped; Note not returned", section 4), they stay with Agent 3 and **every later Agent 3 run stops at the start** until a person does this. B1 and Summit are unaffected.
+
+1. First open the project's **Tasks** tab: if a new Variation Lodged By Agent 3 is there (a site report's first Variation can be submitted before its second stops at V1), don't give the Notes back: finish the job by hand instead (3.5b). Given back, the next run would book it again.
+2. Find both Notes (3.3, Agent 3). A Note whose "Assignee:" already reads `---` is back: leave it.
+3. For each Note still with Agent 3: open it, untick **Send Email Notification**, press the red **Unlink** beside "Assignee: Agent 3 (Summit Variations)". "Assignee:" now reads `---`.
+4. Check: both read `---`, Status Pending, not linked. The next Agent 3 run goes on by itself and may book the job.
+
 ### 3.5 Finish a booking by hand
 
 For a Note the agent left after the **Submit** click (step W2 to W5). The goal is what the agent would have done. Do only the parts that aren't done yet, with your own account.
@@ -221,6 +270,18 @@ For a Note the agent left after the **Submit** click (step W2 to W5). The goal i
 6. Leave the Note assigned to the agent. Once it is Solved, runs no longer stop on it.
 
 **Summit:** the same steps, except: "None" in step 1 means give the Note back (3.4a); in step 2 the PO Number is the full PO number from the Note's title, the Task Creator is the creator table's for the project's company (`config/clients/summit.toml`; for a "previous task" company, the Task Creator of the project's highest-numbered task that is not a Compaction Test and not Cancelled), and the PDF's name may show a `-` as `_`; the Note stays with Agent 2 once Solved.
+
+### 3.5b Finish an Agent 3 job by hand
+
+**Agent 3** only, for a job it left after its first **Submit** (`PARTIAL_WRITE`, or `ACCURACY_BREACH` or `GUARD_REFUSAL` with step V2 to V5, or with step V1 on a site report's second Variation once the first was submitted): both Notes stay with Agent 3 on purpose and the agent never retries. The goal is what it would have done; do only the parts not done yet, with your own account. Note A's PDF says which Variations are due: re-certification of `STRUCTURAL DRAWINGS` only, one on **Residential Analysis**; with a `SITE REPORT` too, two: **Site Classification & Footing Details** first, then Residential Analysis.
+
+1. Open the project (3.3, Agent 3), Tasks tab, and find the Variations Agent 3 made for this job. **None at all:** nothing was submitted; give both Notes back (3.4b) and stop here. **More than one under one task:** leave them and tell Joey.
+2. **Check each one** (open it from its details row): PO Number = the full PO number from Note A's title; Notes = Note B's body text; Note A's PDF in its Client Documents (a `-` in the name may show as `_`). Fix a wrong value by hand; if you can't, tell Joey.
+3. **A due Variation missing** (a site report's second): on that task press **Variation**; Creator as it defaults (the task's Task Creator); PO Number; upload Note A's PDF to **Client Documents**; Note = Note B's body text; leave everything else; **Submit**.
+4. **Stage owner** (each Variation whose Active Stage owner isn't right): Residential Analysis **Benson Hui**; Site Classification & Footing Details the task's **Owner**. Press the owner button under Active Stage (never **Complete**), choose the name in **Assign Stage to**, **Submit**.
+5. **Note A:** untick **Send Email Notification**; **Link to Project** to the project if it isn't linked; then Status → **Solved** if it isn't. It stays with Agent 3.
+6. **Note B:** untick **Send Email Notification**; User list **Benson Hui**, Pool list `--Select Pool--`, press **Assign** once. Don't link or solve it.
+7. Once Note A is Solved and Note B is with Benson Hui, nothing is Pending with Agent 3 and the next run goes on by itself.
 
 ### 3.6 Book a PO by hand
 
@@ -251,6 +312,15 @@ uv run po-agent preflight --site live --client summit
 ```
 The spike: not within a few minutes of :30, and only when `pgrep -fl macmini-run.sh` prints nothing. A wrong Agent 2 password gives `ALERT LOGIN_FAILED` on Summit runs only; B1 keeps running.
 
+**Agent 3 (Summit Variations):** the same steps with its own items, `mysys_live_summit_variation_password` (and `mysys_live_summit_variation_username`), and Agent 3's checks:
+```bash
+cd ~/po-agent
+uv run keyring set po-agent mysys_live_summit_variation_password
+uv run po-agent preflight --site live --client summit_variation
+~/po-agent/scripts/macmini-run.sh spike live summit_variation
+```
+The spike: not within a few minutes of :50, and only when `pgrep -fl macmini-run.sh` prints nothing. A wrong Agent 3 password gives `ALERT LOGIN_FAILED` on Agent 3 runs only; B1 and Summit keep running.
+
 The username works the same way with `mysys_live_username`. For the test site, use the `mysys_test_` names and `spike test`.
 
 ### 3.8 Who is told
@@ -267,6 +337,7 @@ The username works the same way with `mysys_live_username`. For the test site, u
 - **Means:** the agent pressed Submit (step W2 or later) and then couldn't finish or confirm the rest, so the booking may be half done. Ctrl+C or the kill switch in that stretch also gives `PARTIAL_WRITE`. The Note is **left assigned to the agent** on purpose. Until a person finishes it, every later run stops at the start with `UNEXPECTED_SCREEN` "a Note is still assigned to the agent from an earlier run" and takes no Note.
 - **In MySys:** finish it by hand (3.5), using the alert's `step` and its `note_id` from the Mac Mini (section 2).
 - **Restart:** none needed if the job is still loaded: once the Note is Solved (or returned, when no task was made), the next run goes on. If the same `PARTIAL_WRITE` comes back, stop the agent (3.1) and leave it for Joey.
+- **Agent 3:** its steps are V1 (the New Variation form), V2 (its **Submit** and read-back), V3 (the stage owner), V4 (Note A linked and Solved) and V5 (Note B to Benson Hui); a site report runs V1-V3 twice. `PARTIAL_WRITE` comes from the first **Submit** on: V2 on, or V1 of a site report's second Variation (detail "Variation job not finished", or "kill switch on mid-booking"), and **both** Notes stay with Agent 3. Finish the job by hand (3.5b); until then every Agent 3 run stops at the start (`UNEXPECTED_SCREEN` below). If it comes back, stop Agent 3 (3.1b).
 - **Told:** Joey (automatic). Comment on the issue with what you finished.
 
 ### ACCURACY_BREACH and the STOP file (exit 3)
@@ -281,7 +352,8 @@ The username works the same way with `mysys_live_username`. For the test site, u
 ### GUARD_REFUSAL (exit 1)
 
 - **Means:** the agent's safety guard blocked a click it was about to make (a forbidden or unknown button, or one that matched twice). Nothing was pressed by that action.
-- **In MySys:** look at `step`. **No step, or W1:** nothing was submitted. The Note was handed back to the pool; if it's still with the agent, return it (3.4). **W2 to W5:** the Note is left with the agent; treat it as a `PARTIAL_WRITE` and finish it by hand (3.5).
+- **In MySys:** look at `step`. **No step, or W1** (Agent 3: V1, unless a site report's first Variation was already submitted: check the project's Tasks for a new Variation Lodged By Agent 3, and if there is one go to 3.5b): nothing was submitted. The Note was handed back to the pool; if it's still with the agent, return it (3.4; Agent 3: 3.4b). **W2 to W5** (Agent 3: V2 to V5): the Note is left with the agent; treat it as a `PARTIAL_WRITE` and finish it by hand (3.5; Agent 3: 3.5b).
+- **Agent 3, step V3:** a new Variation whose stage owner reads "Unassigned" is refused by the guard until Joey's guard PR spares that word (decisions, 2 Dec 2026, Agent 3 Variation writes): set the owner by hand (3.5b step 4) and tell Joey.
 - **Restart:** a refusal usually means a MySys screen changed or a bug. Stop the agent (3.1) if it happens twice, and leave the cause to Joey.
 - **Told:** Joey (automatic).
 
@@ -294,6 +366,8 @@ The username works the same way with `mysys_live_username`. For the test site, u
   - **Summit: "a Note is still assigned to the agent from an earlier run"**: a Pending Note sits in Agent 2's My Notes. Either an earlier Summit run left it (above) or a person assigned a Note to Agent 2 by hand (nobody should, from go-live step S.1). Find it (3.3) and give it back (3.4a), or finish it (3.5) if a task was made. Then runs go on by themselves.
   - **Summit, step W1, `reason=CREATOR_UNKNOWN`** ("creator not an option"): the creator the table gives for the project's company isn't in that project's Creator list, so nothing was selected or submitted. Give the Note back if it is still with Agent 2 (3.4a), book the PO by hand if it is due, and tell Joey: the creator table (`config/clients/summit.toml`) or the project's Creator list has changed. The same Note will stop at W1 again on the next runs until it is fixed.
   - **Summit, step W1, "project changed since the decision"**: for a "previous task" company, the project's tasks changed between the agent's read and W1. Nothing was submitted; the Note was given back (or, if `---`, see "Note not returned" above). The next run decides again.
+  - **Agent 3: "run stopped; Note not returned"**: Agent 3 took the job's two Notes, stopped before its first Submit and couldn't give one back (the `note_id` names it; both: Note A). Nothing was submitted. Open each Note and read "Assignee:": `---` is back. Otherwise give it back (3.4b); until then every Agent 3 run stops at the start with the next detail.
+  - **Agent 3: "a Note is still assigned to the agent from an earlier run"**: a Pending Note sits in Agent 3's My Notes. Either an earlier Agent 3 run left the job (a partial write, or Notes not returned) or a person assigned a Note to Agent 3 by hand (nobody should, from go-live step V.1). Find the Notes (3.3, Agent 3): no Variation made, give them back (3.4b); one made, finish the job (3.5b). A Note assigned by hand goes back to whoever should have it. Then runs go on by themselves.
   - **Anything else** (for example "unexpected error (type=...)", "Note not found once"): nothing was submitted and the Note was handed back. Nothing to undo. If the alert has step W2 to W5, treat it as `PARTIAL_WRITE` (3.5).
 - **Restart:** the next run tries again by itself. If the same alert comes **two runs in a row**, POs aren't being booked: stop the agent (3.1) and tell Joey that a MySys screen may have changed.
 - **Told:** Joey (automatic).
@@ -330,7 +404,7 @@ The username works the same way with `mysys_live_username`. For the test site, u
   - **"secret not set (env var or keyring)"** (with `secret=<name>`): that item is missing from `poagent`'s Keychain. Add it (3.7, with that name).
   - To see which items are not `ok` before fixing: `uv run po-agent preflight --site live` as `poagent` (3.7 step 3).
   - **"secret store unavailable"**: the Keychain couldn't be read, usually because it is locked. Log in at the Mac as `poagent`, run one spike (3.7 steps 3 to 6), and lock the screen.
-  - **"leftover download folder not removed"**: a temp folder from an earlier run couldn't be deleted. **First make sure no run is going** (as `poagent`, `pgrep -fl macmini-run.sh` prints nothing): the folders of a run going now (B1's or Summit's) match the same names. Then as `poagent`: `ls -d "$TMPDIR"po-agent-dl-* /tmp/po-agent-dl-*` shows them (Summit's are `po-agent-dl-summit-*`); `rm -rf "$TMPDIR"po-agent-dl-* /tmp/po-agent-dl-*` deletes them. It may hold a PO PDF, so delete it, don't copy it. If that fails too, restart the Mac (`docs/macmini-setup.md` section 10).
+  - **"leftover download folder not removed"**: a temp folder from an earlier run couldn't be deleted. **First make sure no run is going** (as `poagent`, `pgrep -fl macmini-run.sh` prints nothing): the folders of a run going now (any client's) match the same names. Then as `poagent`: `ls -d "$TMPDIR"po-agent-dl-* /tmp/po-agent-dl-*` shows them (Summit's are `po-agent-dl-summit-*`, Agent 3's `po-agent-dl-summit_variation-*`); `rm -rf "$TMPDIR"po-agent-dl-* /tmp/po-agent-dl-*` deletes them. It may hold a PO PDF, so delete it, don't copy it. If that fails too, restart the Mac (`docs/macmini-setup.md` section 10).
   - **"config file not readable"**, **"config file is not valid TOML"**, **"invalid config value"**, **"unknown site"**, **"config file is for another site"**, **"unknown time zone"** or **"invalid command line"**: the code or the site's config (`config/live.toml` or `config/test.toml`) at the `production` tag is wrong. Joey fixes it on `main` and moves the tag.
 - **Restart:** after a Keychain or folder fix, run one spike (3.2 step 3); scheduled runs then go on. For a config fix, Joey restarts (3.2 step 2).
 - **Told:** Joey (automatic).
@@ -338,7 +412,7 @@ The username works the same way with `mysys_live_username`. For the test site, u
 ### RUN_LOCK_STUCK (exit 1)
 
 - **Means:** another run has held the run lock for over an hour. Runs take minutes and the wrapper kills a scheduled run at 20 minutes, so this is a hung manual run (or a hung process outside the wrapper). Nothing in MySys changed by this run, which did not start. Every hourly run raises it again until the holder ends. A lock held for less than an hour is normal (a manual run overlapping) and prints only `INFO  run lock held: run not started`, exit 0, with no alert.
-- **Do:** as `poagent`, `ps aux | grep po-agent` finds the holder (its pid is in `~/po-agent/state/run-<site>.lock` for B1, `~/po-agent/state/run-live-summit.lock` for Summit; each client has its own lock, so a B1 run never holds Summit's or the other way round). If it is a manual run Joey left open, end it; the lock frees itself. Don't delete the lock file.
+- **Do:** as `poagent`, `ps aux | grep po-agent` finds the holder (its pid is in `~/po-agent/state/run-<site>.lock` for B1, `~/po-agent/state/run-live-summit.lock` for Summit, `~/po-agent/state/run-live-summit_variation.lock` for Agent 3; each client has its own lock, so one client's run never holds another's). If it is a manual run Joey left open, end it; the lock frees itself. Don't delete the lock file.
 - **Told:** Joey (automatic).
 
 ### Summit lines that are not alerts
@@ -346,6 +420,7 @@ The username works the same way with `mysys_live_username`. For the test site, u
 - **`NOTE ... "outcome": "untouched", "reason": "NOTE_TAKEN"`**: a person took the Note between Agent 2's read and its take, so Agent 2 left it alone. Nothing to do.
 - **`NOTE ... "outcome": "untouched", "reason": "DECIDE_ONLY"`**: a `decide-only` run would have booked this Note; nothing was taken.
 - **`NOTE ... "outcome": "untouched"` with another reason** (for example `COMPANY_UNKNOWN`, `DUPLICATE_TASK`): Agent 2 read the Note and decided not to book it; it never took it, so it is still where it was. The admins book it as before.
+- **Agent 3:** the same lines, one per job, on Note A's ID. `NOTE_TAKEN` means a person had Note A or Note B; with another reason (for example `NO_REQUEST_BODY`, `NOT_RECERTIFICATION`) neither Note was taken, and the admins book the Variation as before.
 
 ### 7.2's alert: no separate alert
 
@@ -353,7 +428,7 @@ Plan task 7.2 planned an "every Note skipped" alert (`ALL_SKIPPED`). It was neve
 
 ### Missed heartbeat (`po-agent heartbeat missed`)
 
-- **Means:** no **B1** run has finished for more than 2 hours inside the schedule (07:07 to 17:30 Perth, weekdays). Every B1 run, even a failed one, updates the issue labelled `po-agent-heartbeat` (Summit runs don't), so this means runs aren't happening or can't reach GitHub. Nothing alerts at night, at weekends or in the first 2 hours of a day. GitHub runs the check about once each weekday afternoon (decisions, 18 Nov 2026), so runs that stopped in the morning are alerted about that afternoon, and runs that stopped after the day's check, the next weekday afternoon: they may have been down for most of a working day.
+- **Means:** no **B1** run has finished for more than 2 hours inside the schedule (07:07 to 17:30 Perth, weekdays). Every B1 run, even a failed one, updates the issue labelled `po-agent-heartbeat` (Summit's and Agent 3's runs don't), so this means runs aren't happening or can't reach GitHub. Nothing alerts at night, at weekends or in the first 2 hours of a day. GitHub runs the check about once each weekday afternoon (decisions, 18 Nov 2026), so runs that stopped in the morning are alerted about that afternoon, and runs that stopped after the day's check, the next weekday afternoon: they may have been down for most of a working day.
 - **Check, in this order:**
   1. **Did someone unload the job on purpose** (after an earlier alert)? Then this is expected: leave it open until runs are back.
   2. **At the Mac** (the most likely cause; 18-19 Nov 2026): if it shows the FileVault unlock screen (after a power cut, restart or macOS update), or an admin account is logged in, or `poagent` isn't, follow "`poagent` logged out, or an admin session left on" below. If it is off, turn it on and do the same.
@@ -372,6 +447,7 @@ Plan task 7.2 planned an "every Note skipped" alert (`ALL_SKIPPED`). It was neve
 - **Restart:** as in 3.2 (log `poagent` in, lock the screen with Control-Command-Q, load the job if it is gone). Nothing to close: the next run's ping turns the check **up**, and Healthchecks.io emails that too. If the GitHub backup also opened `po-agent heartbeat missed`, close that once a run has finished.
 - **Told:** Joey (automatic; only his Healthchecks.io account gets the email). The backup admin sees no email for this one: Joey asks them to go to the Mac if he is away.
 - **Summit's check `po-agent summit`** (cron `30 7-17 * * 1-5`, 40-minute grace): the same, for Summit's runs at :30 and its job `au.com.prompteng.po-agent.summit` (in step 3 of Missed heartbeat, print and load that job instead). Its ping URL is Keychain item `healthchecks_ping_url_summit`. If only Summit's check is down, B1 is running: look for an unloaded Summit job (3.1a) first. If both are down, the Mac or `poagent` is the cause (next entry).
+- **Agent 3's check `po-agent summit_variation`** (cron `50 7-17 * * 1-5`, 40-minute grace, from V.5): the same, for Agent 3's runs at :50 and its job `au.com.prompteng.po-agent.summit_variation`. Its ping URL is Keychain item `healthchecks_ping_url_summit_variation`. If only its check is down, look for an unloaded Agent 3 job (3.1b) first.
 
 ### `poagent` logged out, or an admin session left on
 
@@ -395,7 +471,7 @@ The issue (`po-agent alert no run_id`) holds `wrapper: setup failed (<step>), ag
 | `<step>` | Means | Fix |
 |---|---|---|
 | `git fetch` | The Mac Mini couldn't reach GitHub: internet down, or its GitHub token expired | Internet: wait, the next run tries again. Token: as `poagent`, `cd ~/po-agent && git fetch origin` shows an authentication error. Joey makes a new token (`docs/macmini-setup.md` section 1), then as `poagent`: `gh auth login --hostname github.com --git-protocol https --with-token`, type it, then Control-D. An expired token also stops alert issues and the heartbeat, so this one often arrives as a missed heartbeat |
-| `enabled on main` | The site's config (`config/live.toml` or `config/test.toml`), or for Summit also `config/clients/summit.toml`, on `main` doesn't have exactly one `enabled = true` or `enabled = false` line | Joey fixes `main` |
+| `enabled on main` | The site's config (`config/live.toml` or `config/test.toml`), or for Summit also `config/clients/summit.toml` (Agent 3: `config/clients/summit_variation.toml`), on `main` doesn't have exactly one `enabled = true` or `enabled = false` line | Joey fixes `main` |
 | `production tag missing` | There is no `production` tag | Joey creates it (`docs/macmini-setup.md` section 8). Nobody else |
 | `git checkout` | The tagged code couldn't be checked out, usually because a file in `~/po-agent` was edited by hand | As `poagent`: `cd ~/po-agent && git status`. For each file it lists as modified: `git restore <file>` (this throws away the hand edit; nobody should edit files there). Then run one spike (3.2 step 3) |
 | `uv sync` or `playwright install` | Installing the agent's packages or browser failed: internet down or disk full | Check the internet and free disk space; the next run tries again |
@@ -411,5 +487,5 @@ The issue (`po-agent alert no run_id`) holds `wrapper: setup failed (<step>), ag
 - **`wrapper: healthchecks ping not sent`** (in `runs.log` only): the run's Healthchecks.io ping failed (no internet, or Healthchecks.io down). The run itself is unaffected. Once in a while is fine; on every run the check goes down and emails Joey.
 - **`wrapper: healthchecks ping not configured`** (in `runs.log` only): no Healthchecks.io ping URL in `poagent`'s Keychain, so no ping is sent. Expected until Joey stores it (`docs/macmini-setup.md` sections 1 and 7); after that, Joey stores it again.
 - **`wrapper: enabled = false on main, agent not run`**: not an alert. The kill switch is on; runs start again when Joey sets it back to `true`.
-- **`wrapper: leftover Playwright browser killed`**: not an alert. Housekeeping after a run: only that run's client's browsers (Summit's live in their own folder, `~/Library/Caches/ms-playwright-summit`), so a B1 run never kills a Summit run's browser or the other way round.
-- **`wrapper: unknown client, agent not run`** (exit 2, in a `po-agent alert no run_id` issue): the wrapper was started with a third argument other than `summit`, so nothing ran. Its `runs.log` header reads `=== <time> macmini-run.sh <mode> <site> ? ===` (the argument itself is not written). A launchd plist copied wrong, or a typo in a run by hand: check `~/Library/LaunchAgents/au.com.prompteng.po-agent.summit.plist` says `run`, `live`, `summit` (`docs/macmini-setup.md` section 8).
+- **`wrapper: leftover Playwright browser killed`**: not an alert. Housekeeping after a run: only that run's client's browsers (Summit's and Agent 3's each live in their own folder, `~/Library/Caches/ms-playwright-summit` and `~/Library/Caches/ms-playwright-summit_variation`), so one client's run never kills another client's browser.
+- **`wrapper: unknown client, agent not run`** (exit 2, in a `po-agent alert no run_id` issue): the wrapper was started with a third argument other than `summit` or `summit_variation`, so nothing ran. Its `runs.log` header reads `=== <time> macmini-run.sh <mode> <site> ? ===` (the argument itself is not written). A launchd plist copied wrong, or a typo in a run by hand: check `~/Library/LaunchAgents/au.com.prompteng.po-agent.summit.plist` says `run`, `live`, `summit`, and `au.com.prompteng.po-agent.summit_variation.plist` says `run`, `live`, `summit_variation` (`docs/macmini-setup.md` sections 8 and 14).

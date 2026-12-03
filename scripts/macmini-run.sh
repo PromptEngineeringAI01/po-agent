@@ -1,19 +1,22 @@
 #!/bin/bash
 # Mac Mini wrapper for the PO Agent (docs/macmini-setup.md section 8).
 #
-#   scripts/macmini-run.sh <run|spike|decide-only> <test|live> [summit]
+#   scripts/macmini-run.sh <run|spike|decide-only> <test|live> [summit|summit_variation]
 #
 # The site is required, with no default (decisions, 10 Nov 2026, live
 # profile): after go-live launchd runs `run live`. Only launchd or Joey runs
 # it on live; Claude never does (CLAUDE.md Must never #3). A third argument
 # names the client (task 9.15; SPEC.md -> Client 2, The separate run):
 # without it the run is B1's, exactly as before there were two clients;
-# `summit` passes --client summit. Any other client: a fixed line to
-# runs.log, an alert issue, exit 2, nothing else run.
+# `summit` passes --client summit, and `summit_variation` (Agent 3, task
+# 10.11; SPEC.md -> Agent 3, The separate run) --client summit_variation.
+# Any other client: a fixed line to runs.log, an alert issue, exit 2,
+# nothing else run.
 #
 # 1. Release pinning (plan task 7.4): fetches origin (moved and deleted tags
 #    too), reads enabled from config/<site>.toml on origin/main, and for
-#    Summit also from config/clients/summit.toml (either false: a fixed line
+#    Summit also from config/clients/summit.toml, for Agent 3 from
+#    config/clients/summit_variation.toml (either false: a fixed line
 #    to runs.log, exit 0, nothing else run), then checks out the production
 #    tag's commit, detached. Only Joey moves that tag, by hand; this script
 #    never creates, moves or pushes it. Then uv sync --locked and uv run
@@ -23,27 +26,29 @@
 # 2. Runs the agent on that site (never --detailed-log) with a hard time
 #    limit, in its own process group, and kills the whole group plus this
 #    client's Playwright browsers when it ends or hits the limit, so nothing
-#    overlaps the next run. Summit's browsers live in their own folder
-#    (PLAYWRIGHT_BROWSERS_PATH), so one client's kill never reaches the
-#    other client's run.
+#    overlaps the next run. Summit's and Agent 3's browsers each live in
+#    their own folder (PLAYWRIGHT_BROWSERS_PATH), so one client's kill never
+#    reaches another client's run.
 # 3. Appends a timestamp line and the agent's stdout to runs.log; its stderr
 #    goes to /dev/null (a crash's text could quote page content).
 # 4. On any ALERT line or a non-zero exit, opens a GitHub issue labelled
 #    po-agent-alert whose body is only the ALERT lines, without any Note ID
 #    (the repo is public; audit N4), and the exit code. runs.log keeps the
-#    ALERT lines whole. Summit's titles say "summit"; B1's are unchanged.
+#    ALERT lines whole. Summit's titles say "summit", Agent 3's
+#    "summit_variation"; B1's are unchanged.
 # 5. B1 only: at the end of every run, whatever the exit code (a failed setup
 #    and a killed agent too), pings: the body of the one open issue labelled
 #    po-agent-heartbeat becomes the time, the exit code and the run_id. The
 #    heartbeat workflow (.github/workflows/heartbeat.yml) opens an alert when
 #    no ping arrives for 2 hours inside the schedule. A failed ping only logs
-#    a fixed line; it never changes the exit code. Summit runs leave it
-#    alone, so it keeps meaning "B1 ran" (plan Phase S, open question 4).
+#    a fixed line; it never changes the exit code. Summit's and Agent 3's
+#    runs leave it alone, so it keeps meaning "B1 ran" (plan Phase S, open
+#    question 4).
 # 6. Then, every run too, pings the client's own Healthchecks.io check
 #    (decisions, 19 Nov 2026), whose URL is in poagent's Keychain;
 #    Healthchecks.io emails Joey when a scheduled run doesn't ping. No URL,
 #    or a failed ping, only logs a fixed line; it never changes the exit
-#    code. A Summit run never pings B1's check, nor B1's run Summit's.
+#    code. A client's run never pings another client's check.
 #
 # Written for macOS's /bin/bash 3.2: no GNU timeout, no setsid.
 
@@ -64,7 +69,7 @@ LOG_DIR="$HOME/Library/Logs/po-agent"
 RUNS_LOG="$LOG_DIR/runs.log"
 
 usage() {
-  echo "usage: macmini-run.sh <run|spike|decide-only> <test|live> [summit]" >&2
+  echo "usage: macmini-run.sh <run|spike|decide-only> <test|live> [summit|summit_variation]" >&2
   exit 2
 }
 
@@ -85,12 +90,15 @@ CLIENT_KNOWN=1
 if [ "$#" -eq 3 ]; then
   case "$3" in
     summit) CLIENT=summit ;;
+    summit_variation) CLIENT=summit_variation ;;
     *) CLIENT_KNOWN=0 ;; # refused below, once the log and alert work
   esac
 fi
 # Per client: the agent's --client, the alert title, the Healthchecks item,
 # the browsers folder and the pattern that finds this client's browsers.
-# B1's are exactly what they were before there were two clients.
+# B1's are exactly what they were before there were two clients. Each
+# pattern ends in "/", so Summit's ms-playwright-summit/ never matches
+# Agent 3's ms-playwright-summit_variation/ folder.
 if [ "$CLIENT" = summit ]; then
   AGENT_ARGS="$AGENT_ARGS --client summit"
   TITLE_PREFIX="po-agent alert summit"
@@ -100,11 +108,20 @@ if [ "$CLIENT" = summit ]; then
   export PLAYWRIGHT_BROWSERS_PATH
   BROWSERS='ms-playwright-summit/'
   HEADER="$MODE $SITE summit"
+elif [ "$CLIENT" = summit_variation ]; then
+  AGENT_ARGS="$AGENT_ARGS --client summit_variation"
+  TITLE_PREFIX="po-agent alert summit_variation"
+  HC_ITEM=healthchecks_ping_url_summit_variation
+  HC_URL_ENV="${PO_AGENT_HEALTHCHECKS_PING_URL_SUMMIT_VARIATION:-}"
+  PLAYWRIGHT_BROWSERS_PATH="$HOME/Library/Caches/ms-playwright-summit_variation"
+  export PLAYWRIGHT_BROWSERS_PATH
+  BROWSERS='ms-playwright-summit_variation/'
+  HEADER="$MODE $SITE summit_variation"
 else
   TITLE_PREFIX="po-agent alert"
   HC_ITEM=healthchecks_ping_url
   HC_URL_ENV="${PO_AGENT_HEALTHCHECKS_PING_URL:-}"
-  BROWSERS='ms-playwright/' # not ms-playwright-summit/: Summit's are its own
+  BROWSERS='ms-playwright/' # not the others' ms-playwright-<client>/ folders
   HEADER="$MODE $SITE"
 fi
 OUT=""
@@ -177,8 +194,9 @@ open_issue() {
 # Stops the agent's process group: SIGTERM, then SIGKILL after GRACE_S.
 # Playwright starts Chromium detached (its own process group), so the group
 # kill can't reach it: then every Playwright browser of this client is
-# killed (B1's under ms-playwright/, Summit's under ms-playwright-summit/),
-# never the other client's, whose run may be going on now.
+# killed (B1's under ms-playwright/, Summit's under ms-playwright-summit/,
+# Agent 3's under ms-playwright-summit_variation/), never another client's,
+# whose run may be going on now.
 stop_group() {
   local waited=0
   [ -n "$AGENT_PID" ] || return 0
@@ -219,9 +237,11 @@ run_id: ${run_id:-none}" > /dev/null 2>&1; then
 # The Healthchecks.io ping (step 6; decisions, 19 Nov 2026): a plain GET of
 # the client's check's ping URL, whatever the exit code (failed runs already
 # open an alert issue). The URL is a secret: from PO_AGENT_HEALTHCHECKS_PING_URL
-# (B1) or PO_AGENT_HEALTHCHECKS_PING_URL_SUMMIT (Summit; the tests), else
+# (B1), PO_AGENT_HEALTHCHECKS_PING_URL_SUMMIT (Summit) or
+# PO_AGENT_HEALTHCHECKS_PING_URL_SUMMIT_VARIATION (Agent 3; the tests), else
 # poagent's login Keychain (service po-agent, the store keyring uses), item
-# healthchecks_ping_url or healthchecks_ping_url_summit. It goes to curl as
+# healthchecks_ping_url, healthchecks_ping_url_summit or
+# healthchecks_ping_url_summit_variation. It goes to curl as
 # config on stdin, so it is never in the process list, and curl's output goes
 # nowhere, so it never reaches a log. curl's own limits (20 s an attempt, 2
 # retries, no retry after 40 s) keep a hung network from holding the wrapper.
@@ -312,9 +332,10 @@ main_enabled() {
 # Their own output goes to launchd.log (the plist's StandardOutPath).
 git fetch --force --prune --prune-tags origin || setup_failed "git fetch"
 enabled="$(main_enabled "config/$SITE.toml")" || setup_failed "enabled on main"
-# Summit also needs its client file's switch (SPEC.md -> The separate run).
-if [ "$CLIENT" = summit ] && [ "$enabled" = true ]; then
-  enabled="$(main_enabled "config/clients/summit.toml")" ||
+# Summit and Agent 3 also need their own client file's switch (SPEC.md ->
+# The separate run); $CLIENT is one of the fixed names above.
+if [ "$CLIENT" != b1 ] && [ "$enabled" = true ]; then
+  enabled="$(main_enabled "config/clients/$CLIENT.toml")" ||
     setup_failed "enabled on main"
 fi
 if [ "$enabled" = false ]; then
