@@ -63,6 +63,7 @@ from po_agent.mysys import tasks as task_table
 from po_agent.mysys.guard import (
     LABEL_TARGETS,
     STAGE_OWNER_BINDING,
+    STAGE_OWNER_DEFAULTS,
     ActionGuard,
     Refused,
 )
@@ -75,6 +76,7 @@ NOT_A_CREATOR = ("", "---", "Same as Task Creator")
 ASSIGN_STAGE = re.compile(r"^Assign Stage Owner for Stage: ")
 STAGE_USERS = LABEL_TARGETS["select_stage_owner"]  # ("Assign Stage to", select)
 STAGE_POOL = "--- Select Pool ---"
+DETAIL_FIELDS = ("po_number", "notes", "documents")  # V2's detail read-back
 _shows = driver._shows
 _field = driver.field_by_label
 
@@ -447,8 +449,11 @@ def check_variation_detail(
     filed_as: Sequence[str],
 ) -> None:
     """PO Number and Notes in the Variation's section, and the PDF once among
-    the window's links (Client Documents); another value -> AccuracyBreach.
-    Nothing here is clicked."""
+    the window's links (Client Documents), read until two reads in a row
+    are all as booked, within LOAD_TIMEOUT_MS: the window can show before
+    its values (issue 256's pattern, Summit W2, 3 Dec 2026). Never as
+    booked -> AccuracyBreach naming the last read's first wrong field;
+    never readable -> PartialWrite. Nothing here is clicked."""
     page = window.page
     section = booking._section(
         window,
@@ -458,22 +463,32 @@ def check_variation_detail(
         ),
         booking._bold(page, "PO Number:"),
     )
-    values = {
-        "po_number": (driver._labelled(section, "PO Number:"), po_number),
-        "notes": (driver._labelled(section, "Notes"), " ".join(body.split())),
-    }
-    for name, (read, wanted) in values.items():
-        if read != wanted:
+    wanted = (po_number, " ".join(body.split()), 1)
+    last: list[tuple[str, str, int]] = []
+
+    def read() -> tuple[str, str, int] | None:
+        try:
+            value = (
+                driver._labelled(section, "PO Number:"),
+                driver._labelled(section, "Notes"),
+                sum(
+                    window.get_by_role("link", name=name, exact=True).count()
+                    for name in filed_as
+                ),
+            )
+        except (PoAgentError, PlaywrightError):
+            return None
+        last[:] = [value]
+        return value
+
+    if wait.settled(wait.within(page), read, lambda value: value == wanted):
+        return
+    if not last:
+        raise PartialWrite("Variation detail not readable")
+    for name, got, booked in zip(DETAIL_FIELDS, last[0], wanted, strict=True):
+        if got != booked:
             raise AccuracyBreach("Variation detail not as booked", field=name)
-    try:
-        links = sum(
-            window.get_by_role("link", name=name, exact=True).count()
-            for name in filed_as
-        )
-    except PlaywrightError:
-        raise PartialWrite("Variation detail not readable") from None
-    if links != 1:
-        raise AccuracyBreach("Variation detail not as booked", field="documents")
+    raise AccuracyBreach("Variation detail not settled", field="detail")
 
 
 # V3: the stage owner (rows 38-39)
@@ -522,11 +537,16 @@ def set_stage_owner(
     the owner's one option chosen and read back, the Pool at its
     placeholder, Submit; the dialog closes and the owner reads `owner`
     (else AccuracyBreach). Attach client file and Note are left as they
-    are (row 39)."""
+    are (row 39). Only a new stage's default owner, exactly one of
+    STAGE_OWNER_DEFAULTS, is replaced; any other -> PartialWrite
+    OWNER_NOT_DEFAULT, nothing opened (safe side, Joey to confirm;
+    decisions, 3 Dec 2026, Agent 3 V.4)."""
     shown = _stage_owner(window)
     if shown.count() != 1:
         raise PartialWrite("stage owner not found once")
     current = " ".join(shown.inner_text().split())
+    if current not in STAGE_OWNER_DEFAULTS:
+        raise PartialWrite("stage owner not a new stage's", reason="OWNER_NOT_DEFAULT")
     guard.act("open_stage_owner", window, shown, current)
     dialog = stage_dialog(page)
     if not _shows(dialog, wait.LOAD_TIMEOUT_MS):
