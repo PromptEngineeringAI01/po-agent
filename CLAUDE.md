@@ -15,7 +15,7 @@ Client 2, Summit Home (`src/po_agent/summit/`, `SPEC.md` → Client 2): the same
 Agent 3, Summit variations (`src/po_agent/summit_variation/`, `SPEC.md` → Agent 3): its own MySys login (Agent 3) and run, live only. A job is two Notes, the PO Note and an `AMENDED REPORT` Note; it books a Variation on the project's Residential Analysis task (and on Site Classification & Footing Details for a site report), sets each Variation's stage owner, then Links and Solves the PO Note and assigns the request Note to Benson Hui.
 
 <!-- Current phase and where the source of truth is. Update when the phase changes (stale phase text misleads every session). -->
-**Now:** B1 Homes runs live hourly on the office Mac Mini (launchd, no state between runs); B1 changes are still proven on the test site. Summit (Agent 2) runs live hourly at :30 since 27 Nov 2026. Agent 3 (Phase V, approved 30 Nov 2026): Claude builds and tests it offline (no test-site runs; the new screens are mapped on the test site with Claude only observing); Joey runs its live steps V.1-V.5 on the Mac Mini. What's left and its status: `tasks/todo.md`. Active spec: `SPEC.md`. Decisions: `docs/decisions.md` (wins over any spec).
+**Now:** B1 Homes runs live hourly on the office Mac Mini (launchd, no state between runs); B1 changes are proven offline (tests + CI), then checked against the first live hourly run after the `production` tag moves; no more B1 seam-2 runs on the test site (decisions, 3 Dec 2026). Summit (Agent 2) runs live hourly at :30 since 27 Nov 2026. Agent 3 (Phase V, approved 30 Nov 2026): Claude builds and tests it offline (no test-site runs; the new screens are mapped on the test site with Claude only observing); Joey runs its live steps V.1-V.5 on the Mac Mini. What's left and its status: `tasks/todo.md`. Active spec: `SPEC.md`. Decisions: `docs/decisions.md` (wins over any spec).
 
 <!-- HOW: only the commands most tasks need, each with what "healthy" looks like. The full list stays in SPEC.md (progressive disclosure). -->
 ## Commands
@@ -24,7 +24,7 @@ All commands, flags and Mac Mini runs: `SPEC.md` → Commands.
 
 - Check (= CI): `uv run scripts/check.py` - healthy: last line "check: all passed", exit 0. CI also runs gitleaks, and on PRs an advisory `verify-pr` job (`scripts/verify_pr.py`, not a required status)
 - Install: `uv sync --locked`
-- Seam 2 on the test site: `uv run pytest tests/seam2 -m testsite`
+- Seam 2 on the test site (by hand only, not a required step since 3 Dec 2026): `uv run pytest tests/seam2 -m testsite`
 - Real-PO seam (laptop only): `uv run pytest tests/seam1 -m real_data`
 
 <!-- Safety floor, near the top because it matters most. Deterministic controls (hooks, permissions, guard.py, check.py) do the enforcing; the text covers what they can't see. Each rule cites its decision as the "why". Removing or loosening one needs a docs/decisions.md entry. -->
@@ -48,7 +48,7 @@ Hooks, permissions, `guard.py` and `check.py` enforce most of these; the rule st
 
 1. `uv run scripts/check.py` passes; show its output.
 2. Touched the readers or address rules → run `uv run pytest tests/seam1 -s` and show `false PROCEED: 0`, then the real-PO seam on the laptop.
-3. Touched `mysys/` or the booker → run B1's seam 2 on the test site (or ask Joey to); show the result. Summit has no seam 2: its proof is the offline tests and the real-PO seam, then Joey's live steps.
+3. Touched `mysys/` or the booker → the offline tests and CI are the proof; after Joey moves the `production` tag, check the first live hourly run's output against the change (decisions, 3 Dec 2026: no more B1 seam-2 runs on the test site; `tests/seam2/` stays, by hand only). Summit's proof is the offline tests and the real-PO seam, then Joey's live steps.
 4. Review the diff against Must never, `SPEC.md` and `tasks/plan.md` at the depth its risk sets (`docs/workflow.md`, build loop steps 5-6). Important = breaks behaviour, writes a wrong value to MySys, leaks data or breaks a Must-never rule. At most five Nits.
 5. Flag it when the change makes this file, `SPEC.md` or `docs/macmini-setup.md` out of date.
 
