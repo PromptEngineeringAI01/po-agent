@@ -35,6 +35,8 @@ select = ["E", "F", "W", "I", "UP", "B", "BLE", "T10", "T20", "RUF100"]
 "src/po_agent/core/output.py" = ["T20"]
 # Joey's hooks fail closed on any error by design.
 ".claude/hooks/*" = ["BLE"]
+# The same for a hook proposed to Joey, until he moves it into .claude/hooks/.
+"tasks/merged-push-hook/*" = ["BLE"]
 # The same for guard_bash's proposed copy, until Joey applies it.
 "tasks/guard-bash-parser/*" = ["BLE"]
 
