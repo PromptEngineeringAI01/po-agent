@@ -732,7 +732,7 @@ A miss at any step stops the order until it is understood, as for B1.
 
 ## Agent 3: Summit variations (`summit_variation`), phase 1
 
-**Status:** spec slice, 30 Nov 2026, from Joey's interview of 30 Nov 2026 (decisions, 30 Nov 2026, Agent 3: Summit variations). Built offline through 10.10 (peek, take and return, the writes V1-V5; kill switch still `enabled = false`, live only after Joey's V.1-V.5); Joey approved Phase V in `tasks/plan.md` on 30 Nov 2026 ("Approve plan"). Joey's words, verbatim, and his screenshots and sample POs are in `private/summit_variation/` (laptop only). Everything in Client 2 above stays Summit compaction's rule; this section says only what Agent 3 does differently, and where they disagree for an Agent 3 run, this section wins.
+**Status:** spec slice, 30 Nov 2026, from Joey's interview of 30 Nov 2026 (decisions, 30 Nov 2026, Agent 3: Summit variations). Built offline through 10.11 (peek, take and return, the writes V1-V5, the Mac Mini wrapper and plist; kill switch still `enabled = false`, live only after Joey's V.1-V.5); Joey approved Phase V in `tasks/plan.md` on 30 Nov 2026 ("Approve plan"). Joey's words, verbatim, and his screenshots and sample POs are in `private/summit_variation/` (laptop only). Everything in Client 2 above stays Summit compaction's rule; this section says only what Agent 3 does differently, and where they disagree for an Agent 3 run, this section wins.
 
 ### Objective
 
