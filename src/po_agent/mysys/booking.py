@@ -952,8 +952,9 @@ def check_project_document(
     `document_type` (the profile's: Client Documents on both sites, the
     Documents block's Type; decisions, 12 Nov 2026), File starting with the
     PDF's file name, or with one of `filed_as` when given (the Proceed's
-    `document_names`, task 9.14). No section ->
-    PartialWrite; "No Document Found" or any other row -> AccuracyBreach.
+    `document_names`, task 9.14). The rows count once settled (issue
+    256). No section -> PartialWrite; "No Document Found" or any other row
+    -> AccuracyBreach.
     Then the Tasks button, back to the task table for W3; returns the
     project window."""
     window = project_tabs_window(page, pln)
@@ -967,15 +968,35 @@ def check_project_document(
     )
     if not _shows(section, wait.LOAD_TIMEOUT_MS):
         raise PartialWrite("project documents not as mapped")
-    try:
-        rows = [
-            [c.strip() for c in row.locator("td").all_inner_texts()]
-            for row in section.locator("tr").filter(has=page.locator("td")).all()
-        ]
-    except PlaywrightError:
-        raise UnexpectedScreen("project documents not readable") from None
-    if len(rows) != 1:
+    readable = False
+
+    def read() -> tuple[tuple[str, ...], ...] | None:
+        """The section's rows; None while it is not the task's own section
+        (one heading: until the task's rows render, the innermost match is
+        the container of every task's section) or not readable."""
+        nonlocal readable
+        try:
+            if section.get_by_role("heading").count() != 1:
+                return None
+            rows = section.locator("tr").filter(has=page.locator("td")).all()
+            read_rows = tuple(
+                tuple(c.strip() for c in row.locator("td").all_inner_texts())
+                for row in rows
+            )
+        except PlaywrightError:
+            return None
+        readable = True
+        return read_rows
+
+    # Live 3 Dec 2026 (issue 256): read once, the tab showed the section
+    # before its one row. Exactly one row, the same on two reads in a row,
+    # within LOAD_TIMEOUT_MS; none or several -> AccuracyBreach.
+    settled = wait.settled(wait.within(page), read, lambda rows: len(rows) == 1)
+    if settled is None:
+        if not readable:
+            raise UnexpectedScreen("project documents not readable")
         raise AccuracyBreach("document not as booked", field="documents")
+    rows = settled
     (cells,) = rows
     if len(cells) < 3 or cells[1] != document_type:
         raise AccuracyBreach("document not as booked", field="document_type")
