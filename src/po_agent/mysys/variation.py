@@ -397,8 +397,9 @@ def _detail_cell(
 ) -> tuple[Locator, Locator]:
     """A Variation sub-row's header row and its details row's Task Creator
     cell, the one V2 opens."""
+    # Live's header text starts "↳ " (screen-map row 35, 3 Dec 2026).
     header = _rows(
-        project, rf"(?:Variation\s+)?\({re.escape(variation_no)} Variation\)"
+        project, rf"(?:↳\s*)?(?:Variation\s+)?\({re.escape(variation_no)} Variation\)"
     )
     details = header.locator("xpath=following-sibling::tr[1]")
     return header, details.get_by_role("cell", name=creator, exact=True)
@@ -410,8 +411,9 @@ def check_sub_rows(
     """Before the form opens: each sub-row the task already has (its details
     read) is found once and its detail cell allowed by the guard (read
     only), as V2 will find and open the new one; else WriteNotStarted.
-    Safe side (review of 10.10): a sub-row's text the guard can't read (an
-    arrow drawn as text) stops here, not after the Submit."""
+    Safe side (review of 10.10): a sub-row's text the guard can't read stops
+    here, not after the Submit; live's leading "↳ " text is read (screen-map
+    row 35; decisions, 3 Dec 2026)."""
     for sub in task.variations:
         if not sub.task_creator:
             continue  # details unread: nothing for V2 to compare

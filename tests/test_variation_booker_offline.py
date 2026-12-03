@@ -52,7 +52,6 @@ from test_summit_take_return import (
 from po_agent.core import runlog
 from po_agent.core.errors import (
     AccuracyBreach,
-    GuardRefusal,
     PartialWrite,
     UnexpectedScreen,
     WriteNotStarted,
@@ -126,7 +125,7 @@ def fake_project(
     stage_options: list[str] | None = None,
     owner_before: str = "Fake Admin",
     owner_after: str | None = None,
-    arrow_as_text: bool = False,
+    arrow: str | None = None,
 ) -> str:
     """The project window, New Variation (hidden until the task's Variation)
     and, after its Submit, `new_rows` Variation sub-rows 300 ms later.
@@ -141,9 +140,13 @@ def fake_project(
     `detail` names another po_number, notes or files. The dialog's options
     are `stage_options`; its Submit makes the owner the chosen name, or
     `owner_after`; before it the Active Stage owner reads `owner_before`.
-    `arrow_as_text`: the older sub-row's arrow is a "↳" in its text, not an
-    icon (live not yet mapped; review of 10.10)."""
-    arrow = "<span>↳</span>" if arrow_as_text else '<i class="icon-share-alt"></i>'
+    `arrow`: every sub-row's arrow is this text, as live's "↳" (screen-map
+    row 35, read-only look 3 Dec 2026), not an icon."""
+    arrow_html = (
+        f"<span>{html.escape(arrow)}</span>"
+        if arrow is not None
+        else '<i class="icon-share-alt"></i>'
+    )
     data = json.dumps(
         {
             "mangle": mangle,
@@ -156,6 +159,7 @@ def fake_project(
             "ownerAfter": owner_after,
             "agent": AGENT,
             "binding": STAGE_OWNER_BINDING,
+            "arrow": arrow_html,
         }
     )
     creators = "".join(
@@ -181,7 +185,7 @@ def fake_project(
   <div id="tasks"><table><tbody id="task_rows">
     <tr><td><span>({TASK})</span> <span>| Residential Analysis</span> <button onclick="openForm()">Variation</button><button>Unassign</button></td></tr>
     <tr>{details_cells("Fake Admin", OWNER, "Certification Passed")}</tr>
-    <tr><td>{arrow} <span class="badge">Variation</span> <span>({OLDER} Variation)</span> <button>Unassign</button></td></tr>
+    <tr><td>{arrow_html} <span class="badge">Variation</span> <span>({OLDER} Variation)</span> <button>Unassign</button></td></tr>
     <tr id="older_details">{details_cells("Fake Admin", OWNER, "Certification Passed")}</tr>
     <tr><td><span>(tsk_300003)</span> <span>| Site Classification &amp; Footing Details</span> <button>Cancel</button><button>Unassign</button><button>Hold</button></td></tr>
     <tr>{details_cells("Fake Admin", "Punit Kerai", "Inspection Analysis")}</tr>
@@ -230,7 +234,7 @@ function submitVariation() {{
     for (let i = 0; i < FAKE.newRows; i++) {{
       const task = 'tsk_' + (400001 + i);
       after.insertAdjacentHTML('afterend',
-        '<tr><td><i class="icon-share-alt"></i> <span class="badge">Variation</span> <span>(' + task + ' Variation)</span> <button>Cancel</button><button>Unassign</button><button>Hold</button></td></tr>'
+        '<tr><td>' + FAKE.arrow + ' <span class="badge">Variation</span> <span>(' + task + ' Variation)</span> <button>Cancel</button><button>Unassign</button><button>Hold</button></td></tr>'
         + '<tr><td>' + FAKE.lodgedBy + '</td><td onclick="openDetail(\\'' + task + '\\')">' + FAKE.rowCreator + '</td><td>02 Dec</td><td>Prompt Engineering Pty Ltd</td><td>Under Analysis</td><td>' + FAKE.ownerBefore + '</td><td>5</td><td>0</td><td>09 Dec</td><td>Under Analysis</td></tr>');
       after = after.nextElementSibling.nextElementSibling;
       const option = document.createElement('option');
@@ -444,16 +448,14 @@ def test_existing_sub_rows_read_as_v2_will_read_the_new_one(page, guard):
     assert guard.history == []
 
 
-def test_a_sub_row_v2_could_not_open_is_write_not_started_before_the_form(page, guard):
-    project = project_of(page, arrow_as_text=True)
+def test_existing_sub_rows_with_live_s_text_arrow_read_as_v2_will(page, guard):
+    project = project_of(page, arrow="↳")
     task = task_as_read(project)
-    assert [sub.task_no for sub in task.variations] == [OLDER]  # the peek reads it
+    assert [sub.task_no for sub in task.variations] == [OLDER]
 
-    with pytest.raises(WriteNotStarted):
-        variation.check_sub_rows(guard, project, task)
+    variation.check_sub_rows(guard, project, task)
 
     assert guard.history == []
-    assert page.locator("#form").is_hidden()
 
 
 def test_v2_submits_once_and_finds_the_one_new_variation_sub_row(page, guard):
@@ -578,17 +580,31 @@ def test_an_owner_not_once_among_the_options_is_a_partial_write_and_nothing_is_c
     assert body_data(page, "stage-submits") == "0"
 
 
-def test_an_owner_reading_unassigned_is_never_pressed(page, guard):
-    # Row 38: a stage can read "Unassigned"; the guard's denylist holds
-    # "Unassign", so V3 stops there, nothing chosen (decisions, 2 Dec 2026:
-    # safe side, Joey to confirm sparing it for `open_stage_owner`).
+def test_v2_opens_a_new_sub_row_drawn_with_live_s_text_arrow(page, guard):
+    # Row 35: live's sub-row header text starts "↳ " (look of 3 Dec 2026).
+    detail_of(page, guard, arrow="↳")
+
+    assert body_data(page, "opened") == NEW
+    assert actions(guard)[-1] == "open_variation_detail"
+
+
+def test_v3_sets_the_owner_of_a_stage_reading_unassigned(page, guard):
+    # Rows 19, 38: a new stage's owner reads "Unassigned"; the guard spares
+    # that word for `open_stage_owner` only (decisions, 3 Dec 2026).
     window = detail_of(page, guard, owner_before="Unassigned")
 
-    with pytest.raises(GuardRefusal):
-        variation.set_stage_owner(guard, page, window, OWNER)
+    variation.set_stage_owner(guard, page, window, OWNER)
 
-    assert body_data(page, "stage-opens") is None
-    assert "select_stage_owner" not in actions(guard)
+    assert (
+        body_data(page, "stage-chosen")
+        == "Benson Hui (Team Leader)|--- Select Pool ---"
+    )
+    assert body_data(page, "stage-submits") == "1"
+    assert actions(guard)[-3:] == [
+        "open_stage_owner",
+        "select_stage_owner",
+        "submit_stage_owner",
+    ]
 
 
 def test_an_owner_not_read_back_after_submit_is_an_accuracy_breach(page, guard):
