@@ -616,6 +616,11 @@ class FakeMySys:
         self.variation_tasks.update({t.task_no: t for t in tasks})
         return "project", tasks
 
+    def check_sub_rows(self, guard, project, task):
+        # The task's existing sub-rows read as V2 will read the new one (read
+        # only; review of 10.10).
+        self._step("sub_rows")
+
     def open_variation_form(self, guard, page, project, task_no):
         # The task header's Variation opens New Variation (screen-map row 36).
         self._step("variation_form")
@@ -735,6 +740,7 @@ VARIATION_DRIVER_NAMES = (
 )
 # Agent 3's Variation booker's MySys steps (task 10.10).
 VARIATION_NAMES = (
+    "check_sub_rows",
     "open_variation_form",
     "variation_creator",
     "fill_variation_form",

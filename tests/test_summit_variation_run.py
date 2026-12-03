@@ -293,10 +293,12 @@ def from_take(fake: FakeMySys) -> list[str]:
 
 
 # V1-V3 for one target task, on Note A's job (SPEC.md -> The take and the
-# writes): the recheck, the form, its read-back, Submit, the new sub-row,
-# its detail, the stage owner.
+# writes): the recheck, the task's sub-rows read as V2 will read the new one
+# (review of 10.10), the form, its read-back, Submit, the new sub-row, its
+# detail, the stage owner.
 ONE_VARIATION = [
     f"reopen_variation {NOTE_A}",
+    f"sub_rows {NOTE_A}",
     f"variation_form {NOTE_A}",
     f"creator {NOTE_A}",
     f"fill_variation {NOTE_A}",
