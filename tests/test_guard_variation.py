@@ -1014,38 +1014,41 @@ UNASSIGNED_CELL_PAGE = window(
 
 
 @pytest.mark.parametrize(
-    ("action", "locate"),
+    ("action", "locate", "expected"),
     [
+        # Every pin of open_variation_detail passes on this cell: only the
+        # denylist refuses it, so the word is spared on no other action.
         (
             "open_variation_detail",
             lambda s: s.get_by_role("cell", name="Unassigned", exact=True),
+            (Refusal.DENYLISTED,),
         ),
         (
             "open_new_task_detail",
             lambda s: s.get_by_role("cell", name="Unassigned", exact=True),
+            (Refusal.DENYLISTED, Refusal.WRONG_ELEMENT),
         ),
         (
             "assign_note",
             lambda s: s.get_by_role("button", name="Unassigned", exact=True),
+            (Refusal.DENYLISTED, Refusal.WRONG_ELEMENT),
         ),
         (
             "open_variation_detail",
             lambda s: s.get_by_role("button", name="Unassign", exact=True),
+            (Refusal.DENYLISTED, Refusal.WRONG_ELEMENT),
         ),
     ],
     ids=["variation-detail-cell", "task-detail-cell", "button", "unassign-button"],
 )
 def test_unassigned_on_any_other_action_or_target_is_refused(
-    page, guard, action, locate
+    page, guard, action, locate, expected
 ):
     page.set_content(UNASSIGNED_CELL_PAGE)
     scope = tasks_scope(page)
     target = locate(scope)
 
-    assert refusal(guard, action, scope, target) in (
-        Refusal.DENYLISTED,
-        Refusal.WRONG_ELEMENT,
-    )
+    assert refusal(guard, action, scope, target) in expected
     assert page.locator("[data-clicked]").count() == 0
 
 
