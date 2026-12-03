@@ -381,7 +381,7 @@ Joey clicked in the Playwright window, logged in as the agent, and booked one tr
 | Create Date | today, with the time |
 | (actions) | cell "edit" ("Edit") and cell **"close" ("Delete")**: **danger**, on the denylist (close) |
 
-Every earlier booking's task has its own section with its own copy, so the read-back is the section headed by the **new** task number: exactly one row, Type Client Documents (the profile's `project_document_type`), File starting with the PDF's file name. The tab also has a "Search/filter" box and two selects: not used. The project's **Tasks** button brings the task table back.
+Every earlier booking's task has its own section with its own copy, so the read-back is the section headed by the **new** task number: exactly one row, Type Client Documents (the profile's `project_document_type`), File starting with the PDF's file name. The tab can show the new task's heading, or its table's header row, before the row itself (live, 3 Dec 2026, issue 256): the rows are read settled, from the element holding only that task's heading (decisions, 3 Dec 2026). The tab also has a "Search/filter" box and two selects: not used. The project's **Tasks** button brings the task table back.
 
 ### Row 20 · Link to Project: search and select
 
