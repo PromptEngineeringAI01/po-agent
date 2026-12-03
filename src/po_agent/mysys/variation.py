@@ -360,8 +360,9 @@ def reopen_after_submit(
     read settled) and its window returned for the new sub-row's read.
     V.4 (3 Dec 2026, live): the window held from before the Submit never
     showed the new sub-row within 15 s, though MySys held it; a freshly
-    opened window's read is the one the peek and V1 proved on live. Only
-    opening clicks; a project no longer the decided one -> PartialWrite."""
+    opened window's read is the one the peek and V1 proved on live. No
+    write (a new login if asked); a project no longer the decided one ->
+    PartialWrite."""
     if not booking._gone(form):
         raise PartialWrite("New Variation did not close")
     project, _ = driver.reopen_variation_project(
