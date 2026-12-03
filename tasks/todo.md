@@ -51,6 +51,7 @@ Build tasks 10.1-10.11, one PR each; Joey's steps V.0-V.5. B1 and Summit behavio
 - [x] **10.11** Mac Mini wiring and runbook (:50) · step · medium · ask-first files
 
 **Checkpoint V-C:** every offline test SPEC lists green; CI green; `enabled = false`. B1 seam 2 is no longer run (decisions, 3 Dec 2026).
+  - Done 3 Dec 2026 on main 1961164: 10.9-10.11 and the Agent 3 guard PR (248) merged, `uv run scripts/check.py` and CI green, `config/clients/summit_variation.toml` `enabled = false`; Joey confirmed the "Safe side, Joey to confirm" items of 10.9, 10.10 and 10.11 as built ("Keep all"); SPEC v1.98, screen-map 1.17, workflow v5.28 (PR 246). Next: Joey's V.1.
 
 **V-D Live, Joey** (each with its decisions entry; plan -> Joey's live steps V.1-V.5)
 - [ ] **V.1** Agent 3's secrets, pre-flight, My Notes empty · by hand
