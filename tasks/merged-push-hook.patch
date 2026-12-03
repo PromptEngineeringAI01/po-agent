@@ -1,0 +1,33 @@
+diff --git a/tasks/merged-push-hook/guard_merged_push.py b/.claude/hooks/guard_merged_push.py
+similarity index 100%
+rename from tasks/merged-push-hook/guard_merged_push.py
+rename to .claude/hooks/guard_merged_push.py
+diff --git a/.claude/settings.json b/.claude/settings.json
+index 547e7fe..3091ec7 100644
+--- a/.claude/settings.json
++++ b/.claude/settings.json
+@@ -177,6 +177,11 @@
+             "type": "command",
+             "command": "uv run --project \"$CLAUDE_PROJECT_DIR\" python \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard_bash.py\"",
+             "onFailure": "block"
++          },
++          {
++            "type": "command",
++            "command": "uv run --project \"$CLAUDE_PROJECT_DIR\" python \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard_merged_push.py\"",
++            "onFailure": "block"
+           }
+         ]
+       },
+diff --git a/pyproject.toml b/pyproject.toml
+index a2a7469..ed76be4 100644
+--- a/pyproject.toml
++++ b/pyproject.toml
+@@ -35,8 +35,6 @@ select = ["E", "F", "W", "I", "UP", "B", "BLE", "T10", "T20", "RUF100"]
+ "src/po_agent/core/output.py" = ["T20"]
+ # Joey's hooks fail closed on any error by design.
+ ".claude/hooks/*" = ["BLE"]
+-# The same for a hook proposed to Joey, until he moves it into .claude/hooks/.
+-"tasks/merged-push-hook/*" = ["BLE"]
+ 
+ [tool.ruff.lint.isort]
+ # A module not built yet is still sorted as ours (friction log, 20 Nov 2026).

@@ -121,7 +121,7 @@ def block(reason: str, merged: bool) -> None:
     else:
         message = (
             f"{HOOK}: blocked - couldn't tell whether this branch's PR is merged "
-            f"({reason}), so the push is not run. Retry once gh works; if the "
+            f"({reason}), so the push is not run. Fix that and retry; if the "
             "PR is merged, start a new branch from main via the advisor.\n"
         )
     sys.stderr.write(message)
