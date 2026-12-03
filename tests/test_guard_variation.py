@@ -951,3 +951,138 @@ def test_select_stage_owner_never_chooses_the_placeholder(page, guard):
 
     assert refused == Refusal.VALUE_MISMATCH
     assert users.input_value() == "Benson Hui (Team Leader)"
+
+
+# --- Checkpoint V-C: an owner reading "Unassigned"; live's sub-row arrow ------
+# A new task's Active Stage owner reads "Unassigned" (screen-map rows 19, 38):
+# only `open_stage_owner`, on its pinned span, reading exactly that, is spared
+# the denylist word `unassign`. A Variation header's innerText starts "↳ "
+# on live (row 35, read-only look 3 Dec 2026).
+
+
+def test_open_stage_owner_clicks_an_owner_reading_unassigned(page, guard):
+    page.set_content(variation_window(active_stage(owner_span("Unassigned"))))
+    scope = task_scope(page)
+    target = owner(scope)
+
+    guard.act("open_stage_owner", scope, target, "Unassigned")
+
+    assert clicked(target)
+    assert guard.history == [("open_stage_owner", "done")]
+
+
+@pytest.mark.parametrize(
+    ("shape", "value"),
+    [
+        (owner_span("Unassign"), "Unassign"),
+        (owner_span("unassigned"), "unassigned"),
+        (owner_span("Unassigned user"), "Unassigned user"),
+        (owner_span("Unassigned Unassign"), "Unassigned Unassign"),
+        (
+            owner_span("Unassigned").replace(
+                "<span ", '<span aria-label="Unassign stage" ', 1
+            ),
+            "Unassigned",
+        ),
+    ],
+    ids=["unassign", "lowercase", "longer", "both-words", "aria-label"],
+)
+def test_open_stage_owner_spares_nothing_but_the_exact_unassigned(
+    page, guard, shape, value
+):
+    page.set_content(variation_window(active_stage(shape)))
+    scope = task_scope(page)
+    target = owner(scope)
+
+    refused = refusal(guard, "open_stage_owner", scope, target, value)
+
+    assert refused == Refusal.DENYLISTED
+    assert not clicked(target)
+
+
+UNASSIGNED_CELL_PAGE = window(
+    "pln_10001 Fake Homes 1 Example Street",
+    "<table><tbody>"
+    + header(
+        '<span class="badge">Variation</span> '
+        "<span>(tsk_200101 Variation)</span> " + button("Unassign")
+    )
+    + details("Unassigned", "Under Analysis")
+    + "</tbody></table>"
+    + button("Unassigned"),
+)
+
+
+@pytest.mark.parametrize(
+    ("action", "locate"),
+    [
+        (
+            "open_variation_detail",
+            lambda s: s.get_by_role("cell", name="Unassigned", exact=True),
+        ),
+        (
+            "open_new_task_detail",
+            lambda s: s.get_by_role("cell", name="Unassigned", exact=True),
+        ),
+        (
+            "assign_note",
+            lambda s: s.get_by_role("button", name="Unassigned", exact=True),
+        ),
+        (
+            "open_variation_detail",
+            lambda s: s.get_by_role("button", name="Unassign", exact=True),
+        ),
+    ],
+    ids=["variation-detail-cell", "task-detail-cell", "button", "unassign-button"],
+)
+def test_unassigned_on_any_other_action_or_target_is_refused(
+    page, guard, action, locate
+):
+    page.set_content(UNASSIGNED_CELL_PAGE)
+    scope = tasks_scope(page)
+    target = locate(scope)
+
+    assert refusal(guard, action, scope, target) in (
+        Refusal.DENYLISTED,
+        Refusal.WRONG_ELEMENT,
+    )
+    assert page.locator("[data-clicked]").count() == 0
+
+
+def arrow_page(arrow: str) -> str:
+    return window(
+        "pln_10001 Fake Homes 1 Example Street",
+        "<table><tbody>"
+        + header(
+            f'<span>{arrow}</span> <span class="badge">Variation</span> '
+            "<span>(tsk_200101 Variation)</span> " + button("Unassign")
+        )
+        + details("Benson Hui", "Under Analysis")
+        + "</tbody></table>",
+    )
+
+
+def test_open_variation_detail_under_live_s_text_arrow_is_allowed(page, guard):
+    page.set_content(arrow_page("↳"))
+    scope = tasks_scope(page)
+    target = scope.get_by_role("cell", name="Fake Creator", exact=True)
+
+    guard.act("open_variation_detail", scope, target)
+
+    assert clicked(target)
+
+
+@pytest.mark.parametrize(
+    "arrow", ["→", "↳ ↳", "Fake ↳", "↳ Note"], ids=["other", "two", "before", "after"]
+)
+def test_open_variation_detail_under_any_other_leading_text_is_refused(
+    page, guard, arrow
+):
+    page.set_content(arrow_page(arrow))
+    scope = tasks_scope(page)
+    target = scope.get_by_role("cell", name="Fake Creator", exact=True)
+
+    refused = refusal(guard, "open_variation_detail", scope, target)
+
+    assert refused == Refusal.WRONG_ELEMENT
+    assert not clicked(target)
