@@ -88,6 +88,13 @@ After `tasks/plan.md` is approved (the freeze point), add a dated entry here for
 - **Tests changed in `test:` commits:** the 10.10 fake Variation row draws its arrow as an icon and starts its stage owner as a name (the `Unassigned` case pinned separately); the run tests count the run's browser close and case a's second Submit. No B1 or Summit expected value changed; `booking.link_project` and `mark_solved` gain a `step` (default W4 / W5).
 - **Carried in:** `SPEC.md` -> Agent 3 (The take and the writes "As built", The peek "As built" and The separate run's Run output row); `tasks/todo.md` 10.10.
 
+## 2 Dec 2026 - Send Email Must-never removed (Joey: "delete this now please!"; loosens a safety control, rule text only)
+
+- **Why:** Joey's call, 2 Dec 2026, about the rule that "Send Email Notification" must never be left ticked: "delete this now please!". Agent 3's dedicated test for the box was dropped the same day. Earlier he had said a ticked box doesn't matter (16 Oct 2026, Check 3.3; Summit, 23 Nov 2026), and his 27 Nov 2026 test press with the box ticked sent nothing he saw.
+- **What changes:** CLAUDE.md Must never #4 loses the clause "leave 'Send Email Notification' ticked"; sending, replying to, forwarding or deleting email and accessing Outlook stay forbidden, and the numbering is unchanged. `SPEC.md` -> Boundaries -> Always drops "Untick Send Email Notification before every write on the Note window and read it back"; the MySys screen rules' Note window line and Summit's Take line now say the untick is the code's behaviour, kept on the safe side, not a Must-never rule.
+- **Scope:** rule text only, no code change. The shared control in `mysys/driver.py` that unticks the box and reads it back before every Note-window write stays as is (the safe side), with its guard action and tests. Removing that code would be its own task. Other docs that still describe the box as unticked (`docs/intent.md`, `docs/specs/`) are left for that task or the next checkpoint.
+- **Loosens a safety control:** a written Must-never rule goes; what the agent does in MySys does not change.
+
 ## 2 Dec 2026 - Agent 3 peek, decide-only, take and return (task 10.9; Joey's four answers of 2 Dec 2026, relayed by the advisor; lifts part of Agent 3's run refusal, kill switch still off)
 
 - **Joey's answers (2 Dec 2026; recorded here, not asked again):**
