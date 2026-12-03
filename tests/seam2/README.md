@@ -1,5 +1,8 @@
 # Seam 2 on the test site
 
+Not a required step since 3 Dec 2026: Joey stopped B1 seam-2 runs on the
+test site (decisions, 3 Dec 2026). The tests stay here, runnable by hand.
+
 Seam 2 drives the MySys test site (marker `testsite`). "Full seam 2 green" is
 the one fixed sequence of runs below, each started from the state it needs,
 with the output of every run shown (task 5.2).
