@@ -7,7 +7,7 @@
 # at run time, set by Joey only.
 client = "summit_variation"
 sites = ["live"]                    # live only, no test-site phase (Joey, 30 Nov 2026)
-enabled = false                     # kill switch, with the site's; flipped on by its own PR (V.2)
+enabled = true                      # kill switch, with the site's; on since its own PR (V.2; decisions, 3 Dec 2026)
 agent_user_name = "Agent 3 (Summit Variations)"
 source_filter = "support@prompteng.com.au"         # Note Pool Source filter (receiving mailbox)
 sender = "noreply@summithomesgroup.com.au"         # Note A (the PO): Source column must equal this
