@@ -363,7 +363,7 @@ uv run po-agent preflight --site live --client summit_variation
 
 Healthy: the two commits match; exit 0 and `INFO  preflight: secrets ok`. If macOS asks for Keychain access, **Always Allow**. Then in MySys (your own login): Note Pool, Assigned User = Agent 3 (Summit Variations), Status Pending lists nothing. Tell the team: admins leave Summit's PO Notes and `AMENDED REPORT` Notes unassigned (`---`), and nobody assigns a Note to Agent 3 by hand (it would stop every Agent 3 run).
 
-**V.2 - kill switch on, spike.** A PR flips `enabled = false` to `true` in `config/clients/summit_variation.toml` (its own PR, with a `test:` commit and a decisions entry); move the `production` tag to its merge commit. **From that merge, `run live summit_variation` books.** Booking waits for V.4: until then run only `spike` and `decide-only`, and don't load Agent 3's job until V.5. Best when you know a pair is waiting. Then:
+**V.2 - kill switch on, spike.** Before it, one of these must be true, or every job is a partial write at V3 (the stage owner) with both Notes kept on Agent 3 (`tasks/todo.md` V.2): your guard PR spares `unassign` for `open_stage_owner`, or a live look shows a new Variation's Active Stage owner reads a name, not "Unassigned". A PR flips `enabled = false` to `true` in `config/clients/summit_variation.toml` (its own PR, with a `test:` commit and a decisions entry); move the `production` tag to its merge commit. **From that merge, `run live summit_variation` books.** Booking waits for V.4: until then run only `spike` and `decide-only`, and don't load Agent 3's job until V.5. Best when you know a pair is waiting. Then:
 
 ```bash
 pgrep -fl macmini-run.sh

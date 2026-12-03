@@ -90,7 +90,7 @@ As `docs/specs/tech-stack.md`: Python 3.12 (uv, locked), Playwright for Python w
 | MySys test username | `PO_AGENT_MYSYS_TEST_USERNAME` | `mysys_test_username` |
 | MySys test password | `PO_AGENT_MYSYS_TEST_PASSWORD` | `mysys_test_password` |
 
-The Mac Mini wrapper (not the agent) reads one more: the Healthchecks.io ping URL, `PO_AGENT_HEALTHCHECKS_PING_URL` (tests only), else keychain item `healthchecks_ping_url` of service `po-agent` (decisions, 19 Nov 2026). A Summit run reads its own instead, `PO_AGENT_HEALTHCHECKS_PING_URL_SUMMIT` (tests only), else keychain item `healthchecks_ping_url_summit`, never B1's (task 9.15).
+The Mac Mini wrapper (not the agent) reads one more: the Healthchecks.io ping URL, `PO_AGENT_HEALTHCHECKS_PING_URL` (tests only), else keychain item `healthchecks_ping_url` of service `po-agent` (decisions, 19 Nov 2026). A Summit run reads its own instead, `PO_AGENT_HEALTHCHECKS_PING_URL_SUMMIT` (tests only), else keychain item `healthchecks_ping_url_summit`, never B1's (task 9.15); an Agent 3 run `PO_AGENT_HEALTHCHECKS_PING_URL_SUMMIT_VARIATION` (tests only), else keychain item `healthchecks_ping_url_summit_variation`, never another client's (task 10.11).
 
 No Anthropic key: the Claude reader was dropped (decisions, 2 Nov 2026). `ANTHROPIC_API_KEY` is never read.
 
@@ -113,7 +113,7 @@ Link probe:          uv run po-agent demo --site test --probe-link   opens Choos
 Laptop extras:       --headed (watch the browser), --slow-mo 500, --detailed-log (JSON lines in logs/)
 Mac Mini (poagent):  scripts/macmini-run.sh run|spike|decide-only test|live [summit|summit_variation]   site required; fetch, enabled from config/<site>.toml (and the named client's own file) on main, production tag, sync, run, log, alert
 Live (Joey only):    on the Mac Mini, through the wrapper or launchd (`run live`); never from the laptop, never by Claude (Must never #3)
-Mac Mini run now:    launchctl kickstart gui/$(id -u)/au.com.prompteng.po-agent   (Summit's job: au.com.prompteng.po-agent.summit)
+Mac Mini run now:    launchctl kickstart gui/$(id -u)/au.com.prompteng.po-agent   (Summit's job: au.com.prompteng.po-agent.summit; Agent 3's: au.com.prompteng.po-agent.summit_variation)
 Mac Mini status:     cd ~/po-agent && uv run --no-sync scripts/macmini_status.py   read-only, per client: job loaded, last run, today's slots vs runs.log, ALERT kinds, NOTE outcome + reason counts, a reason repeated in every run (needs a person); overall OK exit 0 / ATTENTION exit 1; never a Note ID (docs/ops-runbook.md section 2a)
 ```
 

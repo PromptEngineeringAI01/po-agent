@@ -250,9 +250,10 @@ The next run picks it up again. Never use Unassign or Unlink.
 
 **Agent 3** only, for a job where **no Variation was made** (no new Variation Lodged By Agent 3 on the project). Agent 3 takes only `---` Notes and gives both back to `---` itself (the same Unlink as 3.4a); when it can't (`ALERT UNEXPECTED_SCREEN` "run stopped; Note not returned", section 4), they stay with Agent 3 and **every later Agent 3 run stops at the start** until a person does this. B1 and Summit are unaffected.
 
-1. Find both Notes (3.3, Agent 3). A Note whose "Assignee:" already reads `---` is back: leave it.
-2. For each Note still with Agent 3: open it, untick **Send Email Notification**, press the red **Unlink** beside "Assignee: Agent 3 (Summit Variations)". "Assignee:" now reads `---`.
-3. Check: both read `---`, Status Pending, not linked. The next Agent 3 run goes on by itself and may book the job.
+1. First open the project's **Tasks** tab: if a new Variation Lodged By Agent 3 is there (a site report's first Variation can be submitted before its second stops at V1), don't give the Notes back: finish the job by hand instead (3.5b). Given back, the next run would book it again.
+2. Find both Notes (3.3, Agent 3). A Note whose "Assignee:" already reads `---` is back: leave it.
+3. For each Note still with Agent 3: open it, untick **Send Email Notification**, press the red **Unlink** beside "Assignee: Agent 3 (Summit Variations)". "Assignee:" now reads `---`.
+4. Check: both read `---`, Status Pending, not linked. The next Agent 3 run goes on by itself and may book the job.
 
 ### 3.5 Finish a booking by hand
 
@@ -272,7 +273,7 @@ For a Note the agent left after the **Submit** click (step W2 to W5). The goal i
 
 ### 3.5b Finish an Agent 3 job by hand
 
-**Agent 3** only, for a job it left after its first **Submit** (`PARTIAL_WRITE`, or `ACCURACY_BREACH` or `GUARD_REFUSAL` with step V2 to V5): both Notes stay with Agent 3 on purpose and the agent never retries. The goal is what it would have done; do only the parts not done yet, with your own account. Note A's PDF says which Variations are due: re-certification of `STRUCTURAL DRAWINGS` only, one on **Residential Analysis**; with a `SITE REPORT` too, two: **Site Classification & Footing Details** first, then Residential Analysis.
+**Agent 3** only, for a job it left after its first **Submit** (`PARTIAL_WRITE`, or `ACCURACY_BREACH` or `GUARD_REFUSAL` with step V2 to V5, or with step V1 on a site report's second Variation once the first was submitted): both Notes stay with Agent 3 on purpose and the agent never retries. The goal is what it would have done; do only the parts not done yet, with your own account. Note A's PDF says which Variations are due: re-certification of `STRUCTURAL DRAWINGS` only, one on **Residential Analysis**; with a `SITE REPORT` too, two: **Site Classification & Footing Details** first, then Residential Analysis.
 
 1. Open the project (3.3, Agent 3), Tasks tab, and find the Variations Agent 3 made for this job. **None at all:** nothing was submitted; give both Notes back (3.4b) and stop here. **More than one under one task:** leave them and tell Joey.
 2. **Check each one** (open it from its details row): PO Number = the full PO number from Note A's title; Notes = Note B's body text; Note A's PDF in its Client Documents (a `-` in the name may show as `_`). Fix a wrong value by hand; if you can't, tell Joey.
@@ -336,7 +337,7 @@ The username works the same way with `mysys_live_username`. For the test site, u
 - **Means:** the agent pressed Submit (step W2 or later) and then couldn't finish or confirm the rest, so the booking may be half done. Ctrl+C or the kill switch in that stretch also gives `PARTIAL_WRITE`. The Note is **left assigned to the agent** on purpose. Until a person finishes it, every later run stops at the start with `UNEXPECTED_SCREEN` "a Note is still assigned to the agent from an earlier run" and takes no Note.
 - **In MySys:** finish it by hand (3.5), using the alert's `step` and its `note_id` from the Mac Mini (section 2).
 - **Restart:** none needed if the job is still loaded: once the Note is Solved (or returned, when no task was made), the next run goes on. If the same `PARTIAL_WRITE` comes back, stop the agent (3.1) and leave it for Joey.
-- **Agent 3:** its steps are V1 (the New Variation form), V2 (its **Submit** and read-back), V3 (the stage owner), V4 (Note A linked and Solved) and V5 (Note B to Benson Hui); a site report runs V1-V3 twice. `PARTIAL_WRITE` comes only from V2 on (detail "Variation job not finished", or "kill switch on mid-booking"), and **both** Notes stay with Agent 3. Finish the job by hand (3.5b); until then every Agent 3 run stops at the start (`UNEXPECTED_SCREEN` below). If it comes back, stop Agent 3 (3.1b).
+- **Agent 3:** its steps are V1 (the New Variation form), V2 (its **Submit** and read-back), V3 (the stage owner), V4 (Note A linked and Solved) and V5 (Note B to Benson Hui); a site report runs V1-V3 twice. `PARTIAL_WRITE` comes from the first **Submit** on: V2 on, or V1 of a site report's second Variation (detail "Variation job not finished", or "kill switch on mid-booking"), and **both** Notes stay with Agent 3. Finish the job by hand (3.5b); until then every Agent 3 run stops at the start (`UNEXPECTED_SCREEN` below). If it comes back, stop Agent 3 (3.1b).
 - **Told:** Joey (automatic). Comment on the issue with what you finished.
 
 ### ACCURACY_BREACH and the STOP file (exit 3)
@@ -351,7 +352,7 @@ The username works the same way with `mysys_live_username`. For the test site, u
 ### GUARD_REFUSAL (exit 1)
 
 - **Means:** the agent's safety guard blocked a click it was about to make (a forbidden or unknown button, or one that matched twice). Nothing was pressed by that action.
-- **In MySys:** look at `step`. **No step, or W1** (Agent 3: V1): nothing was submitted. The Note was handed back to the pool; if it's still with the agent, return it (3.4; Agent 3: 3.4b). **W2 to W5** (Agent 3: V2 to V5): the Note is left with the agent; treat it as a `PARTIAL_WRITE` and finish it by hand (3.5; Agent 3: 3.5b).
+- **In MySys:** look at `step`. **No step, or W1** (Agent 3: V1, unless a site report's first Variation was already submitted: check the project's Tasks for a new Variation Lodged By Agent 3, and if there is one go to 3.5b): nothing was submitted. The Note was handed back to the pool; if it's still with the agent, return it (3.4; Agent 3: 3.4b). **W2 to W5** (Agent 3: V2 to V5): the Note is left with the agent; treat it as a `PARTIAL_WRITE` and finish it by hand (3.5; Agent 3: 3.5b).
 - **Agent 3, step V3:** a new Variation whose stage owner reads "Unassigned" is refused by the guard until Joey's guard PR spares that word (decisions, 2 Dec 2026, Agent 3 Variation writes): set the owner by hand (3.5b step 4) and tell Joey.
 - **Restart:** a refusal usually means a MySys screen changed or a bug. Stop the agent (3.1) if it happens twice, and leave the cause to Joey.
 - **Told:** Joey (automatic).
