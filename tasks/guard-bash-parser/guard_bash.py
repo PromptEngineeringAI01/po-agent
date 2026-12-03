@@ -190,7 +190,11 @@ SEQUENCE = {";", "\n"}
 SHELLS = {"bash", "sh", "zsh", "dash"}
 ASSIGNMENT = re.compile(r"[A-Za-z_]\w*=")
 CONTINUATION = re.compile(r"\\\r?\n")
-HEREDOC = re.compile(r"<<-?\s*['\"]?([A-Za-z_]\w*)['\"]?")
+# A heredoc's start in raw text (`<<<` is a here-string). command_tokens reads
+# it from the tokens instead, so a `<<EOF` inside quotes isn't one; this is
+# kept for guard_merged_push.py.
+HEREDOC = re.compile(r"(?<!<)<<(?!<)-?\s*['\"]?([A-Za-z_]\w*)['\"]?")
+DELIMITER = re.compile(r"[A-Za-z_]\w*")
 SHELL_WORD = re.compile(r"\b(bash|sh|zsh|dash|pwsh|powershell)\b", re.IGNORECASE)
 MAX_DEPTH = 3  # how deep `bash -c "..."` inside `bash -c "..."` is checked
 # protect_paths.ASK_FILES (tests/test_hooks.py keeps the two equal): a Bash
@@ -223,6 +227,28 @@ def line_tokens(line: str) -> list[str]:
         return re.sub(r"([;&|()`])", r" \1 ", line).split()
 
 
+def heredoc_delimiter(tokens: list[str]) -> str | None:
+    """The word that ends the heredoc these tokens of one line start, or None.
+
+    Only a `<<` token outside an arithmetic `((...))` counts, so a
+    here-string (`<<<`), a `<<EOF` inside quotes and a shift (`$((1<<x))`)
+    don't hide the lines after them. A delimiter that isn't a plain name
+    (`<<$X`) isn't followed either: its body is then checked as commands.
+    """
+    arithmetic = 0
+    for i, token in enumerate(tokens):
+        if is_separator(token):
+            arithmetic += token.count("((") - token.count("))")
+        if token != "<<" or arithmetic > 0:
+            continue
+        after = tokens[i + 1 : i + 3]
+        if after[:1] == ["-"]:  # `<<- EOF`
+            after = after[1:]
+        word = after[0].removeprefix("-").removeprefix("\\") if after else ""
+        return word if DELIMITER.fullmatch(word) else None
+    return None
+
+
 def command_tokens(command: str) -> list[str]:
     """The command's words and separators, a newline after each line.
 
@@ -236,10 +262,10 @@ def command_tokens(command: str) -> list[str]:
             if line.strip() == heredoc_end:
                 heredoc_end = None
             continue
-        start = HEREDOC.search(line)
-        if start and not SHELL_WORD.search(line):
-            heredoc_end = start.group(1)
-        tokens += line_tokens(line) + ["\n"]
+        words = line_tokens(line)
+        if not SHELL_WORD.search(line):
+            heredoc_end = heredoc_delimiter(words)
+        tokens += words + ["\n"]
     return tokens
 
 
