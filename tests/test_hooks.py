@@ -460,7 +460,9 @@ GIT_BRANCH_ARGS = ["rev-parse", "--abbrev-ref", "HEAD"]
 
 # One fake for both tools. git prints the branch named in `.fake-branch` in
 # its working folder (no file: "not a git repository"); gh prints `gh-out`
-# and exits with `gh-exit` from its own folder. Each call is logged.
+# and exits with `gh-exit` from its own folder, or, when `gh-merged` lists
+# the merged branches, prints 1 for those and 0 for any other. Each call is
+# logged.
 FAKE_TOOL = """\
 import json, os, sys
 from pathlib import Path
@@ -475,6 +477,9 @@ if tool == "git":
         sys.stderr.write("fatal: not a git repository\\n")
         sys.exit(128)
     print(branch.read_text().strip())
+elif (here / "gh-merged").is_file():
+    merged = (here / "gh-merged").read_text().split()
+    print(1 if args[args.index("--head") + 1] in merged else 0)
 else:
     print((here / "gh-out").read_text())
     sys.exit(int((here / "gh-exit").read_text()))
@@ -518,6 +523,14 @@ class FakeTools:
         (self.bin / "gh-out").write_text(out)
         (self.bin / "gh-exit").write_text(str(exit_code))
 
+    def merged(self, *branches: str) -> None:
+        (self.bin / "gh-merged").write_text("\n".join(branches))
+
+    def gh_branches(self) -> list[str]:
+        """The branches gh was asked about, in order."""
+        calls = [c["args"] for c in self.calls() if c["tool"] == "gh"]
+        return [args[args.index("--head") + 1] for args in calls]
+
     def calls(self) -> list[dict]:
         log = self.bin / "calls.jsonl"
         if not log.is_file():
@@ -525,15 +538,18 @@ class FakeTools:
         lines = log.read_text(encoding="utf-8").splitlines()
         return [json.loads(line) for line in lines]
 
-    def run(self, payload, cwd: Path | None = None):
+    def run(self, payload, cwd: Path | None = None, home: Path | None = None):
         text = payload if isinstance(payload, str) else json.dumps(payload)
+        env = {**os.environ, "PATH": str(self.bin)}
+        if home is not None:
+            env.update(HOME=str(home), USERPROFILE=str(home))
         return subprocess.run(
             [sys.executable, str(merged_push_hook())],
             input=text,
             capture_output=True,
             encoding="utf-8",
             errors="replace",
-            env={**os.environ, "PATH": str(self.bin)},
+            env=env,
             cwd=cwd,
             timeout=60,
         )
@@ -632,6 +648,113 @@ def test_merged_push_reads_the_branch_in_the_dash_c_folder(fakes, tmp_path):
     assert_blocked(fakes.run(bash("git -C other push", cwd=here)), MERGED_PUSH)
     gh_call = [c for c in fakes.calls() if c["tool"] == "gh"][0]
     assert "claude/merged-task" in gh_call["args"]
+
+
+# Only the `push` subcommand is a push (PR 250 review): "push" as another
+# subcommand's word, a config key, a message or part of a path or branch
+# name never asks git or gh, so it can't block, even on a detached HEAD.
+
+
+@pytest.mark.parametrize(
+    "command",
+    (
+        "git stash push",
+        "git stash push -m wip",
+        "git config push.autoSetupRemote true",
+        "git -c push.default=current status",
+        "git diff origin/main...origin/claude/merged-push-hook",
+        "git add tasks/merged-push-hook/guard_merged_push.py",
+        'git commit -m "push the fix"',
+        "git log --grep push",
+        "ls .git/hooks/pre-push",
+        "gh pr list --head claude/merged-push-hook",
+    ),
+)
+def test_merged_push_ignores_push_as_another_word(command, fakes, tmp_path):
+    detached = repo_on("HEAD", tmp_path / "detached")
+    fakes.gh("1")
+    assert_allowed(fakes.run(bash(command, cwd=detached)))
+    assert fakes.calls() == []
+
+
+def test_merged_push_checks_the_branch_a_refspec_pushes(fakes, tmp_path):
+    here = repo_on("claude/open-task", tmp_path / "here")
+    fakes.merged("claude/merged-task")
+    for command in (
+        "git push origin claude/merged-task",
+        "git push -u origin HEAD:claude/merged-task",
+        "git push origin +refs/heads/claude/merged-task",
+        "git push origin other:refs/heads/claude/merged-task",
+    ):
+        assert_blocked(fakes.run(bash(command, cwd=here)), MERGED_PUSH)
+    assert set(fakes.gh_branches()) == {"claude/merged-task"}
+
+
+def test_merged_push_allows_a_new_branch_pushed_from_a_merged_one(fakes, tmp_path):
+    here = repo_on("claude/merged-task", tmp_path / "here")
+    fakes.merged("claude/merged-task")
+    command = "git push -u origin HEAD:claude/next-task"
+    assert_allowed(fakes.run(bash(command, cwd=here)))
+    assert fakes.gh_branches() == ["claude/next-task"]
+
+
+@pytest.mark.parametrize("refspec", ("", "HEAD", "@", "HEAD:HEAD"))
+def test_merged_push_reads_the_current_branch_for_head(refspec, fakes, tmp_path):
+    here = repo_on("claude/merged-task", tmp_path / "here")
+    fakes.merged("claude/merged-task")
+    command = f"git push -u origin {refspec}".strip()
+    assert_blocked(fakes.run(bash(command, cwd=here)), MERGED_PUSH)
+    assert fakes.gh_branches() == ["claude/merged-task"]
+
+
+@pytest.mark.parametrize(
+    "command",
+    (
+        "cd other && git push",
+        "cd other; git push",
+        'cd "other" && git status && git push',
+    ),
+)
+def test_merged_push_follows_a_cd_before_the_push(command, fakes, tmp_path):
+    here = repo_on("claude/open-task", tmp_path / "here")
+    repo_on("claude/merged-task", here / "other")
+    fakes.merged("claude/merged-task")
+    assert_blocked(fakes.run(bash(command, cwd=here)), MERGED_PUSH)
+    assert fakes.gh_branches() == ["claude/merged-task"]
+
+
+def test_merged_push_a_cd_away_from_a_merged_branch_is_checked_there(fakes, tmp_path):
+    here = repo_on("claude/merged-task", tmp_path / "here")
+    repo_on("claude/open-task", here / "other")
+    fakes.merged("claude/merged-task")
+    assert_allowed(fakes.run(bash("cd other && git push", cwd=here)))
+
+
+def test_merged_push_fails_closed_after_a_cd_it_cannot_follow(fakes, repo):
+    fakes.gh("0")
+    assert_blocked(fakes.run(bash("cd - && git push", cwd=repo)), MERGED_PUSH)
+
+
+def test_merged_push_reads_a_home_dash_c_folder(fakes, tmp_path):
+    home = tmp_path / "home"
+    repo_on("claude/merged-task", home / "work")
+    here = repo_on("claude/open-task", tmp_path / "here")
+    fakes.merged("claude/merged-task")
+    result = fakes.run(bash("git -C ~/work push", cwd=here), home=home)
+    assert_blocked(result, MERGED_PUSH)
+    assert fakes.gh_branches() == ["claude/merged-task"]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Git Bash drive paths are Windows only")
+def test_merged_push_reads_a_git_bash_drive_path(fakes, tmp_path):
+    target = repo_on("claude/merged-task", tmp_path / "work")
+    here = repo_on("claude/open-task", tmp_path / "here")
+    fakes.merged("claude/merged-task")
+    drive, rest = str(target.resolve()).split(":", 1)
+    git_bash = f"/{drive.lower()}{rest.replace(os.sep, '/')}"
+    for command in (f"git -C {git_bash} push", f"cd {git_bash} && git push"):
+        assert_blocked(fakes.run(bash(command, cwd=here)), MERGED_PUSH)
+    assert fakes.gh_branches() == ["claude/merged-task"] * 2
 
 
 def test_merged_push_checks_the_powershell_tool(fakes, repo):
