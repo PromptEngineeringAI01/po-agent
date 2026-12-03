@@ -35,6 +35,9 @@ HOOK_NAMES = (
     "stop_quick_check",
 )
 SETTINGS = ROOT / ".claude" / "settings.json"
+# guard_bash's parser fix (decisions, 3 Dec 2026, guard_bash parser): Joey
+# applies it to .claude/hooks/ by hand; until then the tests run this copy.
+GUARD_BASH_PROPOSED = ROOT / "tasks" / "guard-bash-parser" / "guard_bash.py"
 
 LIVE_HOST = "prompt.mysys.com.au"
 TEST_URL = "https://test-prompt.mysys.com.au/index.php?option=com_cweb"
@@ -57,11 +60,18 @@ def no_outer_git_env(monkeypatch):
         monkeypatch.delenv(name, raising=False)
 
 
+def hook_path(name: str) -> Path:
+    """The hook's file: guard_bash's proposed copy while there is one."""
+    if name == "guard_bash" and GUARD_BASH_PROPOSED.is_file():
+        return GUARD_BASH_PROPOSED
+    return HOOKS / f"{name}.py"
+
+
 def run_hook(name: str, payload, env: dict[str, str] | None = None):
     """Run one hook with `payload` (a dict, or raw text) on stdin."""
     text = payload if isinstance(payload, str) else json.dumps(payload)
     return subprocess.run(
-        [sys.executable, str(HOOKS / f"{name}.py")],
+        [sys.executable, str(hook_path(name))],
         input=text,
         capture_output=True,
         encoding="utf-8",
@@ -375,7 +385,7 @@ def test_guard_bash_still_blocks_a_blocked_write_to_an_ask_first_file():
 
 
 def hook_module(name: str):
-    spec = importlib.util.spec_from_file_location(name, HOOKS / f"{name}.py")
+    spec = importlib.util.spec_from_file_location(name, hook_path(name))
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -441,6 +451,661 @@ def test_bare_push_blocks_when_the_branch_is_unknown(tmp_path):
     env = {"GIT_CEILING_DIRECTORIES": str(tmp_path)}
     result = run_hook("guard_bash", bash("git push", cwd=folder), env)
     assert_blocked(result, "guard_bash")
+
+
+# The parser (decisions, 3 Dec 2026, guard_bash parser; from the PR 250
+# review): a shell keyword or a brace in front of a command, and wrappers'
+# values, used to hide it, so these slipped past the checks.
+BASH_PARSER_BLOCKED = {
+    "push to main after then": "if true; then git push origin main; fi",
+    "push to main after then, on lines": "if true\nthen git push origin main\nfi",
+    "push to main as an if condition": "if git push origin main; then :; fi",
+    "push to main after else": "if false; then :; else git push origin main; fi",
+    "push to main after elif": (
+        "if false; then :; elif true; then git push origin main; fi"
+    ),
+    "push to main in a brace group": "{ git push origin main; }",
+    "push to main after !": "! git push origin main",
+    "push to main in a while loop": "while true; do git push origin main; done",
+    "push to main as a while condition": "while git push origin main; do :; done",
+    "push to main in an until loop": "until false; do git push origin main; done",
+    "push to main in a for loop": "for r in origin; do git push $r main; done",
+    "push to main in a function": "f() { git push origin main; }; f",
+    "push to main in a function keyword": "function f { git push origin main; }",
+    "push to main as a coproc": "coproc git push origin main",
+    "force push in a brace group": "{ git push --force; }",
+    "rm -rf after then": "if true; then rm -rf build; fi",
+    "playwright-cli click after do": "while true; do playwright-cli click e3; done",
+    "git add private after else": "if false; then :; else git add private/x; fi",
+    # wrapper and git option values aren't the program
+    "push to main through env -C": "env -C ../other git push origin main",
+    "push to main through env -u": "env -u HOME git push origin main",
+    "push to main after git --git-dir": "git --git-dir ../x/.git push origin main",
+    "push to main after git --work-tree": "git --work-tree ../x push origin main",
+    # `<<` that doesn't start a heredoc doesn't hide the lines after it
+    "push to main after a here-string": "cat <<<hello\ngit push origin main",
+    "push to main after <<EOF in a quoted message": (
+        'git commit -m "doc: <<EOF example"\ngit push origin main'
+    ),
+    "push to main after <<EOF in single quotes": (
+        "echo 'a <<EOF b'\ngit push origin main"
+    ),
+    "push to main after an arithmetic shift": "echo $((1<<x))\ngit push origin main",
+    "rm -rf after a here-string": "cat <<<x\nrm -rf build",
+    "push to main after an escaped <<": "echo \\<<EOF\ngit push origin main",
+    # `#` starts a comment only at the start of a word
+    "push to main after a # inside a word": "true#; git push origin main",
+    "force push after a URL fragment": "curl http://x/a#b && git push --force",
+    "push to main after a heredoc ends": "cat <<EOF\ntext\nEOF\ngit push origin main",
+    "push to main after a dash heredoc ends": (
+        "cat <<-EOF\n\ttext\n\tEOF\ngit push origin main"
+    ),
+}
+BASH_PARSER_ALLOWED = {
+    # a keyword is only a keyword in a command's first place
+    "echo naming a push to main": "echo if then git push origin main",
+    "commit message with keywords": 'git commit -m "fix: if then else"',
+    "push a branch in a brace group": "{ git push -u origin m1-1.2-hooks; }",
+    "push a branch after then": "if true; then git push -u origin m1-1.2-hooks; fi",
+    # a real heredoc's body is still text
+    "heredoc with a quoted delimiter": "cat <<'END'\ngit push origin main\nEND",
+    "heredoc with a dash": "cat <<-EOF\n\trm -rf is text\n\tEOF\ngit status",
+    "heredoc with no space": "cat <<EOF > notes.md\ngit push --force\nEOF",
+}
+
+
+@pytest.mark.parametrize(
+    "command", BASH_PARSER_BLOCKED.values(), ids=BASH_PARSER_BLOCKED.keys()
+)
+def test_guard_bash_sees_a_command_behind_a_keyword(command, tmp_path):
+    # From a feature branch, so only the command itself can block it.
+    repo = git_repo_on("m1-1.2-hooks", tmp_path / "repo")
+    assert_blocked(run_hook("guard_bash", bash(command, cwd=repo)), "guard_bash")
+
+
+@pytest.mark.parametrize(
+    "command", BASH_PARSER_ALLOWED.values(), ids=BASH_PARSER_ALLOWED.keys()
+)
+def test_guard_bash_parser_allows(command, tmp_path):
+    repo = git_repo_on("m1-1.2-hooks", tmp_path / "repo")
+    assert_allowed(run_hook("guard_bash", bash(command, cwd=repo)))
+
+
+# Which folder a push of the current branch runs in: a `cd` or `pushd` before
+# it, `git -C`, and anything it can't follow (a subshell's `cd`, `--git-dir`,
+# `GIT_DIR=`, a `cd` that may not have run) fails closed.
+
+
+@pytest.fixture
+def two_repos(tmp_path):
+    """(a checkout on main, a checkout on a feature branch), as posix paths."""
+    main = git_repo_on("main", tmp_path / "main checkout")
+    feature = git_repo_on("m1-1.2-hooks", tmp_path / "feature")
+    return main.as_posix(), feature.as_posix()
+
+
+# (command template, cwd: "main" or "feature"); {main} and {feature} are the
+# two checkouts' paths.
+FOLDER_BLOCKED = {
+    "cd to main, then push": ('cd "{main}" && git push', "feature"),
+    "cd to main, then push HEAD": ('cd "{main}"; git push -u origin HEAD', "feature"),
+    "cd to main on a line of its own": ('cd "{main}"\ngit push', "feature"),
+    "pushd to main, then push": ('pushd "{main}" && git push', "feature"),
+    "git -C main push": ('git -C "{main}" push', "feature"),
+    "cd in a brace group, then push": ('{{ cd "{main}"; }}; git push', "feature"),
+    "cd to main inside bash -c": ("bash -c 'cd \"{main}\" && git push'", "feature"),
+    "git --git-dir= push": ('git --git-dir="{main}/.git" push', "feature"),
+    "git --work-tree push": ('git --work-tree "{main}" push', "feature"),
+    "GIT_DIR= push": ('GIT_DIR="{main}/.git" git push', "feature"),
+    "export GIT_DIR, then push": ('export GIT_DIR="{main}/.git"; git push', "feature"),
+    "env --chdir push": ('env --chdir="{main}" git push', "feature"),
+    "cd -, then push": ('cd "{main}"; cd - && git push', "feature"),
+    "popd, then push": ('pushd "{main}"; popd; git push', "feature"),
+    "cd to a folder the shell expands": ("cd $HOME/x && git push", "feature"),
+    # a cd that doesn't stay: the push runs on main
+    "subshell cd, then push": ('(cd "{feature}") && git push', "main"),
+    "subshell cd, then push HEAD": ('(cd "{feature}"); git push origin HEAD', "main"),
+    "command substitution cd, then push": (
+        'x=$(cd "{feature}"); git push',
+        "main",
+    ),
+    "backtick cd, then push": ('`cd "{feature}"`; git push', "main"),
+    "piped cd, then push": ('cd "{feature}" | true; git push', "main"),
+    "background cd, then push": ('cd "{feature}" & git push', "main"),
+    "cd that may not run, then push": ('false && cd "{feature}"; git push', "main"),
+    "cd after ||, then push": ('true || cd "{feature}"; git push', "main"),
+    "cd or else push": ('cd "{feature}" || git push', "main"),
+    "cd in an if, then push": ('if false; then cd "{feature}"; fi; git push', "main"),
+    "cd in a function, then push": ('f() {{ cd "{feature}"; }}; git push', "main"),
+    "cd after !, then push": ('! cd "{feature}" && git push', "main"),
+    "eval cd, then push": ('eval cd "{feature}"; git push', "main"),
+    # the PR review's I1: after `&&` a newline continues the chain
+    "cd after && and a newline, then push": (
+        'git fetch &&\ncd "{feature}"\ngit push',
+        "main",
+    ),
+    # a program, not the shell, gets the cd
+    "env cd, then push": ('env cd "{feature}"; git push', "main"),
+    "nohup cd, then push": ('nohup cd "{feature}"; git push', "main"),
+    "uv run cd, then push HEAD": (
+        'uv run cd "{feature}"; git push -u origin HEAD',
+        "main",
+    ),
+    # PowerShell's names aren't bash's builtins
+    "chdir in bash, then push": ('chdir "{feature}"; git push', "main"),
+    "sl in bash, then push": ('sl "{feature}"; git push', "main"),
+    "Set-Location in bash, then push": ('Set-Location "{feature}"; git push', "main"),
+    # a `)` that doesn't close the subshell
+    "process substitution in a subshell cd": (
+        '(cat <(true); cd "{feature}"; true); git push',
+        "main",
+    ),
+    "case pattern in a subshell cd": (
+        '(case x in x) true;; esac; cd "{feature}"); git push',
+        "main",
+    ),
+    "case pattern after a subshell cd": (
+        '(cd "{main}"; case x in x) git push;; esac)',
+        "feature",
+    ),
+    # a program name the shell expands
+    "cd from a variable, then push": ('c=cd; $c "{main}"; git push', "feature"),
+    "cd from a substitution, then push": (
+        '$(echo cd) "{main}"; git push',
+        "feature",
+    ),
+}
+FOLDER_ALLOWED = {
+    "cd to a feature branch, then push": ('cd "{feature}" && git push', "main"),
+    "cd to a feature branch, then push HEAD": (
+        'cd "{feature}"; git push -u origin HEAD',
+        "main",
+    ),
+    "cd on a line of its own": ('cd "{feature}"\ngit push', "main"),
+    "pushd to a feature branch, then push": ('pushd "{feature}" && git push', "main"),
+    "git -C a feature branch push": ('git -C "{feature}" push', "main"),
+    "a chain that cds, then pushes": (
+        'git status && cd "{feature}" && git push',
+        "main",
+    ),
+    "subshell cd and push together": ('(cd "{feature}" && git push)', "main"),
+    "a named branch needs no folder": ("cd $HOME/x && git push -u origin x", "main"),
+    "a named branch from main's folder": (
+        'cd "{main}" && git push origin x',
+        "feature",
+    ),
+    "builtin cd, then push": ('builtin cd "{feature}" && git push', "main"),
+    "a blank line between cd and push": ('cd "{feature}"\n\ngit push', "main"),
+}
+
+
+@pytest.mark.parametrize(
+    "command",
+    ('Set-Location "{feature}"; git push', 'sl "{feature}"; git push'),
+)
+def test_guard_bash_follows_set_location_in_powershell(command, two_repos):
+    main, feature = two_repos
+    payload = bash(command.format(feature=feature), cwd=Path(main))
+    payload["tool_name"] = "PowerShell"
+    assert_allowed(run_hook("guard_bash", payload))
+
+
+def folder_case(case, two_repos) -> dict:
+    template, where = case
+    main, feature = two_repos
+    command = template.format(main=main, feature=feature)
+    return bash(command, cwd=Path(main if where == "main" else feature))
+
+
+@pytest.mark.parametrize("case", FOLDER_BLOCKED.values(), ids=FOLDER_BLOCKED.keys())
+def test_guard_bash_push_folder_blocks(case, two_repos):
+    result = run_hook("guard_bash", folder_case(case, two_repos))
+    assert_blocked(result, "guard_bash")
+
+
+@pytest.mark.parametrize("case", FOLDER_ALLOWED.values(), ids=FOLDER_ALLOWED.keys())
+def test_guard_bash_push_folder_allows(case, two_repos):
+    assert_allowed(run_hook("guard_bash", folder_case(case, two_repos)))
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Git Bash paths are Windows only")
+def test_guard_bash_follows_a_git_bash_path(two_repos):
+    main, feature = two_repos
+    drive, rest = main.split(":", 1)
+    command = f'cd "/{drive.lower()}{rest}" && git push'
+    result = run_hook("guard_bash", bash(command, cwd=Path(feature)))
+    assert_blocked(result, "guard_bash")
+
+
+# --- guard_merged_push -----------------------------------------------------
+# No push from a branch whose PR is merged (decisions, 3 Dec 2026, merged-
+# branch push hook). Joey moves the hook into .claude/hooks/ by hand
+# (tasks/merged-push-hook/); until then these tests run the proposed copy.
+# `git` and `gh` are fakes on a PATH of their own, so nothing reaches GitHub.
+
+MERGED_PUSH = "guard_merged_push"
+MERGED_PUSH_PROPOSED = ROOT / "tasks" / "merged-push-hook" / f"{MERGED_PUSH}.py"
+MERGED_MESSAGE = (
+    "this branch's PR is merged - start a new branch from main via the advisor"
+)
+GH_MERGED_ARGS = ["pr", "list", "--head", "{branch}", "--state", "merged"]
+GH_MERGED_ARGS += ["--json", "number", "-q", "length"]
+GIT_BRANCH_ARGS = ["rev-parse", "--abbrev-ref", "HEAD"]
+
+# One fake for both tools. git prints the branch named in `.fake-branch` in
+# its working folder (no file: "not a git repository"); gh prints `gh-out`
+# and exits with `gh-exit` from its own folder, or, when `gh-merged` lists
+# the merged branches, prints 1 for those and 0 for any other. Each call is
+# logged.
+FAKE_TOOL = """\
+import json, os, sys
+from pathlib import Path
+
+here = Path(__file__).parent
+tool, args = sys.argv[1], sys.argv[2:]
+with open(here / "calls.jsonl", "a", encoding="utf-8") as log:
+    log.write(json.dumps({"tool": tool, "args": args, "cwd": os.getcwd()}) + "\\n")
+if tool == "git":
+    branch = Path(".fake-branch")
+    if args != GIT_BRANCH_ARGS or not branch.is_file():
+        sys.stderr.write("fatal: not a git repository\\n")
+        sys.exit(128)
+    print(branch.read_text().strip())
+elif (here / "gh-merged").is_file():
+    merged = (here / "gh-merged").read_text().split()
+    print(1 if args[args.index("--head") + 1] in merged else 0)
+else:
+    print((here / "gh-out").read_text())
+    sys.exit(int((here / "gh-exit").read_text()))
+""".replace("GIT_BRANCH_ARGS", repr(GIT_BRANCH_ARGS))
+
+
+def merged_push_hook() -> Path:
+    """The hook in force, else the proposed copy Joey hasn't moved yet."""
+    applied = HOOKS / f"{MERGED_PUSH}.py"
+    hook = applied if applied.is_file() else MERGED_PUSH_PROPOSED
+    assert hook.is_file(), f"neither {applied} nor {MERGED_PUSH_PROPOSED}"
+    return hook
+
+
+class FakeTools:
+    def __init__(self, root: Path):
+        self.bin = root / "bin"
+        self.bin.mkdir(parents=True)
+        (self.bin / "fake_tool.py").write_text(FAKE_TOOL, encoding="utf-8")
+        self.add("git")
+        self.add("gh")
+        self.gh("0")
+
+    def add(self, tool: str) -> None:
+        fake = self.bin / "fake_tool.py"
+        if os.name == "nt":
+            shim = self.bin / f"{tool}.cmd"
+            shim.write_text(f'@"{sys.executable}" "{fake}" {tool} %*\n')
+        else:
+            shim = self.bin / tool
+            shim.write_text(
+                f'#!/bin/sh\nexec "{sys.executable}" "{fake}" {tool} "$@"\n'
+            )
+            shim.chmod(0o755)
+
+    def remove(self, tool: str) -> None:
+        for shim in self.bin.glob(f"{tool}*"):
+            shim.unlink()
+
+    def gh(self, out: str, exit_code: int = 0) -> None:
+        (self.bin / "gh-out").write_text(out)
+        (self.bin / "gh-exit").write_text(str(exit_code))
+
+    def merged(self, *branches: str) -> None:
+        (self.bin / "gh-merged").write_text("\n".join(branches))
+
+    def gh_branches(self) -> list[str]:
+        """The branches gh was asked about, in order."""
+        calls = [c["args"] for c in self.calls() if c["tool"] == "gh"]
+        return [args[args.index("--head") + 1] for args in calls]
+
+    def calls(self) -> list[dict]:
+        log = self.bin / "calls.jsonl"
+        if not log.is_file():
+            return []
+        lines = log.read_text(encoding="utf-8").splitlines()
+        return [json.loads(line) for line in lines]
+
+    def run(self, payload, cwd: Path | None = None, home: Path | None = None):
+        text = payload if isinstance(payload, str) else json.dumps(payload)
+        env = {**os.environ, "PATH": str(self.bin)}
+        if home is not None:
+            env.update(HOME=str(home), USERPROFILE=str(home))
+        return subprocess.run(
+            [sys.executable, str(merged_push_hook())],
+            input=text,
+            capture_output=True,
+            encoding="utf-8",
+            errors="replace",
+            env=env,
+            cwd=cwd,
+            timeout=60,
+        )
+
+
+def repo_on(branch: str | None, folder: Path) -> Path:
+    """A folder the fake git reads `branch` in (None: not a repo)."""
+    folder.mkdir(parents=True, exist_ok=True)
+    if branch is not None:
+        (folder / ".fake-branch").write_text(branch)
+    return folder
+
+
+@pytest.fixture
+def fakes(tmp_path):
+    return FakeTools(tmp_path)
+
+
+@pytest.fixture
+def repo(tmp_path):
+    return repo_on("claude/some-task", tmp_path / "repo")
+
+
+def test_merged_push_proposed_hook_exists():
+    assert merged_push_hook().is_file()
+
+
+def test_merged_push_blocks_a_push_from_a_merged_branch(fakes, repo):
+    fakes.gh("1")
+    result = fakes.run(bash("git push", cwd=repo))
+    assert_blocked(result, MERGED_PUSH)
+    assert MERGED_MESSAGE in result.stderr
+    gh_calls = [c for c in fakes.calls() if c["tool"] == "gh"]
+    assert len(gh_calls) == 1
+    args = [a.format(branch="claude/some-task") for a in GH_MERGED_ARGS]
+    assert gh_calls[0]["args"] == args
+    assert Path(gh_calls[0]["cwd"]).resolve() == repo.resolve()
+
+
+def test_merged_push_blocks_when_several_prs_merged(fakes, repo):
+    fakes.gh("3")
+    assert_blocked(fakes.run(bash("git push -u origin HEAD", cwd=repo)), MERGED_PUSH)
+
+
+def test_merged_push_allows_a_push_from_an_unmerged_branch(fakes, repo):
+    fakes.gh("0")
+    assert_allowed(fakes.run(bash("git push -u origin HEAD", cwd=repo)))
+    assert [c["tool"] for c in fakes.calls()] == ["git", "gh"]
+
+
+@pytest.mark.parametrize(
+    "command",
+    (
+        "git push",
+        "git push -u origin HEAD",
+        "git push origin claude/some-task",
+        "git.exe push",
+        "GIT push",
+        "git -c push.default=current push",
+        "git --no-pager push",
+        "git status && git push",
+        "git add -A; git commit -m wip; git push origin HEAD",
+        "git \\\n  push origin HEAD",
+        "/usr/bin/git push",
+        'bash -c "git push"',
+    ),
+)
+def test_merged_push_checks_every_push_form(command, fakes, repo):
+    fakes.gh("1")
+    assert_blocked(fakes.run(bash(command, cwd=repo)), MERGED_PUSH)
+
+
+@pytest.mark.parametrize(
+    "command",
+    (
+        "git status",
+        "git log --oneline -5",
+        "git commit -m wip",
+        "git fetch origin && git pull",
+        "echo push",
+        "gh pr view 245",
+        "uv run scripts/check.py",
+    ),
+)
+def test_merged_push_ignores_commands_without_a_push(command, fakes, repo):
+    # Even on a merged branch, and without asking git or gh anything.
+    fakes.gh("1")
+    assert_allowed(fakes.run(bash(command, cwd=repo)))
+    assert fakes.calls() == []
+
+
+def test_merged_push_reads_the_branch_in_the_dash_c_folder(fakes, tmp_path):
+    here = repo_on("claude/open-task", tmp_path / "here")
+    repo_on("claude/merged-task", here / "other")
+    fakes.gh("1")
+    assert_blocked(fakes.run(bash("git -C other push", cwd=here)), MERGED_PUSH)
+    gh_call = [c for c in fakes.calls() if c["tool"] == "gh"][0]
+    assert "claude/merged-task" in gh_call["args"]
+
+
+# Only the `push` subcommand is a push (PR 250 review): "push" as another
+# subcommand's word, a config key, a message or part of a path or branch
+# name never asks git or gh, so it can't block, even on a detached HEAD.
+
+
+@pytest.mark.parametrize(
+    "command",
+    (
+        "git stash push",
+        "git stash push -m wip",
+        "git config push.autoSetupRemote true",
+        "git -c push.default=current status",
+        "git diff origin/main...origin/claude/merged-push-hook",
+        "git add tasks/merged-push-hook/guard_merged_push.py",
+        'git commit -m "push the fix"',
+        "git log --grep push",
+        "ls .git/hooks/pre-push",
+        "gh pr list --head claude/merged-push-hook",
+    ),
+)
+def test_merged_push_ignores_push_as_another_word(command, fakes, tmp_path):
+    detached = repo_on("HEAD", tmp_path / "detached")
+    fakes.gh("1")
+    assert_allowed(fakes.run(bash(command, cwd=detached)))
+    assert fakes.calls() == []
+
+
+def test_merged_push_checks_the_branch_a_refspec_pushes(fakes, tmp_path):
+    here = repo_on("claude/open-task", tmp_path / "here")
+    fakes.merged("claude/merged-task")
+    for command in (
+        "git push origin claude/merged-task",
+        "git push -u origin HEAD:claude/merged-task",
+        "git push origin +refs/heads/claude/merged-task",
+        "git push origin other:refs/heads/claude/merged-task",
+    ):
+        assert_blocked(fakes.run(bash(command, cwd=here)), MERGED_PUSH)
+    assert set(fakes.gh_branches()) == {"claude/merged-task"}
+
+
+def test_merged_push_allows_a_new_branch_pushed_from_a_merged_one(fakes, tmp_path):
+    here = repo_on("claude/merged-task", tmp_path / "here")
+    fakes.merged("claude/merged-task")
+    command = "git push -u origin HEAD:claude/next-task"
+    assert_allowed(fakes.run(bash(command, cwd=here)))
+    assert fakes.gh_branches() == ["claude/next-task"]
+
+
+@pytest.mark.parametrize("refspec", ("", "HEAD", "@", "HEAD:HEAD"))
+def test_merged_push_reads_the_current_branch_for_head(refspec, fakes, tmp_path):
+    here = repo_on("claude/merged-task", tmp_path / "here")
+    fakes.merged("claude/merged-task")
+    command = f"git push -u origin {refspec}".strip()
+    assert_blocked(fakes.run(bash(command, cwd=here)), MERGED_PUSH)
+    assert fakes.gh_branches() == ["claude/merged-task"]
+
+
+@pytest.mark.parametrize(
+    "command",
+    (
+        "cd other && git push",
+        "cd other; git push",
+        'cd "other" && git status && git push',
+    ),
+)
+def test_merged_push_follows_a_cd_before_the_push(command, fakes, tmp_path):
+    here = repo_on("claude/open-task", tmp_path / "here")
+    repo_on("claude/merged-task", here / "other")
+    fakes.merged("claude/merged-task")
+    assert_blocked(fakes.run(bash(command, cwd=here)), MERGED_PUSH)
+    assert fakes.gh_branches() == ["claude/merged-task"]
+
+
+def test_merged_push_a_cd_away_from_a_merged_branch_is_checked_there(fakes, tmp_path):
+    here = repo_on("claude/merged-task", tmp_path / "here")
+    repo_on("claude/open-task", here / "other")
+    fakes.merged("claude/merged-task")
+    assert_allowed(fakes.run(bash("cd other && git push", cwd=here)))
+
+
+def test_merged_push_fails_closed_after_a_cd_it_cannot_follow(fakes, repo):
+    fakes.gh("0")
+    assert_blocked(fakes.run(bash("cd - && git push", cwd=repo)), MERGED_PUSH)
+
+
+def test_merged_push_reads_a_home_dash_c_folder(fakes, tmp_path):
+    home = tmp_path / "home"
+    repo_on("claude/merged-task", home / "work")
+    here = repo_on("claude/open-task", tmp_path / "here")
+    fakes.merged("claude/merged-task")
+    result = fakes.run(bash("git -C ~/work push", cwd=here), home=home)
+    assert_blocked(result, MERGED_PUSH)
+    assert fakes.gh_branches() == ["claude/merged-task"]
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Git Bash drive paths are Windows only")
+def test_merged_push_reads_a_git_bash_drive_path(fakes, tmp_path):
+    target = repo_on("claude/merged-task", tmp_path / "work")
+    here = repo_on("claude/open-task", tmp_path / "here")
+    fakes.merged("claude/merged-task")
+    drive, rest = str(target.resolve()).split(":", 1)
+    git_bash = f"/{drive.lower()}{rest.replace(os.sep, '/')}"
+    for command in (f"git -C {git_bash} push", f"cd {git_bash} && git push"):
+        assert_blocked(fakes.run(bash(command, cwd=here)), MERGED_PUSH)
+    assert fakes.gh_branches() == ["claude/merged-task"] * 2
+
+
+# A refspec or folder the shell expands can't be read from the text (PR 250
+# re-check, I1): the push is blocked as unknown, even from an unmerged
+# branch, since the expansion may name a merged one.
+
+
+@pytest.mark.parametrize(
+    "command",
+    (
+        'git push -u origin "$(git branch --show-current)"',
+        "git push -u origin $(git rev-parse --abbrev-ref HEAD)",
+        'git push origin "$BRANCH"',
+        "git push origin HEAD:${BRANCH}",
+        "git push origin `git branch --show-current`",
+        'git -C "$WORKTREE" push',
+        "cd $WORKTREE && git push",
+    ),
+)
+def test_merged_push_blocks_a_push_the_shell_expands(command, fakes, tmp_path):
+    here = repo_on("claude/open-task", tmp_path / "here")
+    fakes.merged("claude/merged-task")
+    result = fakes.run(bash(command, cwd=here))
+    assert_blocked(result, MERGED_PUSH)
+    assert MERGED_MESSAGE not in result.stderr
+
+
+@pytest.mark.parametrize("command", ('git "pu"sh', "git pu\\sh", "git 'push'"))
+def test_merged_push_sees_a_push_word_split_by_quotes(command, fakes, tmp_path):
+    here = repo_on("claude/merged-task", tmp_path / "here")
+    fakes.merged("claude/merged-task")
+    assert_blocked(fakes.run(bash(command, cwd=here)), MERGED_PUSH)
+    assert fakes.gh_branches() == ["claude/merged-task"]
+
+
+def test_merged_push_checks_the_powershell_tool(fakes, repo):
+    fakes.gh("1")
+    payload = bash("git push", cwd=repo)
+    payload["tool_name"] = "PowerShell"
+    assert_blocked(fakes.run(payload), MERGED_PUSH)
+
+
+# Anything that leaves it unknown whether the PR is merged blocks the push,
+# as every hook here fails closed (onFailure: block in .claude/settings.json).
+
+
+def test_merged_push_fails_closed_without_gh(fakes, repo):
+    fakes.remove("gh")
+    result = fakes.run(bash("git push", cwd=repo))
+    assert_blocked(result, MERGED_PUSH)
+    assert MERGED_MESSAGE not in result.stderr
+
+
+@pytest.mark.parametrize(
+    ("out", "exit_code"),
+    (
+        ("", 1),  # no network, not signed in
+        ("0", 1),  # an answer, but gh says it failed
+        ("", 0),  # no answer
+        ("not a number", 0),
+        ("-1", 0),
+        ("1 2", 0),
+    ),
+)
+def test_merged_push_fails_closed_when_gh_gives_no_clear_answer(
+    out, exit_code, fakes, repo
+):
+    fakes.gh(out, exit_code)
+    result = fakes.run(bash("git push", cwd=repo))
+    assert_blocked(result, MERGED_PUSH)
+    assert MERGED_MESSAGE not in result.stderr
+
+
+def test_merged_push_fails_closed_without_git(fakes, repo):
+    fakes.remove("git")
+    assert_blocked(fakes.run(bash("git push", cwd=repo)), MERGED_PUSH)
+    assert fakes.calls() == []
+
+
+def test_merged_push_fails_closed_outside_a_repo(fakes, tmp_path):
+    folder = repo_on(None, tmp_path / "not-a-repo")
+    assert_blocked(fakes.run(bash("git push", cwd=folder)), MERGED_PUSH)
+    assert [c["tool"] for c in fakes.calls()] == ["git"]
+
+
+def test_merged_push_fails_closed_on_a_detached_head(fakes, tmp_path):
+    folder = repo_on("HEAD", tmp_path / "detached")
+    assert_blocked(fakes.run(bash("git push", cwd=folder)), MERGED_PUSH)
+    assert [c["tool"] for c in fakes.calls()] == ["git"]
+
+
+def test_merged_push_fails_closed_on_malformed_input(fakes):
+    assert_blocked(fakes.run("not json"), MERGED_PUSH)
+
+
+def test_merged_push_blocks_a_call_with_no_tool_name(fakes, repo):
+    payload = bash("git status", cwd=repo)
+    del payload["tool_name"]
+    assert_blocked(fakes.run(payload), MERGED_PUSH)
+
+
+def test_settings_run_guard_merged_push_once_it_is_in_the_hooks_folder():
+    # Before Joey applies the patch, settings must not name a missing hook;
+    # after, the Bash matcher runs it and a failure to run it blocks.
+    hooks = [
+        (entry, hook)
+        for entry in settings()["hooks"]["PreToolUse"]
+        for hook in entry["hooks"]
+        if f"{MERGED_PUSH}.py" in hook["command"]
+    ]
+    if not (HOOKS / f"{MERGED_PUSH}.py").is_file():
+        assert hooks == []
+        return
+    assert len(hooks) == 1
+    entry, hook = hooks[0]
+    assert re.fullmatch(entry["matcher"], "Bash")
+    assert hook.get("onFailure") == "block"
 
 
 # --- protect_paths ---------------------------------------------------------
@@ -1154,28 +1819,54 @@ def test_settings_deny_chrome_and_the_risky_pane_tools():
 # --- format_python ---------------------------------------------------------
 
 
-def post_edit(path: Path) -> dict:
+# The project-only change is proposed to Joey as tasks/format-python-hook.patch
+# (.claude/hooks/ is his); until he applies it these tests run the proposed
+# copy, which the patch deletes after updating .claude/hooks/format_python.py.
+FORMAT_PROPOSED = ROOT / "tasks" / "format-python-hook" / "format_python.py"
+MESSY = "x=[1,2 ,3]\n"
+TIDY = "x = [1, 2, 3]\n"
+
+
+def format_hook() -> Path:
+    return FORMAT_PROPOSED if FORMAT_PROPOSED.is_file() else HOOKS / "format_python.py"
+
+
+def post_edit(path, cwd: Path) -> dict:
     return {
         "hook_event_name": "PostToolUse",
         "tool_name": "Write",
         "tool_input": {"file_path": str(path)},
         "tool_response": {"filePath": str(path), "type": "create"},
-        "cwd": str(path.parent),
+        "cwd": str(cwd),
     }
+
+
+def run_format(path, project: Path | None, cwd: Path | None = None):
+    """Run format_python with CLAUDE_PROJECT_DIR set to `project` ("" if None)."""
+    payload = post_edit(path, cwd or project)
+    return subprocess.run(
+        [sys.executable, str(format_hook())],
+        input=json.dumps(payload),
+        capture_output=True,
+        encoding="utf-8",
+        errors="replace",
+        env={**os.environ, "CLAUDE_PROJECT_DIR": str(project or "")},
+        timeout=60,
+    )
 
 
 def test_format_python_formats_a_python_file(tmp_path):
     source = tmp_path / "messy.py"
-    source.write_text("x=[1,2 ,3]\n")
-    result = run_hook("format_python", post_edit(source))
+    source.write_text(MESSY)
+    result = run_format(source, tmp_path)
     assert result.returncode == 0, result.stderr
-    assert source.read_text() == "x = [1, 2, 3]\n"
+    assert source.read_text() == TIDY
 
 
 def test_format_python_reports_lint_it_cannot_fix(tmp_path):
     source = tmp_path / "broken.py"
     source.write_text("print(undefined_name)\n")
-    result = run_hook("format_python", post_edit(source))
+    result = run_format(source, tmp_path)
     # Exit 2 is how a PostToolUse hook shows its stderr to Claude.
     assert result.returncode == 2
     assert "format_python:" in result.stderr
@@ -1188,7 +1879,7 @@ def test_format_python_reports_lint_in_a_non_ascii_file(tmp_path):
     # reporting the lint.
     source = tmp_path / "chinese.py"
     source.write_text('note = "照順序開始"\nprint(undefined_name)\n', "utf-8")
-    result = run_hook("format_python", post_edit(source))
+    result = run_format(source, tmp_path)
     assert result.returncode == 2
     assert "format_python: ruff left problems" in result.stderr
     assert "F821" in result.stderr
@@ -1196,10 +1887,99 @@ def test_format_python_reports_lint_in_a_non_ascii_file(tmp_path):
 
 def test_format_python_ignores_other_files(tmp_path):
     notes = tmp_path / "notes.md"
-    notes.write_text("x=[1,2 ,3]\n")
-    result = run_hook("format_python", post_edit(notes))
+    notes.write_text(MESSY)
+    result = run_format(notes, tmp_path)
     assert_allowed(result)
-    assert notes.read_text() == "x=[1,2 ,3]\n"
+    assert notes.read_text() == MESSY
+
+
+# Only files inside the project are linted (friction log, 3 Dec 2026): a
+# throwaway script in the session scratchpad isn't the repo's code. The path is
+# resolved first, then matched against the whole project folder.
+
+
+@pytest.fixture
+def project(tmp_path) -> Path:
+    folder = tmp_path / "po-agent"
+    (folder / "src").mkdir(parents=True)
+    return folder
+
+
+def messy(path: Path) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(MESSY)
+    return path
+
+
+def test_format_python_formats_a_file_deep_in_the_project(project):
+    source = messy(project / "src" / "pkg" / "messy.py")
+    result = run_format(source, project)
+    assert result.returncode == 0, result.stderr
+    assert source.read_text() == TIDY
+
+
+def test_format_python_formats_a_project_file_given_with_inner_dots(project):
+    source = messy(project / "src" / "messy.py")
+    result = run_format(f"{project}/src/../src/messy.py", project)
+    assert result.returncode == 0, result.stderr
+    assert source.read_text() == TIDY
+
+
+def test_format_python_resolves_a_relative_path_against_cwd(project):
+    source = messy(project / "src" / "messy.py")
+    result = run_format("messy.py", project, cwd=project / "src")
+    assert result.returncode == 0, result.stderr
+    assert source.read_text() == TIDY
+
+
+def test_format_python_skips_a_file_outside_the_project(tmp_path, project):
+    # A scratchpad script: lint it can't fix must not block, and it's untouched.
+    scratch = tmp_path / "Temp" / "claude" / "scratchpad" / "update_notes.py"
+    scratch.parent.mkdir(parents=True)
+    scratch.write_text("x=[1,2 ,3]\nprint(undefined_name)\n")
+    result = run_format(scratch, project)
+    assert_allowed(result)
+    assert scratch.read_text() == "x=[1,2 ,3]\nprint(undefined_name)\n"
+
+
+def test_format_python_skips_a_dot_dot_escape_out_of_the_project(tmp_path, project):
+    outside = messy(tmp_path / "outside" / "messy.py")
+    result = run_format(f"{project}/src/../../outside/messy.py", project)
+    assert_allowed(result)
+    assert outside.read_text() == MESSY
+
+
+def test_format_python_skips_a_relative_escape_out_of_the_project(tmp_path, project):
+    outside = messy(tmp_path / "outside" / "messy.py")
+    result = run_format("../outside/messy.py", project, cwd=project)
+    assert_allowed(result)
+    assert outside.read_text() == MESSY
+
+
+def test_format_python_skips_a_sibling_sharing_the_project_prefix(tmp_path, project):
+    # "po-agent-old" starts with "po-agent" as text but is another folder.
+    sibling = messy(tmp_path / "po-agent-old" / "messy.py")
+    result = run_format(sibling, project)
+    assert_allowed(result)
+    assert sibling.read_text() == MESSY
+
+
+def test_format_python_falls_back_to_the_cwd_without_a_project_dir(tmp_path, project):
+    # An empty CLAUDE_PROJECT_DIR counts as unset; the call's cwd is the project.
+    inside = messy(project / "src" / "messy.py")
+    outside = messy(tmp_path / "outside" / "messy.py")
+    assert run_format(inside, None, cwd=project).returncode == 0
+    assert_allowed(run_format(outside, None, cwd=project))
+    assert inside.read_text() == TIDY
+    assert outside.read_text() == MESSY
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows paths ignore case")
+def test_format_python_matches_the_project_in_the_os_case_rules(project):
+    source = messy(project / "src" / "messy.py")
+    result = run_format(Path(str(source).upper()), project)
+    assert result.returncode == 0, result.stderr
+    assert source.read_text() == TIDY
 
 
 # --- stop_quick_check ------------------------------------------------------
