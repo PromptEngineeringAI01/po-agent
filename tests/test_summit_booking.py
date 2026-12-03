@@ -151,6 +151,7 @@ def summit_mysys(
     creators: tuple[str, ...] = CREATORS,
     filed: str | None = None,
     doc_file: str | None = None,
+    doc_late: str | None = None,
 ) -> str:
     """base_url after login: the Project menu, the Projects panel, the
     project window (rows 06-07, 26) and Create New Task (rows 08-09), laid
@@ -164,7 +165,11 @@ def summit_mysys(
     screen shows the form's PO Number, the agent, the Note as MySys renders
     it (line breaks as <br>) and the chosen creator; the Documents tab's
     section for it has one Client Documents row whose File starts with
-    `doc_file` (None: what the Documents block showed)."""
+    `doc_file` (None: what the Documents block showed). `doc_late` renders
+    that section in two steps, the row 400 ms after the tab opens: "heading"
+    shows its heading first with nothing under it, "header" its table's
+    header row first (live 3 Dec 2026: W2 read the tab before the row
+    showed)."""
     compaction = [t for t in tasks if t[1] == "Compaction Test"]
     options = "".join(
         f"<option>({task_no}) [Compaction Test]</option>" for task_no, *_ in compaction
@@ -176,6 +181,7 @@ def summit_mysys(
             "agent": AGENT,
             "filed": filed,
             "docFile": doc_file,
+            "docLate": doc_late,
             "company": company,
         }
     )
@@ -317,8 +323,14 @@ function show(view) {{
   const docs = byId('documents');
   docs.hidden = view !== 'documents';
   if (view !== 'documents') return;
-  docs.innerHTML = docSection('{PLN}', [])
+  const whole = docSection('{PLN}', [])
     + docSection(FAKE.newTask, [['Client Documents', FAKE.docFile || shownName]]);
+  if (!FAKE.docLate) {{ docs.innerHTML = whole; return; }}
+  const head = '<div><h3>' + FAKE.newTask + '</h3><div>Document Actions</div></div>';
+  const early = FAKE.docLate === 'heading' ? ''
+    : '<table><thead><tr><th></th><th>Type</th><th>File</th><th>Document</th></tr></thead><tbody></tbody></table>';
+  docs.innerHTML = docSection('{PLN}', []) + '<div>' + head + early + '</div>';
+  setTimeout(() => {{ docs.innerHTML = whole; }}, 400);
 }}
 </script>"""
 
@@ -621,6 +633,17 @@ def test_any_other_documents_name_at_w2_is_an_accuracy_breach(serve, guard, fold
         run_book(served, guard, proceed_for(TABLE_COMPANY), folder)
 
     assert (stopped.value.field, stopped.value.step) == ("document_file", "W2")
+
+
+@pytest.mark.parametrize("doc_late", ["heading", "header"])
+def test_w2_waits_for_the_new_tasks_document_row(doc_late, serve, guard, folder):
+    # Live 3 Dec 2026 (issue 256): the Documents tab was read before the new
+    # task's row showed; MySys had exactly the one row.
+    served = serve(company=TABLE_COMPANY, tasks=TASKS, doc_late=doc_late)
+
+    task_no = run_book(served, guard, proceed_for(TABLE_COMPANY), folder)
+
+    assert task_no == NEW_TASK
 
 
 # --- the command: `run --client summit` books up to its cap -------------------
