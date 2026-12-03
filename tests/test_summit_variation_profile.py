@@ -2,8 +2,9 @@
 SPEC.md -> Agent 3: Summit variations, The separate run; docs/decisions.md,
 30 Nov 2026, Agent 3: Summit variations).
 
-- config/clients/summit_variation.toml: live only, `enabled = false` until
-  its own PR (V.2), Agent 3's values; every breach is ALERT CONFIG, exit 2.
+- config/clients/summit_variation.toml: live only, `enabled = true` since
+  its own PR (V.2; was false until then), Agent 3's values; every breach is
+  ALERT CONFIG, exit 2.
 - `--site test --client summit_variation` is ALERT CONFIG, exit 2, before
   any secret is read.
 - Its own secret pair `mysys_live_summit_variation_*`, run lock
@@ -190,7 +191,7 @@ def test_the_committed_file_loads_with_specs_values():
 
     assert profile.client == "summit_variation"
     assert profile.sites == ("live",)
-    assert profile.enabled is False  # until its own PR (V.2)
+    assert profile.enabled is True  # flipped on by its own PR (V.2)
     assert profile.agent_user_name == AGENT_3
     assert profile.sender == "noreply@summithomesgroup.com.au"  # Note A
     assert profile.request_sender_domain == "@summithomes.com.au"  # Note B
@@ -362,8 +363,13 @@ def test_the_test_site_is_alert_config_exit_2(mode, env, started, capsys):
 
 
 @pytest.mark.parametrize("mode", MODES)
-def test_the_committed_kill_switch_runs_nothing(mode, env, started, capsys):
-    # config/live.toml is enabled; Agent 3's file is not (until V.2).
+def test_agent_3_s_switch_off_runs_nothing(
+    mode, env, started, capsys, monkeypatch, tmp_path
+):
+    # The site on, Agent 3's file off (as committed until V.2): nothing runs.
+    monkeypatch.setattr(
+        cli, "CONFIG_DIR", config_dir(tmp_path, site_on=True, variation_on=False)
+    )
     code, lines = run_cli(capsys, [*mode, *VARIATION])
 
     assert code == 0
@@ -371,6 +377,20 @@ def test_the_committed_kill_switch_runs_nothing(mode, env, started, capsys):
     assert started == []
     assert env.asked == []  # no secret read
     assert summary_of(lines)["client"] == "summit_variation"
+
+
+@pytest.mark.parametrize("mode", MODES)
+def test_the_committed_switches_start_agent_3(mode, env, started, capsys, monkeypatch):
+    # V.2: config/live.toml and Agent 3's file as committed are both on, so
+    # each mode passes the kill switch and starts (secrets are fake values).
+    for name in VARIATION_PAIR:
+        monkeypatch.setenv(f"PO_AGENT_{name.upper()}", FAKE_VALUE)
+
+    code, lines = run_cli(capsys, [*mode, *VARIATION])
+
+    assert code == 0
+    assert KILL_SWITCH not in lines
+    assert len(started) == 1
 
 
 @pytest.mark.parametrize(
@@ -481,15 +501,18 @@ def test_two_agent_3_runs_block_each_other(env, started, capsys, tmp_path):
 
 @pytest.mark.parametrize("lock", ["run-live.lock", "run-live-summit.lock"])
 def test_b1_s_and_summit_s_runs_do_not_block_agent_3(
-    lock, env, started, capsys, tmp_path
+    lock, env, started, capsys, monkeypatch, tmp_path
 ):
+    monkeypatch.setattr(
+        cli, "CONFIG_DIR", config_dir(tmp_path, site_on=True, variation_on=False)
+    )
     other = hold(tmp_path, lock)
     try:
         code, lines = run_cli(capsys, ["run", *VARIATION])
     finally:
         other.release()
 
-    # Past the lock: the committed kill switch stops it.
+    # Past the lock: Agent 3's kill switch (set off here) stops it.
     assert code == 0
     assert LOCK_HELD not in lines
     assert KILL_SWITCH in lines
