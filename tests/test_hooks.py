@@ -757,6 +757,39 @@ def test_merged_push_reads_a_git_bash_drive_path(fakes, tmp_path):
     assert fakes.gh_branches() == ["claude/merged-task"] * 2
 
 
+# A refspec or folder the shell expands can't be read from the text (PR 250
+# re-check, I1): the push is blocked as unknown, even from an unmerged
+# branch, since the expansion may name a merged one.
+
+
+@pytest.mark.parametrize(
+    "command",
+    (
+        'git push -u origin "$(git branch --show-current)"',
+        "git push -u origin $(git rev-parse --abbrev-ref HEAD)",
+        'git push origin "$BRANCH"',
+        "git push origin HEAD:${BRANCH}",
+        "git push origin `git branch --show-current`",
+        'git -C "$WORKTREE" push',
+        "cd $WORKTREE && git push",
+    ),
+)
+def test_merged_push_blocks_a_push_the_shell_expands(command, fakes, tmp_path):
+    here = repo_on("claude/open-task", tmp_path / "here")
+    fakes.merged("claude/merged-task")
+    result = fakes.run(bash(command, cwd=here))
+    assert_blocked(result, MERGED_PUSH)
+    assert MERGED_MESSAGE not in result.stderr
+
+
+@pytest.mark.parametrize("command", ('git "pu"sh', "git pu\\sh", "git 'push'"))
+def test_merged_push_sees_a_push_word_split_by_quotes(command, fakes, tmp_path):
+    here = repo_on("claude/merged-task", tmp_path / "here")
+    fakes.merged("claude/merged-task")
+    assert_blocked(fakes.run(bash(command, cwd=here)), MERGED_PUSH)
+    assert fakes.gh_branches() == ["claude/merged-task"]
+
+
 def test_merged_push_checks_the_powershell_tool(fakes, repo):
     fakes.gh("1")
     payload = bash("git push", cwd=repo)
