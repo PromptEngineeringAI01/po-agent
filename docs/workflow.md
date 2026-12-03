@@ -292,7 +292,7 @@ Joey talks to one chat, the advisor. It starts each task session, relays his ans
    - **M4 doubt review** (first write to MySys): before task 4.1, in a fresh session: `Use the doubt-driven-development skill on the booker design in tasks/plan.md against docs/screen-map.md.`
 
 4. **Test first.** Claude writes the failing test and shows it failing. ✓ It fails because the code doesn't exist or doesn't handle the case yet, not because of a typo or an import error. On 1.2, 1.4, 2.2–2.5, M3 (3.1–3.6), M4 (4.1–4.5) and 5.2 it stops for you: reply `Test looks right. Commit it and continue.` On the other tasks it commits the test and carries on; check the failure in its summary.
-5. **Verify.** ✓ `check: all passed`. If the readers or address rules changed: `false PROCEED: 0` from seam 1 (in the check) and the real-PO seam on the laptop. If `mysys/` or the booker changed: the seam 2 result on the test site (reset first, 6.1).
+5. **Verify.** ✓ `check: all passed`. If the readers or address rules changed: `false PROCEED: 0` from seam 1 (in the check) and the real-PO seam on the laptop. If `mysys/` or the booker changed: the offline tests and CI, then the first live hourly run after Joey moves the `production` tag, checked against its run output; seam 2 on the test site is no longer a required step (decisions, 3 Dec 2026).
 6. **Debug** anything not obvious: `Use the diagnosing-bugs skill on this: <paste the error>`.
 7. **Review**, once, by risk: for medium, the session starts the read-only review sub-agent (Production build loop step 6, with its prompt).
 

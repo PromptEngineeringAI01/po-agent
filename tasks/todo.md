@@ -10,7 +10,7 @@ Decisions D1–D7 (16 Oct 2026) are in `tasks/plan.md` → Decisions from the do
 
 ## Phase V - Agent 3, Summit variations (added 30 Nov 2026; plan -> Phase V, `SPEC.md` -> Agent 3: Summit variations)
 
-Build tasks 10.1-10.11, one PR each; Joey's steps V.0-V.5. B1 and Summit behaviour unchanged; any `mysys/` change runs B1's seam 2. Every task high risk except 10.8 (tests only) and 10.11 (medium). Agent 3 has no test-site run.
+Build tasks 10.1-10.11, one PR each; Joey's steps V.0-V.5. B1 and Summit behaviour unchanged; a `mysys/` change is proven by the offline tests and CI, then the first live hourly run after Joey moves the `production` tag (no B1 seam 2 since 3 Dec 2026; decisions). Every task high risk except 10.8 (tests only) and 10.11 (medium). Agent 3 has no test-site run.
 
 **V-A Screens and seams**
 - [x] **V.0** Screens for the new writes: `docs/screen-map.md` rows 35-39 (Tasks table and Variation sub-rows, New Variation form, a Variation's detail, Active Stage, Assign Stage Owner dialog), proposed guard pins, nine flags for Joey · by hand
@@ -44,13 +44,13 @@ Build tasks 10.1-10.11, one PR each; Joey's steps V.0-V.5. B1 and Summit behavio
   - From 10.7: `summit_variation.decision.decide(note_a, note_b, client_ref, texts, lookup, companies=<Summit's table>, profile=<Agent 3's file>)`; the lookup's `variation_tasks` must be filled (empty is `TASK_NOT_FOUND`, never a PROCEED). `VariationProceed` is not a `core.models.Proceed` (it can't reach the W1-W5 booker), so `_peek_note`'s `isinstance(decision, Proceed)` and the `Client.decide` return type need the Variation path (decide-only's `DECIDE_ONLY` and the take included); the NOTE line names Note A with the full PO. 10.7 review nit 3: `MySysLookup.variation_tasks` is not cross-checked against `project_tasks` (as `tasks` is by `_same_rows`); the peek must fill both from one settled read of the same rows.
   - From 10.6: the peek's Tasks read is `tasks.tasks_with_variations(driver.task_rows(window))`, taken from a settled table. `settled_project_tasks` settles on the Compaction Test numbers against the select's `[Compaction Test]` options, so a Summit project with none waits its full 15 s; settle Agent 3's read on its own target tasks (and, for 10.10, on the select's `↳ (tsk_<n> Variation) [<task>]` options), not on Compaction Test.
 - [x] **10.10** The Variation writes V1-V5 · step · high
-  - Built 2 Dec 2026: V1-V5 in `mysys/variation.py` after the take, NOTE `task_id` the Variation numbers joined by `/`, no trace booked event (decisions, 2 Dec 2026, Agent 3 Variation writes). Proof: offline (fake pages and the run fakes); B1 seam 2 queued by the advisor (`booking.link_project`, `mark_solved` and the driver changed). For V.4: a new Variation's owner reading "Unassigned" is refused by the guard (spare `unassign` for `open_stage_owner`: Joey's guard PR); the sub-row's arrow must be drawn, not text (V1 checks a task's existing sub-rows before the form, review fix); live's Note control and filed PDF name.
+  - Built 2 Dec 2026: V1-V5 in `mysys/variation.py` after the take, NOTE `task_id` the Variation numbers joined by `/`, no trace booked event (decisions, 2 Dec 2026, Agent 3 Variation writes). Proof: offline (fake pages and the run fakes); B1 seam 2: the W4_W5 pass on 8db00bd, the rest not run (decisions, 3 Dec 2026, no more B1 seam-2 runs); `booking.link_project`, `mark_solved` and the driver changed, so the first live hourly run after the tag move is checked against its run output. For V.4: a new Variation's owner reading "Unassigned" is refused by the guard (spare `unassign` for `open_stage_owner`: Joey's guard PR); the sub-row's arrow must be drawn, not text (V1 checks a task's existing sub-rows before the form, review fix); live's Note control and filed PDF name.
   - From 10.2 (review nit 5): `core/trace.py` `Client` is `b1|summit`: add `summit_variation`, or Agent 3's `booked` events are dropped.
   - From 10.3: drop `_note_loop`'s "Variation booker not built" refusal in the run that books and dispatch `_book` on `client.write_path()` (any other value still stops before the take).
   - From 10.6: V1's recheck compares the re-read `TaskWithVariations` (task number, name, status, `variation_button`, Site Classification's `owner`) with the peek's; V2's "exactly one new sub-row" is the `variations` task numbers not in the peek's, read from a table settled on the new sub-row (the select lists Variations too).
 - [ ] **10.11** Mac Mini wiring and runbook (:50) · step · medium · ask-first files
 
-**Checkpoint V-C:** every offline test SPEC lists green; B1 seam 2 booking cases green; `enabled = false`.
+**Checkpoint V-C:** every offline test SPEC lists green; CI green; `enabled = false`. B1 seam 2 is no longer run (decisions, 3 Dec 2026).
 
 **V-D Live, Joey** (each with its decisions entry; plan -> Joey's live steps V.1-V.5)
 - [ ] **V.1** Agent 3's secrets, pre-flight, My Notes empty · by hand
