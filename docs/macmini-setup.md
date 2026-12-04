@@ -257,7 +257,7 @@ Any one of these stops the agent:
 
 Both stop Summit and Agent 3 too (step 1 through `config/live.toml`); to stop **Summit alone**, see section 13, **Agent 3 alone**, section 14.
 
-After an `ALERT ACCURACY_BREACH`, do both, and restart only with the CEO's agreement (approved safeguard). After an `ALERT PARTIAL_WRITE`, the Note stays assigned to the agent: finish Hold, Link and Solved by hand on the test site, then reassign nothing. While a Pending Note is still assigned to the agent, **every run stops at the start** with an `ALERT` and takes no Note (the stale-Note stop, decision D6), so one bug can't leave a half-booked Note every hour. Once the Note is Solved (or moved off the agent), runs resume.
+After an `ALERT ACCURACY_BREACH`, do both; Joey decides the restart once the cause is fixed, with no CEO approval (decisions, 3 Dec 2026, No CEO approval to restart). After an `ALERT PARTIAL_WRITE`, the Note stays assigned to the agent: finish Hold, Link and Solved by hand on the test site, then reassign nothing. While a Pending Note is still assigned to the agent, **every run stops at the start** with an `ALERT` and takes no Note (the stale-Note stop, decision D6), so one bug can't leave a half-booked Note every hour. Once the Note is Solved (or moved off the agent), runs resume.
 
 ## 12. At the end of the trial
 
