@@ -7,14 +7,14 @@ project search: the Note checks; the PDF checks on both readers' text
 (`reader_rules.check_pdf`, task 9.7); the PDF's PO against the Note
 title's; the title's and the PDF's company in the creator table; then the
 one project lookup: the project match and its Client Internal No., the
-three companies on one table row, the duplicate check and the creator.
+companies agreeing (`company.agrees`), the duplicate check and the creator.
 The first failing check decides; anything uncertain is a skip. No address
 check for Summit (decisions, 23 Nov 2026): the identity link is the PO.
 """
 
 import re
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from po_agent.b1.readers import PdfTexts
 from po_agent.core.config import Company
@@ -23,20 +23,19 @@ from po_agent.core.models import (
     MySysLookup,
     NoteSnapshot,
     Proceed,
-    ProjectTask,
     SearchRow,
     Skip,
     SkipReason,
 )
 from po_agent.mysys.tasks import CANCELLED
 from po_agent.summit import reader_rules as rules
-from po_agent.summit.company import fold, row_for
+from po_agent.summit.company import agrees, fold, row_for
 from po_agent.summit.models import PO_PATTERN, SummitProceed
 
 # The title shape <company> - <any text> - PO: <PO> - <any word>.
 _TITLE_COMPANY_END = " - "
 _TITLE_PO = re.compile(r"(?<![0-9A-Za-z])PO:\s*(\S*)")
-# A Task Creator cell that names nobody.
+# A Project Creator that names nobody.
 _NO_CREATOR = ("", "---")
 
 
@@ -59,14 +58,20 @@ def match_project(
     more_pages: bool,
     client_ref: str,
     companies: Sequence[Company],
+    *,
+    drop_cancelled: bool = False,
 ) -> Skip | tuple[str, Company]:
     """The one project whose Client Ref No. (trimmed, any case) is
     `client_ref` and whose Company names a table row: its pln and that row.
     None -> PROJECT_NOT_FOUND; more than one, or a second page ->
-    PROJECT_AMBIGUOUS. The same row shown twice is one project."""
+    PROJECT_AMBIGUOUS. The same row shown twice is one project. With
+    `drop_cancelled` (Agent 2; decisions, 4 Dec 2026) a row whose Status
+    reads exactly Cancelled, trimmed, is dropped first."""
     wanted = fold(client_ref)
     found: dict[tuple[str, str], Company] = {}
     for row in rows:
+        if drop_cancelled and row.status.strip() == CANCELLED:
+            continue
         company = row_for(row.company, companies)
         if wanted and fold(row.client_ref_no) == wanted and company is not None:
             found[(row.pln, company.name)] = company
@@ -83,14 +88,30 @@ class SummitProjectRule:
     """Summit's project match rule for the driver's project reads (the
     peek's lookup, the hold re-check, W1's reopen; core.models.ProjectRule):
     `match_project` on the creator table, then the opened project's Client
-    Internal No. equal to the Client Ref No. again."""
+    Internal No. equal to the Client Ref No. again. Agent 2's rule
+    (`agent_2`) also drops Cancelled search rows and reads the Project
+    Creator (decisions, 4 Dec 2026); Agent 3's keeps both off (safe side,
+    Joey to confirm)."""
 
     companies: tuple[Company, ...]
+    drop_cancelled: bool = field(default=False, kw_only=True)
+    reads_project_creator: bool = field(default=False, kw_only=True)
+
+    @classmethod
+    def agent_2(cls, companies: Sequence[Company]) -> "SummitProjectRule":
+        """Summit Agent 2's rule (SPEC.md -> Client 2, Decision checks)."""
+        return cls(tuple(companies), drop_cancelled=True, reads_project_creator=True)
 
     def match(
         self, rows: Sequence[SearchRow], more_pages: bool, internal_no: str
     ) -> Skip | str:
-        matched = match_project(rows, more_pages, internal_no, self.companies)
+        matched = match_project(
+            rows,
+            more_pages,
+            internal_no,
+            self.companies,
+            drop_cancelled=self.drop_cancelled,
+        )
         return matched if isinstance(matched, Skip) else matched[0]
 
     def judge(self, lookup: MySysLookup, internal_no: str) -> Skip | str:
@@ -103,39 +124,14 @@ class SummitProjectRule:
 
     def recheck(self, lookup: MySysLookup, proceed: Proceed) -> bool:
         """W1's reopen (task 9.14; SPEC: The take and the booking): for a
-        previous-task row, the same rule on the Tasks table read now must
-        give the same task number and Task Creator as at the peek. A fixed
-        creator's row takes nothing more from the project."""
+        Project Creator row, the Project Creator read now, trimmed, must be
+        the one decided (decisions, 4 Dec 2026). A fixed creator's row takes
+        nothing more from the project."""
         if not isinstance(proceed, SummitProceed):
             return False
-        if proceed.previous_task_no is None:
+        if proceed.project_creator is None:
             return True
-        found = previous_task(lookup.project_tasks)
-        return (
-            not isinstance(found, Skip)
-            and found.task_no == proceed.previous_task_no
-            and found.task_creator.strip() == proceed.previous_task_creator
-        )
-
-
-def previous_task(tasks: Sequence[ProjectTask]) -> Skip | ProjectTask:
-    """The task with the highest task number whose name is not Compaction
-    Test and whose Status is not Cancelled, with a Task Creator. None, a
-    Task Creator empty or `---`, or that number shown twice with different
-    Task Creators -> CREATOR_UNKNOWN."""
-    candidates = [
-        task
-        for task in tasks
-        if task.name.strip() != COMPACTION_TEST and task.status.strip() != CANCELLED
-    ]
-    if not candidates:
-        return _skip(SkipReason.CREATOR_UNKNOWN)
-    top = max(int(task.task_no.removeprefix("tsk_")) for task in candidates)
-    at_top = [t for t in candidates if int(t.task_no.removeprefix("tsk_")) == top]
-    creators = {task.task_creator.strip() for task in at_top}
-    if len(creators) != 1 or creators & set(_NO_CREATOR):
-        return _skip(SkipReason.CREATOR_UNKNOWN)
-    return at_top[0]
+        return lookup.project_creator.strip() == proceed.project_creator
 
 
 def is_duplicate(found: MySysLookup) -> bool:
@@ -185,25 +181,30 @@ def decide(
 
     client_ref = reading.po_number.split("/")[0]
     found = lookup()
-    matched = match_project(found.search_rows, found.more_pages, client_ref, companies)
+    matched = match_project(
+        found.search_rows,
+        found.more_pages,
+        client_ref,
+        companies,
+        drop_cancelled=True,  # Agent 2 (decisions, 4 Dec 2026)
+    )
     if isinstance(matched, Skip):
         return matched
     pln, project_row = matched
     if fold(found.project_internal_no) != fold(client_ref):
         return _skip(SkipReason.UNEXPECTED_SCREEN)
-    if not title_row.name == pdf_row.name == project_row.name:
+    if not agrees(title_company, reading.company, project_row, companies):
         return _skip(SkipReason.COMPANY_MISMATCH)
     if is_duplicate(found):
         return _skip(SkipReason.DUPLICATE_TASK)
 
-    previous: ProjectTask | None = None
+    project_creator: str | None = None
     creator = project_row.creator
-    if project_row.creator_rule == "previous_task":
-        found_previous = previous_task(found.project_tasks)
-        if isinstance(found_previous, Skip):
-            return found_previous
-        previous = found_previous
-        creator = previous.task_creator.strip()
+    if project_row.creator_rule == "project_creator":
+        project_creator = found.project_creator.strip()
+        if project_creator in _NO_CREATOR:
+            return _skip(SkipReason.CREATOR_UNKNOWN)
+        creator = project_creator
     if creator is None:  # the client file holds exactly one of the two
         return _skip(SkipReason.CREATOR_UNKNOWN)
     return SummitProceed(
@@ -217,6 +218,5 @@ def decide(
         existing_task_nos=tuple(task.task_no for task in found.tasks),
         creator=creator,
         original_assignee=original_assignee,
-        previous_task_no=None if previous is None else previous.task_no,
-        previous_task_creator=None if previous is None else creator,
+        project_creator=project_creator,
     )

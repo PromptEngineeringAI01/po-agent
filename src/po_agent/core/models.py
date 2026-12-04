@@ -93,11 +93,14 @@ BodyRule = re.Pattern[str] | OneIframeBody
 
 
 class SearchRow(Frozen):
-    """One Projects search row, cells as shown."""
+    """One Projects search row, cells as shown. `status`: its Status cell
+    ("" when the column isn't shown); Summit's Agent 2 drops a Cancelled
+    row (decisions, 4 Dec 2026)."""
 
     pln: str
     client_ref_no: str
     company: str
+    status: str = ""
 
 
 COMPACTION_TEST = "Compaction Test"  # MySys's task name (row 07)
@@ -154,6 +157,9 @@ class MySysLookup(Frozen):
     more_pages: bool  # a second results page exists
     project_internal_no: str = ""  # the project's Client Internal No.
     address: str = ""  # the project's one Address string, unparsed
+    # The Client block's Project Creator, read only for a rule that asks
+    # (ProjectRule.reads_project_creator: Summit's Agent 2, 4 Dec 2026).
+    project_creator: str = ""
     # Every task in table order (task 9.8); `tasks` are its Compaction Test
     # ones (B1's duplicate check), derived when left out.
     project_tasks: tuple[ProjectTask, ...] = ()
@@ -239,6 +245,11 @@ class ProjectRule(Protocol):
     """A client's project match rule (ADR-003 decision 3): `mysys/` reads
     the Projects search and the project, the client judges them."""
 
+    @property
+    def reads_project_creator(self) -> bool:
+        """The project reads also fill `MySysLookup.project_creator`."""
+        ...
+
     def match(
         self, rows: Sequence[SearchRow], more_pages: bool, internal_no: str
     ) -> Skip | str:
@@ -253,5 +264,5 @@ class ProjectRule(Protocol):
     def recheck(self, lookup: MySysLookup, proceed: Proceed) -> bool:
         """W1's reopen: the opened project still gives what the decision
         took from it beyond its pln and Compaction Test tasks (Summit: a
-        previous-task row's task and Task Creator; B1: nothing more)."""
+        Project Creator row's Project Creator; B1: nothing more)."""
         ...

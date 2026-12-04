@@ -16,8 +16,14 @@ from fakes.mysys import FakeMySys, install
 
 from po_agent.core import output, run
 from po_agent.core.client import EligibleNote, Job
-from po_agent.core.config import CONFIG_DIR, load_config, parse_client
-from po_agent.core.models import NotePoolFilters, NotePoolRow
+from po_agent.core.config import CONFIG_DIR, load_client, load_config, parse_client
+from po_agent.core.models import (
+    NotePoolFilters,
+    NotePoolRow,
+    SearchRow,
+    Skip,
+    SkipReason,
+)
 from po_agent.summit_variation.client import VariationClient
 
 VARIATION_TOML = CONFIG_DIR / "clients" / "summit_variation.toml"
@@ -124,3 +130,34 @@ def test_the_spike_counts_a_pair_as_one_eligible_job(monkeypatch, tmp_path, caps
     assert "read with source" in fake.calls
     assert (report.seen, report.eligible) == (6, 2)
     assert "INFO  note pool read: 6 rows, 2 eligible" in capsys.readouterr().out
+
+
+# --- Summit's rules of 4 Dec 2026 stay Agent 2's (safe side, Joey to confirm)
+
+
+def test_agent_3_s_project_rule_still_counts_a_cancelled_search_row():
+    rows = (
+        SearchRow(
+            pln="pln_30009",
+            client_ref_no="123456",
+            company="Summit Homes Group",
+            status="Cancelled",
+        ),
+        SearchRow(
+            pln="pln_30001",
+            client_ref_no="123456",
+            company="Summit Homes Group",
+            status="Active",
+        ),
+    )
+
+    # Summit's company table, as the command builds Agent 3's client.
+    agent_3 = VariationClient(client().profile, load_client("summit", "live").company)
+
+    assert agent_3.project_rule().match(rows, False, "123456") == Skip(
+        reason=SkipReason.PROJECT_AMBIGUOUS
+    )
+
+
+def test_agent_3_s_project_rule_does_not_read_the_project_creator():
+    assert client().project_rule().reads_project_creator is False

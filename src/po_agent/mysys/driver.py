@@ -1516,8 +1516,8 @@ def reopen_project(
     one decided: the client's `rule` matches the Proceed's pln, its judge of
     the opened project (Client Internal No. for B1) passes, the settled
     Compaction Test tasks are the Proceed's (none created meanwhile) and
-    the rule's recheck passes (Summit: a previous-task row's task and Task
-    Creator unchanged, task 9.14). Any mismatch -> WriteNotStarted."""
+    the rule's recheck passes (Summit: a Project Creator row's Project
+    Creator unchanged, decisions 4 Dec 2026). Any mismatch -> WriteNotStarted."""
     lookup, window = _lookup_and_window(
         guard,
         page,
@@ -1630,6 +1630,8 @@ def _lookup_and_window(
                 pln=row["Project No."],
                 client_ref_no=row["Client Ref No."],
                 company=row["Company"],
+                # Not shown: "", so the row is kept (Summit drops Cancelled).
+                status=row.get("Status", ""),
             )
             for row in rows
         )
@@ -1654,6 +1656,11 @@ def _lookup_and_window(
         more_pages=more_pages,
         project_internal_no=booking.client_internal_no(project),
         address=_labelled(project, "Address:"),
+        # Row 07's Client block, only for a rule that takes its creator
+        # from it (Summit's Agent 2; decisions, 4 Dec 2026).
+        project_creator=(
+            _labelled(project, "Project Creator:") if rule.reads_project_creator else ""
+        ),
         project_tasks=project_tasks,
         variation_tasks=variation_tasks,
     )

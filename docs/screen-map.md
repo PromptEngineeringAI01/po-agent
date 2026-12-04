@@ -138,6 +138,7 @@ Projects (sub-tab, not Tasks) → type the internal number in **Search**.
 | link | "pln_10001" | `getByRole('link', { name: 'pln_10001' })` | Opens the project |
 
 **Read:** exactly one row; **Client Ref No.** = `2600001B`; **Company** = **B1 Homes**; **Address** = `Lot 123 (#45) Sample Lane Sampleville 6000 WA`. Footer "Page 1 of 1(1 Items)".
+**Status** cell: Summit (Agent 2) drops a row reading exactly `Cancelled` (trimmed) before its Client Ref No. match (decisions, 4 Dec 2026; live showed a Cancelled duplicate project with the same Client Ref No.). B1 and Agent 3 don't read it.
 **No match:** see row 16.
 
 ### Row 07 · Project window
@@ -148,7 +149,7 @@ Heading **"pln_10001 B1 Homes Sample Lane, Sampleville WA 6000"** (with a `Clien
 |---|---|---|
 | combobox | "-- Select Task --" | Only the placeholder until the project has tasks |
 | text | Title, Office, Created, Lodged By, **Client Internal No.**, Site Owner, **Address**, Estate, Shire, Latitude, Longitude; Soil block | Client Internal No. = `2600001B`; Address as in row 06 |
-| link | "B1 Homes" (Project Company), `<project creator>` (Project Creator) | |
+| link | "B1 Homes" (Project Company), `<project creator>` (Project Creator) | Client block: `strong` "Project Creator:" (its text in an inner element), the link beside it in the same list item. Summit (Agent 2) reads the text after the label as the creator of a Project Creator row (decisions, 4 Dec 2026); seen on the test site and on live Summit projects |
 | button | "Tasks", "Stages", "Log", "Communication", "Documents", "Notes" | Tasks is shown by default |
 | button | "Create New Task" | `getByRole('button', { name: 'Create New Task' })`: **the first write** |
 | table | columns Lodged By, Task Creator, Create, Office, Stage, Owner, Turn Around Time, Days to Complete, Due Date, Price, Status | Each task takes two rows (below) |
