@@ -153,6 +153,8 @@ def summit_mysys(
     doc_file: str | None = None,
     doc_late: str | None = None,
     toggle_heading: bool = False,
+    project_creator: str = "Fake Project Creator",
+    cancelled_twin: bool = False,
 ) -> str:
     """base_url after login: the Project menu, the Projects panel, the
     project window (rows 06-07, 26) and Create New Task (rows 08-09), laid
@@ -171,7 +173,10 @@ def summit_mysys(
     shows its heading first with nothing under it, "header" its table's
     header row first (live 3 Dec 2026: W2 read the tab before the row
     showed). `toggle_heading` marks each section's Document Actions as a
-    heading too (not mapped; PR 259 review)."""
+    heading too (not mapped; PR 259 review). The project window's Client
+    block shows `project_creator` as its Project Creator (row 07). With
+    `cancelled_twin` the search also lists a Cancelled project with the same
+    Client Ref No. and company before it (decisions, 4 Dec 2026)."""
     compaction = [t for t in tasks if t[1] == "Compaction Test"]
     options = "".join(
         f"<option>({task_no}) [Compaction Test]</option>" for task_no, *_ in compaction
@@ -186,6 +191,7 @@ def summit_mysys(
             "docLate": doc_late,
             "toggleHeading": toggle_heading,
             "company": company,
+            "cancelledTwin": cancelled_twin,
         }
     )
     return f"""
@@ -210,6 +216,9 @@ def summit_mysys(
   <ul><li><strong>Lodged By:</strong> <span>&lt;project lodger&gt;</span></li>
     <li><strong>Client Internal No.:</strong> <span>{CLIENT_REF}</span></li>
     <li><strong>Address:</strong> <span>Lot 1 Fake Street Fakeville 6000 WA</span></li></ul>
+  <h3>Client</h3>
+  <ul><li><strong>Project Company:</strong> <a href="#">{company}</a></li></ul>
+  <ul><li><strong><span>Project Creator:</span></strong> <a href="#">{project_creator}</a></li></ul>
   <div id="task_view" hidden></div>
   <div id="project_tabs">
     <button onclick="show('tasks')">Tasks</button><button onclick="show('documents')">Documents</button><button>Notes</button>
@@ -251,7 +260,10 @@ function search(text) {{
   if (text !== '{CLIENT_REF}') return;
   setTimeout(() => {{
     byId('none').hidden = true;
-    byId('rows').innerHTML =
+    const twin = FAKE.cancelledTwin
+      ? '<tr><td><a href="#">pln_20009</a></td><td>{CLIENT_REF}</td><td>Cancelled</td><td>' + FAKE.company + '</td></tr>'
+      : '';
+    byId('rows').innerHTML = twin +
       '<tr><td><a href="#" onclick="document.getElementById(\\'project\\').hidden = false; return false">{PLN}</a></td>'
       + '<td>{CLIENT_REF}</td><td>Active</td><td>' + FAKE.company + '</td></tr>';
     byId('footer').textContent = 'Page 1 of 1(1 Items)';
@@ -394,8 +406,10 @@ def search(monkeypatch):
     monkeypatch.setattr(driver, "search_note", fake)
 
 
-def lookup_of(company: str, tasks) -> MySysLookup:
+def lookup_of(company: str, tasks, project_creator: str | None = None) -> MySysLookup:
+    read = {} if project_creator is None else {"project_creator": project_creator}
     return MySysLookup(
+        **read,
         search_rows=(SearchRow(pln=PLN, client_ref_no=CLIENT_REF, company=company),),
         more_pages=False,
         project_internal_no=CLIENT_REF,
@@ -406,7 +420,9 @@ def lookup_of(company: str, tasks) -> MySysLookup:
     )
 
 
-def proceed_for(company: str, tasks=TASKS) -> SummitProceed:
+def proceed_for(
+    company: str, tasks=TASKS, project_creator: str | None = None
+) -> SummitProceed:
     """Summit's decision engine on a fake Note, PDF and project lookup (the
     peek's reads), with the committed creator table."""
     snapshot = NoteSnapshot(
@@ -421,7 +437,7 @@ def proceed_for(company: str, tasks=TASKS) -> SummitProceed:
         snapshot,
         "---",
         readers.read(summit_pdf(PO, company)),
-        lambda: lookup_of(company, tasks),
+        lambda: lookup_of(company, tasks, project_creator),
         companies=load_client("summit", "live", CONFIG_DIR).company,
     )
     assert isinstance(decision, SummitProceed)
@@ -444,7 +460,7 @@ def run_book(served, guard, proceed, folder, stop_after="W2") -> str | None:
         login=login,
         controls=gate,
         agent=AGENT,
-        project_rule=SummitProjectRule(
+        project_rule=SummitProjectRule.agent_2(
             load_client("summit", "live", CONFIG_DIR).company
         ),
         document_type="Client Documents",
@@ -587,6 +603,71 @@ def test_a_later_task_that_does_not_change_the_previous_task_still_books(
     run_book(served, guard, proceed_for(PREVIOUS_COMPANY), folder)
 
     assert booked(page)["creator"] == PREVIOUS_CREATOR
+
+
+# --- Joey's rules of 4 Dec 2026: the Project Creator, a Cancelled twin ----------
+
+# Summit Projects: its creator is the project window's Project Creator.
+PROJECT_COMPANY, PROJECT_CREATOR = "Summit Projects", "Fake Project Creator"
+
+
+def test_the_project_creator_reaches_the_w1_form_and_every_read_back(
+    serve, guard, folder
+):
+    served = serve(company=PROJECT_COMPANY, tasks=TASKS)
+    page = served[0]
+    proceed = proceed_for(PROJECT_COMPANY, project_creator=PROJECT_CREATOR)
+    assert (proceed.creator, proceed.project_creator) == (PROJECT_CREATOR,) * 2
+
+    task_no = run_book(served, guard, proceed, folder)
+
+    assert task_no == NEW_TASK
+    assert actions(guard) == REOPEN + FILL + W2
+    assert booked(page)["creator"] == PROJECT_CREATOR
+
+
+@pytest.mark.parametrize(
+    "now", ["Fake Other Creator", "", "---"], ids=["changed", "empty", "dashes"]
+)
+def test_a_project_creator_changed_since_the_peek_is_write_not_started_before_the_form(
+    now, serve, guard, folder
+):
+    served = serve(company=PROJECT_COMPANY, tasks=TASKS, project_creator=now)
+    proceed = proceed_for(PROJECT_COMPANY, project_creator=PROJECT_CREATOR)
+
+    with pytest.raises(WriteNotStarted) as stopped:
+        run_book(served, guard, proceed, folder)
+
+    assert stopped.value.step == "W1"
+    assert stopped.value.detail == "project changed since the decision"
+    assert actions(guard) == REOPEN  # Create New Task never opened
+
+
+def test_a_later_task_does_not_matter_to_a_project_creator_row(serve, guard, folder):
+    later = ("tsk_300003", "Retaining Wall", "Fake Staff Three", "Active")
+    served = serve(company=PROJECT_COMPANY, tasks=[*TASKS, later])
+    page = served[0]
+
+    run_book(
+        served,
+        guard,
+        proceed_for(PROJECT_COMPANY, project_creator=PROJECT_CREATOR),
+        folder,
+    )
+
+    assert booked(page)["creator"] == PROJECT_CREATOR
+
+
+def test_w1_s_reopen_drops_a_cancelled_twin_project_from_the_search(
+    serve, guard, folder
+):
+    # The search row's Status cell is read: the Cancelled project with the
+    # same Client Ref No. doesn't make the match ambiguous at W1.
+    served = serve(company=TABLE_COMPANY, tasks=TASKS, cancelled_twin=True)
+
+    task_no = run_book(served, guard, proceed_for(TABLE_COMPANY), folder)
+
+    assert task_no == NEW_TASK
 
 
 # --- the Documents file name: the PDF's, or with every "-" filed as "_" --------
