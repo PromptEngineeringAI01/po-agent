@@ -203,6 +203,7 @@ class B1ProjectRule:
     profile's site."""
 
     site: Site
+    reads_project_creator: bool = False  # B1 takes no creator from the project
 
     def match(
         self, rows: Sequence[SearchRow], more_pages: bool, internal_no: str

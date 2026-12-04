@@ -1630,6 +1630,8 @@ def _lookup_and_window(
                 pln=row["Project No."],
                 client_ref_no=row["Client Ref No."],
                 company=row["Company"],
+                # Not shown: "", so the row is kept (Summit drops Cancelled).
+                status=row.get("Status", ""),
             )
             for row in rows
         )
@@ -1654,6 +1656,11 @@ def _lookup_and_window(
         more_pages=more_pages,
         project_internal_no=booking.client_internal_no(project),
         address=_labelled(project, "Address:"),
+        # Row 07's Client block, only for a rule that takes its creator
+        # from it (Summit's Agent 2; decisions, 4 Dec 2026).
+        project_creator=(
+            _labelled(project, "Project Creator:") if rule.reads_project_creator else ""
+        ),
         project_tasks=project_tasks,
         variation_tasks=variation_tasks,
     )

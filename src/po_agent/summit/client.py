@@ -73,7 +73,7 @@ class SummitClient:
         return OneIframeBody()
 
     def project_rule(self) -> ProjectRule:
-        return decision.SummitProjectRule(self.profile.company)
+        return decision.SummitProjectRule.agent_2(self.profile.company)
 
     def decide(
         self,
