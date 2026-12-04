@@ -468,7 +468,7 @@ Each task is still two rows (row 07): a **header row** and a **details row**. A 
 | Task header | one cell: generic `(tsk_200001)`, generic `\| Residential Analysis`, then the buttons | Cell text `(tsk_200001) \| Residential Analysis` + button labels, as `mysys/tasks.py` reads it |
 | Task details | cells Lodged By, Task Creator, Create, Office, Stage, **Owner**, Turn Around Time, Days to Complete, Due Date, Status | **Live has no Price column** for the agent's role (the test site has one) |
 | Variation header | one cell: generic **`Variation`** (a badge, not a button), generic **`(tsk_200101 Variation)`**, then its own buttons; drawn with `↳` and an indent. The `↳` is **text**: not in the accessibility tree, but the cell's innerText starts `↳ Variation (tsk_200101 Variation)` (live read-only look, 3 Dec 2026) | Never matches `(tsk_<n>) \| <name>`: the number and the word Variation are inside one pair of brackets, and there is no `\|` |
-| Variation details | the same columns: Lodged By (the admin who pressed Variation), Task Creator (the task's), Create (its date), Owner, Status | |
+| Variation details | the same columns: Lodged By (the admin who pressed Variation), Task Creator (the task's), Create (its date), Owner, Status | On the table's own 10 columns, no spacer cell; the grey left bar is a border (read-only look, 3 Dec 2026). After a Variation's Submit (live V.4) the window held from before it did not show the new sub-row within 15 s: V2 reads it in the project reopened from a fresh page |
 
 **Which buttons a header shows** (live, one Summit project, 6 tasks and 2 Variations; Joey's screenshots show the same):
 
@@ -528,7 +528,7 @@ A finished Variation's Active Stage reads **"There are no active task."**
 | Control | Live accessibility tree | What it does |
 |---|---|---|
 | Due date, e.g. `04 Dec` with a clock icon (green, or red when overdue) | generic, text the date | Changes the stage's due date: **never pressed** |
-| **Owner**, e.g. `Benson Hui` (or `Unassigned`, row 19) | generic, text exactly the owner's name; a tooltip repeats the name | Opens "Assign Stage Owner for Stage" (row 39): **Agent 3's V3 press** |
+| **Owner**, e.g. `Benson Hui` (or `Unassigned`, row 19; a new Variation on live, V.4 3 Dec 2026: the pool `Completed Layout`, in blue, as its task's Owner) | generic, text exactly the owner's name; a tooltip repeats the name | Opens "Assign Stage Owner for Stage" (row 39): **Agent 3's V3 press** |
 | **Complete** (blue) | a button "Complete" (row 19; Joey's screenshot 3, stage Inspection Analysis) | Completes the stage: **danger**. Not shown at Certify Analysis for Agent 3's role |
 
 - The owner and date controls are **not exposed as buttons** in the live accessibility tree (generic elements with text), so `getByRole('button')` won't find the owner. Joey's DevTools look (1 Dec 2026, flag 4): the owner is `<span class="btn btn-mini">` bound exactly `attr: { title: task.owner_display_name }, style: { color: task.has_allocation_pool ? '#007bff' : '' }, click: $root.assignTask, clickBubble: false`, its `title` the owner's display name, holding one `<b>` (bound `text: task.owner_display_name`) with the same text. The date control's binding was not read.

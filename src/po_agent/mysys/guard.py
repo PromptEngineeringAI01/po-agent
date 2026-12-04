@@ -140,11 +140,15 @@ DENYLIST = (
 # The one denylisted word an action may carry, after its pins (UNLINK_*).
 DENYLIST_SPARED = {"unlink_assignee": "unlink"}
 # `open_stage_owner`, after its pins (STAGE_OWNER_*), on an owner reading
-# exactly this, the caller's value: a new stage's owner (screen-map rows 19,
-# 38). Only this whole word leaves the element's texts before the denylist
-# check, so "Unassign" or any other denylisted word still refuses it (Joey,
-# decisions 3 Dec 2026, Agent 3 guard: stage owner and sub-row arrow).
+# exactly one of these, the caller's value: a new stage's owner, "Unassigned"
+# (screen-map rows 19, 38; Joey, decisions 3 Dec 2026, Agent 3 guard: stage
+# owner and sub-row arrow) or the pool "Completed Layout" (live V.4;
+# decisions 3 Dec 2026, Agent 3 V.4: V2 read-back and the stage owner). Only
+# that whole phrase leaves the element's texts before the denylist check, so
+# "Unassign", "Complete" or any other denylisted word still refuses it.
 STAGE_OWNER_UNASSIGNED = "Unassigned"
+STAGE_OWNER_COMPLETED_LAYOUT = "Completed Layout"
+STAGE_OWNER_DEFAULTS = (STAGE_OWNER_UNASSIGNED, STAGE_OWNER_COMPLETED_LAYOUT)
 # Attributes that can carry an element's name besides its accessible name.
 NAME_ATTRIBUTES = ("aria-label", "title", "value", "alt")
 HOLD_HEADING = re.compile(r"^Hold Task\b")
@@ -339,8 +343,9 @@ class ActionGuard:
         for `open_stage_owner` the Active Stage owner (STAGE_OWNER_*); the
         element's own name and text (for a select: its name plus the chosen
         option) miss the denylist, but for the one word DENYLIST_SPARED gives
-        that action and the word "Unassigned" on the stage owner reading
-        exactly that (STAGE_OWNER_UNASSIGNED); it isn't the Pending button;
+        that action and the phrase "Unassigned" or "Completed Layout" on the
+        stage owner reading exactly that (STAGE_OWNER_DEFAULTS); it isn't the
+        Pending button;
         it isn't a checkbox while a Hold Task window is open.
         """
         try:
@@ -445,9 +450,9 @@ class ActionGuard:
         else:
             texts.append(element.text_content() or "")
         own_text = " ".join(texts).lower()
-        if action == STAGE_OWNER_ACTION and value == STAGE_OWNER_UNASSIGNED:
-            word = re.escape(STAGE_OWNER_UNASSIGNED.lower())
-            own_text = re.sub(rf"\b{word}\b", " ", own_text)
+        if action == STAGE_OWNER_ACTION and value in STAGE_OWNER_DEFAULTS:
+            phrase = re.escape(str(value).lower())
+            own_text = re.sub(rf"\b{phrase}\b", " ", own_text)
 
         spared = DENYLIST_SPARED.get(action)
         if any(word in own_text for word in DENYLIST if word != spared):

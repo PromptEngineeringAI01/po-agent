@@ -294,8 +294,8 @@ def from_take(fake: FakeMySys) -> list[str]:
 
 # V1-V3 for one target task, on Note A's job (SPEC.md -> The take and the
 # writes): the recheck, the task's sub-rows read as V2 will read the new one
-# (review of 10.10), the form, its read-back, Submit, the new sub-row, its
-# detail, the stage owner.
+# (review of 10.10), the form, its read-back, Submit, the project reopened
+# (V.4, 3 Dec 2026), the new sub-row, its detail, the stage owner.
 ONE_VARIATION = [
     f"reopen_variation {NOTE_A}",
     f"sub_rows {NOTE_A}",
@@ -304,6 +304,7 @@ ONE_VARIATION = [
     f"fill_variation {NOTE_A}",
     f"check_variation {NOTE_A}",
     f"submit_variation {NOTE_A}",
+    f"reopen_after_submit {NOTE_A}",
     f"new_variation {NOTE_A}",
     f"variation_detail {NOTE_A}",
     f"check_detail {NOTE_A}",

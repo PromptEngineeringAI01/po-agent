@@ -22,7 +22,7 @@ import pytest
 from seam1.seam1_cases import CASES, text_pdf
 
 from po_agent.core import run
-from po_agent.core.errors import UnexpectedScreen, WriteNotStarted
+from po_agent.core.errors import AccuracyBreach, UnexpectedScreen, WriteNotStarted
 from po_agent.core.models import (
     COMPACTION_TEST,
     MySysLookup,
@@ -656,10 +656,29 @@ class FakeMySys:
         self._step("submit_variation")  # the write (row 36)
         guard.history.append(("submit_variation", "done"))
 
+    def reopen_after_submit(self, guard, page, login, form, proceed, rule, names):
+        # V2: the form closed, the project reopened from a fresh page, as
+        # V1's reopen (V.4, 3 Dec 2026: live's window held from before the
+        # Submit never showed the new sub-row).
+        self._step("reopen_after_submit")
+        self._acted(
+            guard,
+            "open_project_tab",
+            "open_projects_subtab",
+            "search_project",
+            "submit_project_search",
+            "open_project",
+        )
+        return "project-after-submit"
+
     def new_variation(self, form, project, task_no, before, *, agent, creator):
         # The one new sub-row under the task, Lodged By the agent that took
-        # the Note and Task Creator the task's (screen-map row 35).
+        # the Note and Task Creator the task's (screen-map row 35). As live
+        # (V.4, 3 Dec 2026): only a project window opened after the Submit
+        # shows it; the one held from before it shows none.
         self._step("new_variation")
+        if project != "project-after-submit":
+            raise AccuracyBreach("not one new Variation", field="variation")
         number = f"tsk_{self.variation_no}"
         self.variation_no += 1
         task = self.variation_tasks[task_no]
@@ -746,6 +765,7 @@ VARIATION_NAMES = (
     "fill_variation_form",
     "check_variation_form",
     "submit_variation",
+    "reopen_after_submit",
     "new_variation",
     "open_variation_detail",
     "check_variation_detail",

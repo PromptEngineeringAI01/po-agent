@@ -123,9 +123,10 @@ def fake_project(
     row_creator: str = CREATOR,
     detail: dict[str, object] | None = None,
     stage_options: list[str] | None = None,
-    owner_before: str = "Fake Admin",
+    owner_before: str = "Completed Layout",
     owner_after: str | None = None,
     arrow: str | None = None,
+    late_detail: bool = False,
 ) -> str:
     """The project window, New Variation (hidden until the task's Variation)
     and, after its Submit, `new_rows` Variation sub-rows 300 ms later.
@@ -139,9 +140,12 @@ def fake_project(
     Task Creator `row_creator`. The detail shows what was submitted unless
     `detail` names another po_number, notes or files. The dialog's options
     are `stage_options`; its Submit makes the owner the chosen name, or
-    `owner_after`; before it the Active Stage owner reads `owner_before`.
+    `owner_after`; before it the Active Stage owner reads `owner_before`,
+    by default live's "Completed Layout" (V.4, 3 Dec 2026).
     `arrow`: every sub-row's arrow is this text, as live's "↳" (screen-map
-    row 35, read-only look 3 Dec 2026), not an icon."""
+    row 35, read-only look 3 Dec 2026), not an icon. `late_detail`: the
+    detail shows its PO Number, Notes and Client Documents empty first and
+    fills them 300 ms later."""
     arrow_html = (
         f"<span>{html.escape(arrow)}</span>"
         if arrow is not None
@@ -160,6 +164,7 @@ def fake_project(
             "agent": AGENT,
             "binding": STAGE_OWNER_BINDING,
             "arrow": arrow_html,
+            "lateDetail": late_detail,
         }
     )
     creators = "".join(
@@ -246,6 +251,14 @@ function submitVariation() {{
 function openDetail(task) {{
   document.body.dataset.opened = task;
   const d = Object.assign({{}}, submitted, FAKE.detail);
+  if (FAKE.lateDetail) {{
+    renderDetail(task, {{ po_number: '', notes: '', files: [] }});
+    setTimeout(() => renderDetail(task, d), 300);
+  }} else {{
+    renderDetail(task, d);
+  }}
+}}
+function renderDetail(task, d) {{
   byId('heading').textContent = 'TSK_' + task.slice(4) + ' PLN_{PLN[4:]} Summit Homes Group 1 Fake Street';
   byId('task_select').value = '↳ (' + task + ' Variation) [Residential Analysis]';
   const owner = document.createElement('span');
@@ -518,6 +531,19 @@ def test_a_detail_value_not_as_booked_is_an_accuracy_breach(detail, field, page,
     assert stopped.value.field == field
 
 
+def test_a_detail_that_fills_in_after_it_shows_is_read_once_settled(page, guard):
+    # Issue 256's pattern (Summit W2): a one-shot read of a window that
+    # shows before its values. PO Number, Notes and the PDF are read until
+    # two reads in a row agree, within LOAD_TIMEOUT_MS.
+    project = project_of(page, late_detail=True)
+    row = submitted(guard, page, project)
+    window = variation.open_variation_detail(guard, page, project, row.task_no, CREATOR)
+
+    variation.check_variation_detail(window, row.task_no, PO, BODY, FILED)
+
+    assert actions(guard)[-1] == "open_variation_detail"
+
+
 # --- V3: the stage owner ------------------------------------------------------
 
 
@@ -605,6 +631,40 @@ def test_v3_sets_the_owner_of_a_stage_reading_unassigned(page, guard):
         "select_stage_owner",
         "submit_stage_owner",
     ]
+
+
+def test_v3_sets_the_owner_of_a_stage_reading_live_s_completed_layout(page, guard):
+    # V.4 (3 Dec 2026): live's new Variation read "Completed Layout".
+    window = detail_of(page, guard, owner_before="Completed Layout")
+
+    variation.set_stage_owner(guard, page, window, OWNER)
+
+    assert body_data(page, "stage-submits") == "1"
+    assert actions(guard)[-3:] == [
+        "open_stage_owner",
+        "select_stage_owner",
+        "submit_stage_owner",
+    ]
+
+
+@pytest.mark.parametrize(
+    "owner_before",
+    ["Fake Admin", OWNER, "Completed Layouts", "completed layout", "Unassigned user"],
+    ids=["someone", "the-owner-already", "longer", "lowercase", "unassigned-longer"],
+)
+def test_v3_never_opens_a_stage_owned_by_anyone_but_a_new_stage_default(
+    owner_before, page, guard
+):
+    # Safe side, Joey to confirm (decisions, 3 Dec 2026, Agent 3 V.4): only
+    # the owners a new stage was seen with are replaced.
+    window = detail_of(page, guard, owner_before=owner_before)
+
+    with pytest.raises(PartialWrite) as stopped:
+        variation.set_stage_owner(guard, page, window, OWNER)
+
+    assert stopped.value.reason == "OWNER_NOT_DEFAULT"
+    assert "open_stage_owner" not in actions(guard)
+    assert body_data(page, "stage-opens") is None
 
 
 def test_an_owner_not_read_back_after_submit_is_an_accuracy_breach(page, guard):
