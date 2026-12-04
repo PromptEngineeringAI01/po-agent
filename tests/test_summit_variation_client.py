@@ -16,7 +16,7 @@ from fakes.mysys import FakeMySys, install
 
 from po_agent.core import output, run
 from po_agent.core.client import EligibleNote, Job
-from po_agent.core.config import CONFIG_DIR, load_config, parse_client
+from po_agent.core.config import CONFIG_DIR, load_client, load_config, parse_client
 from po_agent.core.models import (
     NotePoolFilters,
     NotePoolRow,
@@ -151,7 +151,10 @@ def test_agent_3_s_project_rule_still_counts_a_cancelled_search_row():
         ),
     )
 
-    assert client().project_rule().match(rows, False, "123456") == Skip(
+    # Summit's company table, as the command builds Agent 3's client.
+    agent_3 = VariationClient(client().profile, load_client("summit", "live").company)
+
+    assert agent_3.project_rule().match(rows, False, "123456") == Skip(
         reason=SkipReason.PROJECT_AMBIGUOUS
     )
 
