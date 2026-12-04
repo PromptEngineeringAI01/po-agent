@@ -18,8 +18,7 @@
 #   read, the lookup's empty default).
 #
 # expect_skip is decide()'s skip reason. Without it, the case PROCEEDs with
-# expect_pln, expect_po, expect_creator, expect_previous_task (only on a
-# previous-task row), expect_project_creator (true on a Project Creator row:
+# expect_pln, expect_po, expect_creator, expect_project_creator (true on a Project Creator row:
 # the Proceed carries it for W1's recheck) and expect_task_nos (the Compaction Test task numbers
 # W2 needs; [] when left out). All written out from SPEC, never computed.
 
@@ -131,13 +130,15 @@ expect_pln = "pln_20001"
 expect_po = "123456/020/01"
 expect_creator = "Alison Wells"
 
-# --- Creator: previous task (highest number, not Compaction Test, not Cancelled) ---
+# --- Creator: the Project Creator, not the previous task (Joey, 4 Dec 2026;
+# replaces the previous-task rule of 23 and 26 Nov 2026) ---
 
 [[case]]
-id = "previous-task-project-by-its-alias"
+id = "project-creator-project-by-its-alias"
 title = "Summit Developments - Lot 1 Fake Street Fakeville - PO: 123456/020/01 - READY"
 pdf_replace = [["Summit Homes Group\nPurchase", "Summit Developments\nPurchase"]]
 search_rows = [{ pln = "pln_20001", client_ref_no = "123456", company = "Summit Projects" }]
+project_creator = "Fake Project Creator"
 project_tasks = [
   { task_no = "tsk_300001", name = "Site Start", status = "Complete", task_creator = "Fake Staff One" },
   { task_no = "tsk_300005", name = "Frame Inspection", status = "New Project", task_creator = "Fake Staff Five" },
@@ -145,90 +146,25 @@ project_tasks = [
 ]
 expect_pln = "pln_20001"
 expect_po = "123456/020/01"
-expect_creator = "Fake Staff Five"
-expect_previous_task = "tsk_300005"
+expect_creator = "Fake Project Creator"
+expect_project_creator = true
 
 [[case]]
-id = "previous-task-by-number-not-text"
-title = "Summit Renovations - Lot 1 Fake Street Fakeville - PO: 123456/020/01 - READY"
-pdf_replace = [["Summit Homes Group\nPurchase", "Summit Renovations\nPurchase"]]
-search_rows = [{ pln = "pln_20001", client_ref_no = "123456", company = "Summit Renovations" }]
-project_tasks = [
-  { task_no = "tsk_100000", name = "Site Start", status = "Complete", task_creator = "Fake Staff Ten" },
-  { task_no = "tsk_99999", name = "Slab Inspection", status = "Complete", task_creator = "Fake Staff Nine" },
-]
-expect_pln = "pln_20001"
-expect_po = "123456/020/01"
-expect_creator = "Fake Staff Ten"
-expect_previous_task = "tsk_100000"
-
-[[case]]
-id = "previous-task-skips-cancelled-and-compaction"
+id = "project-creator-whatever-the-tasks-hold"
 title = "Summit Homes Display - Lot 1 Fake Street Fakeville - PO: 123456/020/01 - READY"
 pdf_replace = [["Summit Homes Group\nPurchase", "Summit Homes Display\nPurchase"]]
 search_rows = [{ pln = "pln_20001", client_ref_no = "123456", company = "Summit Homes Display" }]
-project_tasks = [
-  { task_no = "tsk_300004", name = "Site Start", status = "Complete", task_creator = "Fake Staff Four" },
-  { task_no = "tsk_300009", name = "Frame Inspection", status = "Cancelled", task_creator = "Fake Staff Nine" },
-  { task_no = "tsk_300010", name = "Compaction Test", status = "Cancelled", task_creator = "Compactions" },
-]
-expect_pln = "pln_20001"
-expect_po = "123456/020/01"
-expect_creator = "Fake Staff Four"
-expect_previous_task = "tsk_300004"
-expect_task_nos = ["tsk_300010"]
-
-[[case]]
-id = "previous-task-none"
-title = "Summit Homes Display - Lot 1 Fake Street Fakeville - PO: 123456/020/01 - READY"
-pdf_replace = [["Summit Homes Group\nPurchase", "Summit Homes Display\nPurchase"]]
-search_rows = [{ pln = "pln_20001", client_ref_no = "123456", company = "Summit Homes Display" }]
-project_tasks = []
-expect_skip = "CREATOR_UNKNOWN"
-
-[[case]]
-id = "previous-task-only-compaction-or-cancelled"
-title = "Summit Homes Display - Lot 1 Fake Street Fakeville - PO: 123456/020/01 - READY"
-pdf_replace = [["Summit Homes Group\nPurchase", "Summit Homes Display\nPurchase"]]
-search_rows = [{ pln = "pln_20001", client_ref_no = "123456", company = "Summit Homes Display" }]
+project_creator = "Fake Project Creator"
 project_tasks = [
   { task_no = "tsk_300004", name = "Site Start", status = "Cancelled", task_creator = "Fake Staff Four" },
+  { task_no = "tsk_300009", name = "Frame Inspection", status = "Complete", task_creator = " --- " },
   { task_no = "tsk_300010", name = "Compaction Test", status = "Cancelled", task_creator = "Compactions" },
 ]
-expect_skip = "CREATOR_UNKNOWN"
-
-[[case]]
-id = "previous-task-creator-empty"
-title = "Summit Homes Display - Lot 1 Fake Street Fakeville - PO: 123456/020/01 - READY"
-pdf_replace = [["Summit Homes Group\nPurchase", "Summit Homes Display\nPurchase"]]
-search_rows = [{ pln = "pln_20001", client_ref_no = "123456", company = "Summit Homes Display" }]
-project_tasks = [
-  { task_no = "tsk_300004", name = "Site Start", status = "Complete", task_creator = "Fake Staff Four" },
-  { task_no = "tsk_300009", name = "Frame Inspection", status = "", task_creator = "" },
-]
-expect_skip = "CREATOR_UNKNOWN"
-
-[[case]]
-id = "previous-task-creator-dashes"
-title = "Summit Homes Display - Lot 1 Fake Street Fakeville - PO: 123456/020/01 - READY"
-pdf_replace = [["Summit Homes Group\nPurchase", "Summit Homes Display\nPurchase"]]
-search_rows = [{ pln = "pln_20001", client_ref_no = "123456", company = "Summit Homes Display" }]
-project_tasks = [
-  { task_no = "tsk_300004", name = "Site Start", status = "Complete", task_creator = "Fake Staff Four" },
-  { task_no = "tsk_300009", name = "Frame Inspection", status = "Complete", task_creator = " --- " },
-]
-expect_skip = "CREATOR_UNKNOWN"
-
-[[case]]
-id = "previous-task-number-twice-two-creators"
-title = "Summit Homes Display - Lot 1 Fake Street Fakeville - PO: 123456/020/01 - READY"
-pdf_replace = [["Summit Homes Group\nPurchase", "Summit Homes Display\nPurchase"]]
-search_rows = [{ pln = "pln_20001", client_ref_no = "123456", company = "Summit Homes Display" }]
-project_tasks = [
-  { task_no = "tsk_300009", name = "Frame Inspection", status = "Complete", task_creator = "Fake Staff Nine" },
-  { task_no = "tsk_300009", name = "Frame Inspection", status = "Complete", task_creator = "Fake Staff Eight" },
-]
-expect_skip = "CREATOR_UNKNOWN"
+expect_pln = "pln_20001"
+expect_po = "123456/020/01"
+expect_creator = "Fake Project Creator"
+expect_project_creator = true
+expect_task_nos = ["tsk_300010"]
 
 # --- Note checks, before the PDF is read ---
 
@@ -452,10 +388,11 @@ id = "project-company-summit-projects"
 title = "Summit Developments - Lot 1 Fake Street Fakeville - PO: 123456/020/01 - READY"
 pdf_replace = [["Summit Homes Group\nPurchase", "Summit Developments\nPurchase"]]
 search_rows = [{ pln = "pln_20001", client_ref_no = "123456", company = "Summit Projects" }]
+project_creator = "Fake Project Creator"
 expect_pln = "pln_20001"
 expect_po = "123456/020/01"
-expect_creator = "Fake Staff One"
-expect_previous_task = "tsk_300001"
+expect_creator = "Fake Project Creator"
+expect_project_creator = true
 
 [[case]]
 id = "project-company-summit-south-west"
@@ -563,9 +500,9 @@ id = "brand-title-new-homes-pdf-on-a-new-homes-project"
 title = "New Gen and EasyStart - Lot 1 Fake Street Fakeville - PO: 123456/020/01 - READY"
 pdf_replace = [["Summit Homes Group\nPurchase", "Summit New Homes\nPurchase"]]
 search_rows = [{ pln = "pln_20001", client_ref_no = "123456", company = "Summit New Homes" }]
-expect_pln = "pln_20001"
-expect_po = "123456/020/01"
-expect_creator = "NH Sub Floor"
+# Safe side, Joey to confirm (decisions, 4 Dec 2026): title and PDF still
+# name one row (here Summit Easystart and Summit New Homes).
+expect_skip = "COMPANY_MISMATCH"
 
 [[case]]
 id = "easystart-row-name-on-a-new-homes-project"
@@ -613,6 +550,15 @@ expect_project_creator = true
 [[case]]
 id = "summit-projects-title-and-pdf-on-two-other-rows"
 pdf_replace = [["Summit Homes Group\nPurchase", "Summit Granny Flats\nPurchase"]]
+search_rows = [{ pln = "pln_20001", client_ref_no = "123456", company = "Summit Projects" }]
+project_creator = "Fake Project Creator"
+# Safe side, Joey to confirm (decisions, 4 Dec 2026): title and PDF still
+# name one row (here Summit Homes Group and Summit Granny Flats).
+expect_skip = "COMPANY_MISMATCH"
+
+[[case]]
+id = "summit-projects-title-and-pdf-on-one-other-row"
+title = "Summit Homes Group - Lot 1 Fake Street Fakeville - PO: 123456/020/01 - READY"
 search_rows = [{ pln = "pln_20001", client_ref_no = "123456", company = "Summit Projects" }]
 project_creator = "Fake Project Creator"
 expect_pln = "pln_20001"

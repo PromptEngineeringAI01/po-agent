@@ -140,11 +140,6 @@ def test_summit_decide_case(case: dict[str, Any]) -> None:
     assert result.internal_no == case["expect_po"].split("/")[0]
     assert result.creator == case["expect_creator"]
     assert result.existing_task_nos == tuple(case.get("expect_task_nos", []))
-    previous = case.get("expect_previous_task")
-    assert result.previous_task_no == previous
-    assert result.previous_task_creator == (
-        case["expect_creator"] if previous else None
-    )
     assert result.project_creator == (
         case["expect_creator"] if case.get("expect_project_creator") else None
     )

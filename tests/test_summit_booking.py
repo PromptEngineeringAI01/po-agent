@@ -9,12 +9,12 @@ and the advisor's 26 Nov 2026 decisions:
   local HTML file that is base_url, as tests/test_booker_offline.py): W1's
   reopen and Create New Task, W2's Submit and read-backs, with a Summit
   Proceed from Summit's own decision engine (never built by hand). The
-  decided creator, from the table or from the previous task, reaches the
+  decided creator, from the table or the Project Creator, reaches the
   form and every read-back; the Creator options are read before anything
   is selected and the creator must be exactly one of them, surrounding
   whitespace stripped, case-sensitive, else WRITE_NOT_STARTED /
-  CREATOR_UNKNOWN with nothing selected; W1's reopen re-applies the
-  previous-task rule and needs the same task and Task Creator; the
+  CREATOR_UNKNOWN with nothing selected; W1's reopen reads the Project
+  Creator again and needs the same value (decisions, 4 Dec 2026); the
   Documents name is the PDF's or that name with every "-" filed as "_",
   nothing else; the long body is read back whitespace-collapsed on the task
   detail. Only `driver.search_note` (W1's assignee check) is faked.
@@ -77,18 +77,14 @@ NEW_TASK = "tsk_200002"
 # A fake PDF name holding "-": S.0 saw MySys file a staff upload's "-" as "_".
 FILE = "PO-123456-020-01-READY.pdf"
 FILED = "PO_123456_020_01_READY.pdf"  # every "-" as "_"
-# SPEC -> Creator table: Summit Homes Group's creator is Compactions;
-# Summit Renovations' is the previous task's Task Creator.
+# SPEC -> Creator table: Summit Homes Group's creator is Compactions.
 TABLE_COMPANY, TABLE_CREATOR = "Summit Homes Group", "Compactions"
-PREVIOUS_COMPANY = "Summit Renovations"
 # The project's tasks: a Cancelled Compaction Test (it doesn't block a
-# Summit booking, decisions 25 Nov 2026) and two other tasks. The previous
-# task is the highest-numbered one not Compaction Test and not Cancelled.
+# Summit booking, decisions 25 Nov 2026) and two other tasks.
 CANCELLED = ("tsk_200001", "Compaction Test", "Fake Staff One", "Cancelled")
 SITE_START = ("tsk_300001", "Site Start", "Fake Staff One", "Complete")
 ENGINEERING = ("tsk_300002", "Engineering", "Fake Staff Two", "Active")
 TASKS = [CANCELLED, SITE_START, ENGINEERING]
-PREVIOUS_CREATOR = "Fake Staff Two"
 # The Creator options a Summit project offers (fake staff, the two
 # creators); the select opens at the Project Creator (S.0).
 CREATORS = ("Compactions", "NH Sub Floor", "Fake Staff One", "Fake Staff Two")
@@ -481,14 +477,11 @@ def booked(page: Page) -> dict:
 # --- the decided creator reaches the form and every read-back -----------------
 
 
-@pytest.mark.parametrize(
-    ("company", "creator"),
-    [(TABLE_COMPANY, TABLE_CREATOR), (PREVIOUS_COMPANY, PREVIOUS_CREATOR)],
-    ids=["table-creator", "previous-task-creator"],
-)
 def test_the_decided_creator_reaches_the_w1_form_and_every_read_back(
-    company, creator, serve, guard, folder
+    serve, guard, folder
 ):
+    # The Project Creator's row: test_the_project_creator_reaches_the_w1_form_and_every_read_back.
+    company, creator = TABLE_COMPANY, TABLE_CREATOR
     served = serve(company=company, tasks=TASKS)
     page = served[0]
     proceed = proceed_for(company)
@@ -562,47 +555,6 @@ def test_a_creator_not_exactly_one_option_is_write_not_started_with_nothing_sele
     # The form was opened, nothing was selected or filled, nothing submitted.
     assert actions(guard) == [*REOPEN, "open_create_new_task"]
     assert page.is_closed()
-
-
-# --- W1's recheck of the previous task ------------------------------------------
-
-
-@pytest.mark.parametrize(
-    "tasks",
-    [
-        # A later task by another person, created between the peek and W1.
-        [*TASKS, ("tsk_300003", "Retaining Wall", "Fake Staff Three", "Active")],
-        # The previous task's Task Creator changed.
-        [CANCELLED, SITE_START, (*ENGINEERING[:2], "Fake Staff Three", "Active")],
-        # The previous task was cancelled: another task is now the previous one.
-        [CANCELLED, SITE_START, (*ENGINEERING[:3], "Cancelled")],
-    ],
-    ids=["later-task", "creator-changed", "previous-cancelled"],
-)
-def test_a_previous_task_changed_since_the_peek_is_write_not_started_before_the_form(
-    tasks, serve, guard, folder
-):
-    served = serve(company=PREVIOUS_COMPANY, tasks=tasks)
-
-    with pytest.raises(WriteNotStarted) as stopped:
-        run_book(served, guard, proceed_for(PREVIOUS_COMPANY), folder)
-
-    assert stopped.value.step == "W1"
-    assert stopped.value.detail == "project changed since the decision"
-    assert actions(guard) == REOPEN  # Create New Task never opened
-
-
-def test_a_later_task_that_does_not_change_the_previous_task_still_books(
-    serve, guard, folder
-):
-    # A later Compaction-free task, Cancelled: not a previous-task candidate.
-    later = ("tsk_300003", "Retaining Wall", "Fake Staff Three", "Cancelled")
-    served = serve(company=PREVIOUS_COMPANY, tasks=[*TASKS, later])
-    page = served[0]
-
-    run_book(served, guard, proceed_for(PREVIOUS_COMPANY), folder)
-
-    assert booked(page)["creator"] == PREVIOUS_CREATOR
 
 
 # --- Joey's rules of 4 Dec 2026: the Project Creator, a Cancelled twin ----------
