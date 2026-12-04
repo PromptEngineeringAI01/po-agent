@@ -327,7 +327,7 @@ The username works the same way with `mysys_live_username`. For the test site, u
 
 - **Joey:** GitHub emails him about every alert issue, automatically, and Healthchecks.io emails him when its check is down or up again (his account; nobody else gets those).
 - **The backup admin:** gets the same email by watching the repository's issues (section 1). Acts when Joey is away, and comments on the issue so Joey knows what was done.
-- **The CEO:** only after an `ACCURACY_BREACH`. The agent restarts only with the CEO's agreement.
+- **The CEO:** told only after an `ACCURACY_BREACH`, not asked: no restart waits for the CEO's approval (Joey, 3 Dec 2026; decisions, 3 Dec 2026, No CEO approval to restart).
 - On the test site no client is affected and the PO admin isn't involved, so nobody else needs telling. On live, who else is told is Joey's call (not decided yet).
 
 ## 4. The alerts
@@ -338,6 +338,7 @@ The username works the same way with `mysys_live_username`. For the test site, u
 - **In MySys:** finish it by hand (3.5), using the alert's `step` and its `note_id` from the Mac Mini (section 2).
 - **Restart:** none needed if the job is still loaded: once the Note is Solved (or returned, when no task was made), the next run goes on. If the same `PARTIAL_WRITE` comes back, stop the agent (3.1) and leave it for Joey.
 - **Agent 3:** its steps are V1 (the New Variation form), V2 (its **Submit** and read-back), V3 (the stage owner), V4 (Note A linked and Solved) and V5 (Note B to Benson Hui); a site report runs V1-V3 twice. `PARTIAL_WRITE` comes from the first **Submit** on: V2 on, or V1 of a site report's second Variation (detail "Variation job not finished", or "kill switch on mid-booking"), and **both** Notes stay with Agent 3. Finish the job by hand (3.5b); until then every Agent 3 run stops at the start (`UNEXPECTED_SCREEN` below). If it comes back, stop Agent 3 (3.1b).
+- **Agent 3, step V3, `OWNER_NOT_DEFAULT`:** the new Variation's stage owner read neither "Unassigned" nor "Completed Layout" (for example a named engineer it inherited), so V3 opened nothing (Joey, 4 Dec 2026). Set the owner by hand (3.5b step 4) and finish the job.
 - **Told:** Joey (automatic). Comment on the issue with what you finished.
 
 ### ACCURACY_BREACH and the STOP file (exit 3)
@@ -346,14 +347,15 @@ The username works the same way with `mysys_live_username`. For the test site, u
 - **The STOP file:** the full design has the agent write a `STOP` file after a breach. That isn't built: there is no `STOP` file. Its place is taken by the Note left with the agent, plus the two stops in 3.1, done by people.
 - **First:** stop the agent: unload the job yourself (3.1 step 1) and ask Joey to set `enabled = false` on `main` (3.1 step 2).
 - **In MySys:** fix the wrong value by hand, then finish the booking (3.5). If the Note is linked to the wrong project, put it on the right `<pln>` (Change Project) before Solved.
-- **Restart:** only with the **CEO's agreement**, after Joey has found and fixed the cause. Then Joey sets `enabled = true` on `main` and moves the `production` tag if the code changed, and you or Joey restart (3.2).
+- **Agent 3, step V2, `field=variation`** ("not one new Variation"): open the project's Tasks (3.3, Agent 3) and count the new Variations Lodged By Agent 3 under that task. Exactly one, with its PO Number, Note and PDF as booked: only the read-back was wrong, as on V.4's first attempt (3 Dec 2026, issue 258, before PR 261 made V2 reopen the project), so finish the job (3.5b) and tell Joey. None, or more than one: 3.5b step 1.
+- **Restart:** Joey decides, once he has found and fixed the cause; no CEO approval is needed (decisions, 3 Dec 2026). Then Joey sets `enabled = true` on `main` and moves the `production` tag if the code changed, and you or Joey restart (3.2).
 - **Told:** Joey (automatic) and the CEO (Joey, or you if Joey is away).
 
 ### GUARD_REFUSAL (exit 1)
 
 - **Means:** the agent's safety guard blocked a click it was about to make (a forbidden or unknown button, or one that matched twice). Nothing was pressed by that action.
 - **In MySys:** look at `step`. **No step, or W1** (Agent 3: V1, unless a site report's first Variation was already submitted: check the project's Tasks for a new Variation Lodged By Agent 3, and if there is one go to 3.5b): nothing was submitted. The Note was handed back to the pool; if it's still with the agent, return it (3.4; Agent 3: 3.4b). **W2 to W5** (Agent 3: V2 to V5): the Note is left with the agent; treat it as a `PARTIAL_WRITE` and finish it by hand (3.5; Agent 3: 3.5b).
-- **Agent 3, step V3:** a new Variation whose stage owner reads "Unassigned" is refused by the guard until Joey's guard PR spares that word (decisions, 2 Dec 2026, Agent 3 Variation writes): set the owner by hand (3.5b step 4) and tell Joey.
+- **Agent 3, step V3:** the guard spares only a new Variation's default stage owner, exactly "Unassigned" or "Completed Layout" (decisions, 3 Dec 2026, Agent 3 guard, and Agent 3 V.4); a refusal here means the owner button or the page read something else. Set the owner by hand (3.5b step 4) and tell Joey.
 - **Restart:** a refusal usually means a MySys screen changed or a bug. Stop the agent (3.1) if it happens twice, and leave the cause to Joey.
 - **Told:** Joey (automatic).
 
@@ -375,6 +377,7 @@ The username works the same way with `mysys_live_username`. For the test site, u
 ### MORE_PAGES (exit 1)
 
 - **Means:** the Note Pool's list has a second page, which the agent never reads, so it stopped before taking any Note. The detail is "Note Pool has more pages: stale-Note read incomplete" (test: the check of all Pending Notes, any pool or user), "My Notes has more pages: stale-Note read incomplete" (live: the agent's own My Notes tab, so the agent holds more Pending Notes than fit on one page) or "Note Pool has more pages: page 2 not read" (the PO Allocation Pool + Locked list is over one page, 50). On live a My Notes row already stops the run as `UNEXPECTED_SCREEN`, so the My Notes detail is rare.
+- **Seen on live, 3-4 Dec 2026:** the Note Pool held more than 50 rows, and both B1 and Summit stopped with this alert, taking no Note: they fail closed, as designed. Agent 3 reads Summit's list and stops the same way.
 - **In MySys:** nothing to undo. The count of Pending Notes has to come down below one page. Which Notes to deal with first is Joey's call.
 - **Restart:** every run stops with this alert until the count is down; then the next run goes on by itself. If it will take more than a day, stop the agent (3.1) to save the hourly alerts.
 - **Told:** Joey (automatic).
