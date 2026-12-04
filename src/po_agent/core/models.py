@@ -264,5 +264,5 @@ class ProjectRule(Protocol):
     def recheck(self, lookup: MySysLookup, proceed: Proceed) -> bool:
         """W1's reopen: the opened project still gives what the decision
         took from it beyond its pln and Compaction Test tasks (Summit: a
-        previous-task row's task and Task Creator; B1: nothing more)."""
+        Project Creator row's Project Creator; B1: nothing more)."""
         ...

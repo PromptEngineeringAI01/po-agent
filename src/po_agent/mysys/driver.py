@@ -1516,8 +1516,8 @@ def reopen_project(
     one decided: the client's `rule` matches the Proceed's pln, its judge of
     the opened project (Client Internal No. for B1) passes, the settled
     Compaction Test tasks are the Proceed's (none created meanwhile) and
-    the rule's recheck passes (Summit: a previous-task row's task and Task
-    Creator unchanged, task 9.14). Any mismatch -> WriteNotStarted."""
+    the rule's recheck passes (Summit: a Project Creator row's Project
+    Creator unchanged, decisions 4 Dec 2026). Any mismatch -> WriteNotStarted."""
     lookup, window = _lookup_and_window(
         guard,
         page,

@@ -594,7 +594,7 @@ The Project Creator rule replaces the previous-task rule (Joey, 4 Dec 2026, afte
 
 Names are compared trimmed and case-insensitive, whole name only. A name not in the table (including a company the paper list strikes out) is `COMPANY_UNKNOWN`: a missing alias costs coverage, never a wrong write.
 
-**Project Creator** (Joey, 4 Dec 2026): the project window's Client block, the text after the bold label `Project Creator:` (screen-map row 07, a link), trimmed. Read only for Summit (Agent 2), at the peek and at W1's reopen. Empty or `---` → `CREATOR_UNKNOWN`. The Tasks table no longer decides the creator.
+**Project Creator** (Joey, 4 Dec 2026): the project window's Client block, the text after the bold label `Project Creator:` (screen-map row 07, a link), trimmed. Read only for Summit (Agent 2), at every project read: the peek, W1's reopen and the hold re-check (whatever the row; Agent 2's read also drops Cancelled rows there, so a recent booking whose project was later Cancelled re-checks as not found, a HOLD_LOST alert, nothing written). Empty or `---` → `CREATOR_UNKNOWN`. The Tasks table no longer decides the creator.
 
 The creator travels in the `Proceed` (ADR-003 decision 3), with the full PO, the pln, the email body, the Note's original assignee and, for a Project Creator row, the Project Creator (W1's recheck) and replaces B1's `Perth Scheduling` in every Creator write and read-back (W1 form, W2 new-task row and task detail).
 
@@ -694,7 +694,7 @@ agrees_with_any_row = true        # (Joey, 4 Dec 2026)
 
 | Screen | By hand (Joey, on live) | Otherwise caught by |
 |---|---|---|
-| Creator select options on Summit projects (NH Sub Floor, Compactions, Alison Wells, a previous-task name) | open Create New Task on a few Summit projects, screenshot the open list, abandon | W1 before Submit (`WRITE_NOT_STARTED`) in a watched run |
+| Creator select options on Summit projects (NH Sub Floor, Compactions, Alison Wells, a Project Creator name) | open Create New Task on a few Summit projects, screenshot the open list, abandon | W1 before Submit (`WRITE_NOT_STARTED`) in a watched run |
 | Documents file name with a `-`; Type of the row; Sale Office default | a past Summit task's Documents row and form | W1 read-back before Submit |
 | Locked/Unlocked after an Assign to Agent 2; Agent 2's My Notes lists it | after he assigns one by hand (before S.1) | the first watched run's stale read |
 | Note Pool count at Source + Unlocked + Pending | the footer | the spike (`MORE_PAGES`) |
