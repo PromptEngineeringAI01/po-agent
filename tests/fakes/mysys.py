@@ -525,11 +525,28 @@ class FakeMySys:
         self.creators.append(("detail", creator))
         return "detail-window"
 
+    def task_documents_shown(
+        self, page, window, file_name, document_type, *, filed_as=None
+    ):
+        # The task's own Client Documents block (screen-map row 19), read
+        # with no click; W2 uses it only when the project's Documents tab
+        # shows nothing (issue 268), which this fake's tab never does.
+        return False
+
     def back_to_project(self, guard, page, window, pln):
         self._step("back")  # "-- Select Task --" (screen-map row 19)
 
     def check_project_document(
-        self, guard, page, pln, task_no, file_name, document_type, *, filed_as=None
+        self,
+        guard,
+        page,
+        pln,
+        task_no,
+        file_name,
+        document_type,
+        *,
+        filed_as=None,
+        task_documents=False,
     ):
         # The new task's section of the project's Documents tab (screen-map
         # row 19).
@@ -786,6 +803,7 @@ BOOKING_NAMES = (
     "check_new_task_row",
     "open_task_detail",
     "check_task_detail",
+    "task_documents_shown",
     "back_to_project",
     "check_project_document",
     "project_window",
