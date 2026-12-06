@@ -197,6 +197,15 @@ def _w2(
             agent,
             creator=proceed.creator,
         )
+        # Read here, before leaving the task detail; it counts only if the
+        # project's Documents tab shows nothing (issue 268).
+        task_documents = booking.task_documents_shown(
+            page,
+            window,
+            proceed.pdf_file_name,
+            document_type,
+            filed_as=proceed.document_names,
+        )
         booking.back_to_project(guard, page, window, proceed.pln)
         booking.check_project_document(
             guard,
@@ -206,6 +215,7 @@ def _w2(
             proceed.pdf_file_name,
             document_type,
             filed_as=proceed.document_names,
+            task_documents=task_documents,
         )
         return task_no
     except GuardRefusal as error:
