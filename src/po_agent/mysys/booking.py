@@ -915,6 +915,59 @@ def check_task_detail(
     return window
 
 
+def _texts(locator: Locator) -> tuple[str, ...]:
+    return tuple(" ".join(text.split()) for text in locator.all_inner_texts())
+
+
+# A link with an accessible name: the row's file link, not its download icon.
+_NAMED = re.compile(r"\S")
+
+
+def task_documents_shown(
+    page: Page,
+    window: Locator,
+    file_name: str,
+    document_type: str,
+    *,
+    filed_as: Sequence[str] | None = None,
+) -> bool:
+    """Row 19: the task detail's own `document_type` block (live 4 Dec 2026,
+    issue 268): the innermost element in `window` holding a heading
+    `<document_type> (<n>)` and a table. True only once two reads in a row
+    show exactly one such heading, reading `<document_type> (1)`, and
+    exactly one named link, starting with the PDF's file name or one of
+    `filed_as`; else False after LOAD_TIMEOUT_MS. Nothing is clicked and it
+    never raises: W2's fallback when the project's Documents tab shows
+    nothing (check_project_document; decisions, 6 Dec 2026)."""
+    pattern = re.compile(rf"^{re.escape(document_type)} \(\d+\)$")
+    block = _section(
+        window, page.get_by_role("heading", name=pattern), page.locator("table")
+    )
+    one = page.get_by_role("heading", name=f"{document_type} (1)", exact=True)
+    names = tuple(filed_as) if filed_as else (file_name,)
+
+    def read() -> tuple[int, int, tuple[str, ...]] | None:
+        """Headings like the pattern, those of exactly `(1)` (both by
+        accessible name, so a CSS text-transform changes nothing) and the
+        named links' texts."""
+        try:
+            headings = block.get_by_role("heading", name=pattern).count()
+            ones = block.locator(one).count()
+            links = _texts(block.get_by_role("link", name=_NAMED))
+        except PlaywrightError:
+            return None
+        return headings, ones, links
+
+    def one_row(value: tuple[int, int, tuple[str, ...]]) -> bool:
+        headings, ones, links = value
+        return headings == ones == 1 and len(links) == 1 and links[0].startswith(names)
+
+    try:
+        return wait.settled(wait.within(page), read, one_row) is not None
+    except PlaywrightError:  # the page closed while waiting
+        return False
+
+
 def back_to_project(
     guard: ActionGuard, page: Page, window: Locator, pln: str
 ) -> Locator:
@@ -951,6 +1004,7 @@ def check_project_document(
     document_type: str,
     *,
     filed_as: Sequence[str] | None = None,
+    task_documents: bool = False,
 ) -> Locator:
     """Row 19: the project's Documents tab, the section headed by the new
     task number (older tasks have their own copies): exactly one row, Type
@@ -959,7 +1013,11 @@ def check_project_document(
     PDF's file name, or with one of `filed_as` when given (the Proceed's
     `document_names`, task 9.14). The rows count once settled (issue
     256). No section -> PartialWrite; "No Document Found" or any other row
-    -> AccuracyBreach.
+    -> AccuracyBreach. One pass path besides (issue 268; decisions, 6 Dec
+    2026): with `task_documents` (the task's own block showed the one row,
+    task_documents_shown), a tab that showed no row and "No Document Found"
+    in the task's section and under every section heading on every read
+    that counted (MySys's server error on the tab) passes.
     Then the Tasks button, back to the task table for W3; returns the
     project window."""
     window = project_tabs_window(page, pln)
@@ -974,12 +1032,13 @@ def check_project_document(
     if not _shows(section, wait.LOAD_TIMEOUT_MS):
         raise PartialWrite("project documents not as mapped")
     readable = False
+    tab_empty = True  # every read that counted: the issue 268 shape
 
     def read() -> tuple[tuple[str, ...], ...] | None:
         """The section's rows; None while it is not the task's own section
         (one task or project heading: until the task's rows render, the
         innermost match is the container of every section) or not readable."""
-        nonlocal readable
+        nonlocal readable, tab_empty
         try:
             if section.get_by_role("heading", name=_SECTION_HEADING).count() != 1:
                 return None
@@ -988,9 +1047,17 @@ def check_project_document(
                 tuple(c.strip() for c in row.locator("td").all_inner_texts())
                 for row in rows
             )
+            headings = window.get_by_role("heading", name=_SECTION_HEADING).count()
+            empty = (
+                not read_rows
+                and section.get_by_text("No Document Found", exact=True).count() == 1
+                and window.get_by_text("No Document Found", exact=True).visible.count()
+                == headings
+            )
         except PlaywrightError:
             return None
         readable = True
+        tab_empty = tab_empty and empty
         return read_rows
 
     # Live 3 Dec 2026 (issue 256): read once, the tab showed the section
@@ -1001,14 +1068,18 @@ def check_project_document(
     if settled is None:
         if not readable:
             raise UnexpectedScreen("project documents not readable")
-        raise AccuracyBreach("document not as booked", field="documents")
-    rows = settled
-    (cells,) = rows
-    if len(cells) < 3 or cells[1] != document_type:
-        raise AccuracyBreach("document not as booked", field="document_type")
-    names = tuple(filed_as) if filed_as else (file_name,)
-    if not any(cells[2].startswith(name) for name in names):
-        raise AccuracyBreach("document not as booked", field="document_file")
+        # Live 4 Dec 2026 (issue 268): the tab failed server-side and showed
+        # "No Document Found" everywhere; the task's own block showed the
+        # one row. Only that shape and that block pass; never "at least one".
+        if not (tab_empty and task_documents):
+            raise AccuracyBreach("document not as booked", field="documents")
+    else:
+        (cells,) = settled
+        if len(cells) < 3 or cells[1] != document_type:
+            raise AccuracyBreach("document not as booked", field="document_type")
+        names = tuple(filed_as) if filed_as else (file_name,)
+        if not any(cells[2].startswith(name) for name in names):
+            raise AccuracyBreach("document not as booked", field="document_file")
     tasks = window.get_by_role("button", name="Tasks", exact=True)
     guard.act("open_project_tasks", window, tasks)
     project = project_window(page, pln)
