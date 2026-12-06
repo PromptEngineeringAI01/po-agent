@@ -943,23 +943,24 @@ def task_documents_shown(
     block = _section(
         window, page.get_by_role("heading", name=pattern), page.locator("table")
     )
+    one = page.get_by_role("heading", name=f"{document_type} (1)", exact=True)
     names = tuple(filed_as) if filed_as else (file_name,)
 
-    def read() -> tuple[tuple[str, ...], tuple[str, ...]] | None:
+    def read() -> tuple[int, int, tuple[str, ...]] | None:
+        """Headings like the pattern, those of exactly `(1)` (both by
+        accessible name, so a CSS text-transform changes nothing) and the
+        named links' texts."""
         try:
-            headings = _texts(block.get_by_role("heading", name=pattern))
+            headings = block.get_by_role("heading", name=pattern).count()
+            ones = block.locator(one).count()
             links = _texts(block.get_by_role("link", name=_NAMED))
         except PlaywrightError:
             return None
-        return headings, links
+        return headings, ones, links
 
-    def one_row(value: tuple[tuple[str, ...], tuple[str, ...]]) -> bool:
-        headings, links = value
-        return (
-            headings == (f"{document_type} (1)",)
-            and len(links) == 1
-            and links[0].startswith(names)
-        )
+    def one_row(value: tuple[int, int, tuple[str, ...]]) -> bool:
+        headings, ones, links = value
+        return headings == ones == 1 and len(links) == 1 and links[0].startswith(names)
 
     try:
         return wait.settled(wait.within(page), read, one_row) is not None
