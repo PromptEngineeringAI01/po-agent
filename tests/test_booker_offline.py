@@ -200,6 +200,8 @@ def fake_mysys(
     documents: tuple[tuple[str, str], ...] | None = (DOC_ROW,),
     documents_buttons: int = 1,
     hold: dict[str, object] | None = None,
+    tab_error: bool = False,
+    task_docs: tuple[str, ...] | None = None,
 ) -> str:
     """base_url after login: the Project menu, the Projects panel (hidden
     until Projects is chosen), the project window and Create New Task.
@@ -212,7 +214,12 @@ def fake_mysys(
     holds its own copy of the PDF; the first new task's holds `documents`
     (None: no section); Create New Task is then hidden, as live (it shows
     on the Tasks tab only). Every task's detail screen shows the same values,
-    so only the task number tells them apart.
+    so only the task number tells them apart. The detail screen also shows
+    the task's own Client Documents block (issue 268, 4 Dec 2026): heading
+    "Client Documents (<n>)" over a row per file, a nameless download link
+    and a link named by the file; `task_docs` are its files (None: the Files
+    of `documents`' Client Documents rows). `tab_error`: the Documents tab
+    shows "No Document Found" in every section, as issue 268 saw live.
 
     `mangle`: the form changes that one field after the agent sets it
     (creator, po_number, note), adds a second file to Documents
@@ -237,6 +244,8 @@ def fake_mysys(
             "agent": AGENT,
             "hold": {**HOLD_DIALOG, **(hold or {})},
             "mangle": mangle,
+            "tabError": tab_error,
+            "taskDocs": task_docs,
         }
     )
     documents_button = "<button onclick=\"show('documents')\">Documents</button>"
@@ -366,9 +375,22 @@ function openTask(clicked) {{
     + '<div><hr><strong>Notes</strong><span id="notes"></span></div></div></div>'
     + '<div><div><h3>Client</h3></div><div><ul><li><strong>Project Company:</strong> <a href="#">B1 Homes</a></li></ul>'
     + '<hr><ul><li><strong><span>Task Creator:</span></strong> <a href="#">' + d.task_creator + '</a></li></ul></div></div>'
-    + '<div><button>Certify Form</button><button>Documents</button><button>Save</button></div>';
+    + '<div><button>Certify Form</button><button>Documents</button><button>Save</button></div>'
+    + taskDocs(FAKE.taskDocs || (FAKE.documents || [])
+      .filter(([type]) => type === 'Client Documents').map(([, file]) => file));
   document.getElementById('notes').textContent = d.notes;
   projectView(false);
+}}
+function taskBlock(heading, files) {{
+  return '<div><button>Download All</button><span>Upload</span><input type="file"></div>'
+    + '<div><h4>' + heading + ' (' + files.length + ')</h4><table><tr><td>Date</td><td>Document</td><td>Remove</td></tr>'
+    + files.map((file) => '<tr><td>04 Nov 2026 10:34</td><td><a href="#"><i></i></a> <a href="#">' + file
+      + '</a></td><td><span aria-label="close">Remove</span></td></tr>').join('')
+    + '</table></div>';
+}}
+function taskDocs(files) {{
+  return '<div>' + taskBlock('Client Documents', files) + '</div>'
+    + '<div>' + taskBlock('Certified Documents', []) + '</div>';
 }}
 function choose(value) {{
   if (value !== '-- Select Task --') return;
@@ -397,7 +419,9 @@ function show(view) {{
   for (const option of document.getElementById('task_select').options) {{
     const match = option.textContent.match(/^\\((tsk_\\d+)\\)/);
     if (!match) continue;
-    if (match[1] !== FAKE.newTasks[0]) {{
+    if (FAKE.tabError) {{
+      html += docSection(match[1], []);
+    }} else if (match[1] !== FAKE.newTasks[0]) {{
       html += docSection(match[1], [['Purchase Order', FAKE.olderFile]]);
     }} else if (FAKE.documents !== null) {{
       html += docSection(match[1], FAKE.documents);
@@ -848,6 +872,44 @@ def test_w2_reads_back_the_profiles_document_type(
         with pytest.raises(AccuracyBreach) as caught:
             book()
         assert caught.value.field == "document_type"
+
+
+def test_w2_books_on_the_tasks_own_block_when_the_documents_tab_shows_nothing(
+    serve, guard, search
+):
+    # Issue 268 (Summit, live 4 Dec 2026), on the shared booker: the tab
+    # showed "No Document Found" in every section; the task's own detail
+    # screen showed "Client Documents (1)" with the PDF.
+    served = serve(tasks=[CANCELLED], tab_error=True)
+
+    assert run_book(served, guard, proceed_for_p1(), stop_after="W2") == NEW_TASK
+    assert actions(guard)[-2:] == ["open_project_documents", "open_project_tasks"]
+
+
+@pytest.mark.parametrize(
+    "fake",
+    [
+        {"tab_error": True, "task_docs": ()},
+        {"tab_error": True, "task_docs": (FILE, FILE)},
+        {"tab_error": True, "task_docs": ("2600001B_048_2.pdf",)},
+        # No "No Document Found" for an older task: the PDF is missing on
+        # the tab, and the task's block does not pass it.
+        {"documents": (), "task_docs": (FILE,)},
+        # Two rows on the tab stay a breach whatever the block shows.
+        {"documents": (DOC_ROW, DOC_ROW), "task_docs": (FILE,)},
+    ],
+    ids=["block-0", "block-2", "block-wrong-file", "one-section-empty", "two-rows"],
+)
+def test_w2_s_fallback_is_an_accuracy_breach_unless_the_tab_is_all_empty_and_one_row(
+    serve, guard, search, fake
+):
+    served = serve(tasks=[CANCELLED], **fake)
+
+    with pytest.raises(AccuracyBreach) as caught:
+        run_book(served, guard, proceed_for_p1(), stop_after="W2")
+
+    assert (caught.value.field, caught.value.step) == ("documents", "W2")
+    assert "open_project_tasks" not in actions(guard)
 
 
 def test_a_guard_refusal_after_submit_keeps_its_type(serve, guard, search):

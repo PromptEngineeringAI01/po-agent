@@ -151,6 +151,8 @@ def summit_mysys(
     toggle_heading: bool = False,
     project_creator: str = "Fake Project Creator",
     cancelled_twin: bool = False,
+    tab_error: str | None = None,
+    task_docs: tuple[str, ...] | None = None,
 ) -> str:
     """base_url after login: the Project menu, the Projects panel, the
     project window (rows 06-07, 26) and Create New Task (rows 08-09), laid
@@ -172,7 +174,16 @@ def summit_mysys(
     heading too (not mapped; PR 259 review). The project window's Client
     block shows `project_creator` as its Project Creator (row 07). With
     `cancelled_twin` the search also lists a Cancelled project with the same
-    Client Ref No. and company before it (decisions, 4 Dec 2026)."""
+    Client Ref No. and company before it (decisions, 4 Dec 2026).
+
+    The task detail screen also shows its own Client Documents block, as
+    the live look saw it (issue 268, 4 Dec 2026): heading "Client Documents
+    (<n>)" over a table with one row per file (a nameless download link and
+    a link named by the file); `task_docs` are its files (None: the one the
+    Documents tab shows). `tab_error` is the project Documents tab of issue
+    268: "no_document" shows "No Document Found" in every section, the new
+    task's too; "empty_table" shows the new task's table header with no row
+    (not seen live)."""
     compaction = [t for t in tasks if t[1] == "Compaction Test"]
     options = "".join(
         f"<option>({task_no}) [Compaction Test]</option>" for task_no, *_ in compaction
@@ -188,6 +199,8 @@ def summit_mysys(
             "toggleHeading": toggle_heading,
             "company": company,
             "cancelledTwin": cancelled_twin,
+            "tabError": tab_error,
+            "taskDocs": task_docs,
         }
     )
     return f"""
@@ -311,9 +324,21 @@ function openTask(task) {{
     + '<li><strong>PO Number:</strong> <span>' + b.po + '</span></li></ul>'
     + '<div><hr><strong>Notes</strong><span id="notes"></span></div></div></div>'
     + '<div><div><h3>Client</h3></div><div><hr><ul><li><strong><span>Task Creator:</span></strong> <a href="#">'
-    + b.creator + '</a></li></ul></div></div>';
+    + b.creator + '</a></li></ul></div></div>'
+    + taskDocs(FAKE.taskDocs || [FAKE.docFile || shownName]);
   byId('notes').innerText = b.note;  // MySys renders the Note's line breaks
   projectView(false);
+}}
+function taskBlock(heading, files) {{
+  return '<div><button>Download All</button><span>Upload</span><input type="file"></div>'
+    + '<div><h4>' + heading + ' (' + files.length + ')</h4><table><tr><td>Date</td><td>Document</td><td>Remove</td></tr>'
+    + files.map((file) => '<tr><td>04 Dec 2026 10:34</td><td><a href="#"><i></i></a> <a href="#">' + file
+      + '</a></td><td><span aria-label="close">Remove</span></td></tr>').join('')
+    + '</table></div>';
+}}
+function taskDocs(files) {{
+  return '<div>' + taskBlock('Client Documents', files) + '</div>'
+    + '<div>' + taskBlock('Certified Documents', []) + '</div>';
 }}
 function choose(value) {{
   if (value !== '-- Select Task --') return;
@@ -337,6 +362,16 @@ function show(view) {{
   const docs = byId('documents');
   docs.hidden = view !== 'documents';
   if (view !== 'documents') return;
+  if (FAKE.tabError === 'no_document') {{
+    docs.innerHTML = docSection('{PLN}', []) + docSection(FAKE.newTask, []);
+    return;
+  }}
+  if (FAKE.tabError === 'empty_table') {{
+    const head = '<div><h3>' + FAKE.newTask + '</h3>' + toggle() + '</div>';
+    docs.innerHTML = docSection('{PLN}', []) + '<div>' + head
+      + '<table><thead><tr><th></th><th>Type</th><th>File</th><th>Document</th></tr></thead><tbody></tbody></table></div>';
+    return;
+  }}
   const whole = docSection('{PLN}', [])
     + docSection(FAKE.newTask, [['Client Documents', FAKE.docFile || shownName]]);
   if (!FAKE.docLate) {{ docs.innerHTML = whole; return; }}
@@ -695,6 +730,82 @@ def test_w2_counts_only_section_headings(serve, guard, folder):
     task_no = run_book(served, guard, proceed_for(TABLE_COMPANY), folder)
 
     assert task_no == NEW_TASK
+
+
+# --- W2's fallback: the task's own Client Documents block (issue 268) ---------
+
+
+def test_w2_books_on_the_tasks_own_block_when_the_documents_tab_shows_nothing(
+    serve, guard, folder
+):
+    # Live 4 Dec 2026 (issue 268): the project's Documents tab hit a server
+    # error and showed "No Document Found" in every section; the task's own
+    # detail screen showed "Client Documents (1)" with the PDF. Joey
+    # approved this pass path on 4 Dec 2026.
+    served = serve(company=TABLE_COMPANY, tasks=TASKS, tab_error="no_document")
+
+    task_no = run_book(served, guard, proceed_for(TABLE_COMPANY), folder)
+
+    assert task_no == NEW_TASK
+    assert actions(guard) == REOPEN + FILL + W2
+
+
+def test_w2_s_fallback_takes_the_filed_as_name(serve, guard, folder):
+    served = serve(
+        company=TABLE_COMPANY, tasks=TASKS, filed=FILED, tab_error="no_document"
+    )
+
+    assert run_book(served, guard, proceed_for(TABLE_COMPANY), folder) == NEW_TASK
+
+
+@pytest.mark.parametrize(
+    "task_docs",
+    [(), (FILE, FILE), ("PO_123456-020-01-READY.pdf",)],
+    ids=["no-row", "two-rows", "wrong-file"],
+)
+def test_w2_s_fallback_is_an_accuracy_breach_unless_one_row_has_the_pdf(
+    task_docs, serve, guard, folder
+):
+    served = serve(
+        company=TABLE_COMPANY,
+        tasks=TASKS,
+        tab_error="no_document",
+        task_docs=task_docs,
+    )
+
+    with pytest.raises(AccuracyBreach) as stopped:
+        run_book(served, guard, proceed_for(TABLE_COMPANY), folder)
+
+    assert (stopped.value.field, stopped.value.step) == ("documents", "W2")
+    assert "open_project_tasks" not in actions(guard)
+
+
+def test_w2_s_fallback_needs_no_document_found_on_the_tab(serve, guard, folder):
+    # The tab's section with an empty table and no "No Document Found" is
+    # not the shape issue 268 saw: the task's block does not pass it.
+    served = serve(company=TABLE_COMPANY, tasks=TASKS, tab_error="empty_table")
+
+    with pytest.raises(AccuracyBreach) as stopped:
+        run_book(served, guard, proceed_for(TABLE_COMPANY), folder)
+
+    assert (stopped.value.field, stopped.value.step) == ("documents", "W2")
+
+
+def test_a_tab_row_with_another_file_is_a_breach_whatever_the_task_block_shows(
+    serve, guard, folder
+):
+    # One row on the tab is read as now: the task's block never overrides it.
+    served = serve(
+        company=TABLE_COMPANY,
+        tasks=TASKS,
+        doc_file="PO_123456-020-01-READY.pdf",
+        task_docs=(FILE,),
+    )
+
+    with pytest.raises(AccuracyBreach) as stopped:
+        run_book(served, guard, proceed_for(TABLE_COMPANY), folder)
+
+    assert (stopped.value.field, stopped.value.step) == ("document_file", "W2")
 
 
 # --- the command: `run --client summit` books up to its cap -------------------
