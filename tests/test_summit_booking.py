@@ -183,7 +183,8 @@ def summit_mysys(
     Documents tab shows). `tab_error` is the project Documents tab of issue
     268: "no_document" shows "No Document Found" in every section, the new
     task's too; "empty_table" shows the new task's table header with no row
-    (not seen live)."""
+    (not seen live); "rows_then_none" shows two rows under the new task for
+    400 ms, then "No Document Found" everywhere."""
     compaction = [t for t in tasks if t[1] == "Compaction Test"]
     options = "".join(
         f"<option>({task_no}) [Compaction Test]</option>" for task_no, *_ in compaction
@@ -362,6 +363,15 @@ function show(view) {{
   const docs = byId('documents');
   docs.hidden = view !== 'documents';
   if (view !== 'documents') return;
+  if (FAKE.tabError === 'rows_then_none') {{
+    const file = FAKE.docFile || shownName;
+    docs.innerHTML = docSection('{PLN}', [])
+      + docSection(FAKE.newTask, [['Client Documents', file], ['Client Documents', file]]);
+    setTimeout(() => {{
+      docs.innerHTML = docSection('{PLN}', []) + docSection(FAKE.newTask, []);
+    }}, 400);
+    return;
+  }}
   if (FAKE.tabError === 'no_document') {{
     docs.innerHTML = docSection('{PLN}', []) + docSection(FAKE.newTask, []);
     return;
@@ -784,6 +794,17 @@ def test_w2_s_fallback_needs_no_document_found_on_the_tab(serve, guard, folder):
     # The tab's section with an empty table and no "No Document Found" is
     # not the shape issue 268 saw: the task's block does not pass it.
     served = serve(company=TABLE_COMPANY, tasks=TASKS, tab_error="empty_table")
+
+    with pytest.raises(AccuracyBreach) as stopped:
+        run_book(served, guard, proceed_for(TABLE_COMPANY), folder)
+
+    assert (stopped.value.field, stopped.value.step) == ("documents", "W2")
+
+
+def test_w2_s_fallback_needs_every_read_of_the_tab_empty(serve, guard, folder):
+    # Two rows on an early read, "No Document Found" after: one read that
+    # counted had rows, so the task's block does not pass it (PR review).
+    served = serve(company=TABLE_COMPANY, tasks=TASKS, tab_error="rows_then_none")
 
     with pytest.raises(AccuracyBreach) as stopped:
         run_book(served, guard, proceed_for(TABLE_COMPANY), folder)

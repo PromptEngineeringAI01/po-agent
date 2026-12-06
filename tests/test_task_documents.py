@@ -90,6 +90,16 @@ def test_the_filed_as_name_is_shown_when_given(page):
     assert shown(page, html, filed_as=(FILE, FILED))
 
 
+def test_the_heading_counts_by_its_accessible_name_not_its_shown_case(page):
+    # A CSS text-transform changes the heading's rendered text, not its
+    # accessible name (PR review U1: not seen live, not ruled out).
+    html = detail(block(f"{TYPE} (1)", (FILE,))).replace(
+        "<h4>", '<h4 style="text-transform: uppercase">', 1
+    )
+
+    assert shown(page, html)
+
+
 def test_a_certified_document_does_not_count(page):
     html = detail(block(f"{TYPE} (1)", (FILE,)), certified=("other.pdf",))
 
