@@ -74,6 +74,13 @@ After `tasks/plan.md` is approved (the freeze point), add a dated entry here for
 - **Safe side, Joey to confirm:** no identifier in the line (an INFO line's only fill-ins are counts, and the next NOTE or ALERT line already names the Note). If W2's Tasks button or task table fails after a fallback pass, W2 stops `PARTIAL_WRITE` as before and the line is not printed.
 - **Carried in:** `SPEC.md` -> MySys screen rules, W2 "Back and the document"; `src/po_agent/core/output.py` (the fixed message). Tests: `tests/test_booker_offline.py` and `tests/test_summit_booking.py` (fallback pass prints the line; a normal pass and a breach print nothing).
 
+## 7 Dec 2026 - advisor verify: a local-check line (advisor follow-up to PR 286; laptop tooling only, changes nothing the agent does in MySys or prints in its run output; loosens nothing)
+
+- **Why:** `/verify-pr` step 5 needs a local `uv run scripts/check.py` when a PR touches `scripts/check.py`, `.github/workflows/`, `pyproject.toml` or `uv.lock`, since CI alone can't vouch for those; `scripts/advisor.py verify N` didn't say so.
+- **Change:** `verify` prints one more line, right after `files:`, when the PR's changed files include any of them: `local check: REQUIRED (<paths>); CI alone is not enough`. Other PRs print nothing new. The line doesn't change the exit code or the last line (the skill still decides the merge); `verify` prints at most 9 lines (was 8).
+- **Tests changed:** `test_verify_ready_ends_with_the_pinned_merge_line` and `test_verify_guard_or_ci_change_is_joeys` use a PR that touches `pyproject.toml`, so they now allow 9 lines (the first also expects the new line), in their own `test:` commit.
+- **Carried in:** `SPEC.md` -> Commands (Advisor); `tests/test_advisor.py`.
+
 ## 7 Dec 2026 - Mac Mini status: a job not loaded is not scheduled; `--since HH:MM`; Note B's title wording (PR 252 review, Nit 1; changes nothing the agent does in MySys or prints in its run output)
 
 - **Why:** the 7 Dec 2026 status flagged ATTENTION for slots that could never run: Agent 3's job (not loaded on purpose until V.5) showed "missed 07:50, 08:50, 09:50" from the repo copy of its plist, and Summit, unloaded and loaded again at about 09:30, showed 07:30 and 08:30 as missed.
