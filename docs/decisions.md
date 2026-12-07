@@ -66,6 +66,15 @@ Source of truth for decisions behind `docs/intent.md`, `SPEC.md` (MVP) and `docs
 
 After `tasks/plan.md` is approved (the freeze point), add a dated entry here for every change to what the agent does in MySys or prints in its run output, and for anything that loosens a safety control, in the same commit as the `SPEC.md` changes (`tasks/plan.md` only when a task's plan changes; 5 Nov 2026). Tightening a dev-tooling rule needs only a clear commit message (24 Oct 2026, below).
 
+## 7 Dec 2026 - Mac Mini status: a job not loaded is not scheduled; `--since HH:MM`; Note B's title wording (PR 252 review, Nit 1; changes nothing the agent does in MySys or prints in its run output)
+
+- **Why:** the 7 Dec 2026 status flagged ATTENTION for slots that could never run: Agent 3's job (not loaded on purpose until V.5) showed "missed 07:50, 08:50, 09:50" from the repo copy of its plist, and Summit, unloaded and loaded again at about 09:30, showed 07:30 and 08:30 as missed.
+- **Change (`scripts/macmini_status.py`, read-only, standard library):** a job `launchctl print` says is not loaded gets no slots: `slots today:  not scheduled (job not loaded)`, `missed:       none`; it is still ATTENTION for `job not loaded`, as before. A job whose state is unknown keeps today's slot count. A new `--since HH:MM` (exactly two digits each, else exit 2) leaves out today's slots before that minute, for every client; a slot at that minute counts. The slot line says `counted from HH:MM (--since)`.
+- **Why a flag, not the load time:** `launchctl print` shows no time the job was loaded (only runs and the last exit code), and the plist's file time doesn't change on an unload and load. A flag is read-only, needs no new subprocess and is testable offline.
+- **Loosens?** Only by Joey's choice: `--since` can hide a slot missed before that time, for every client, on the one run of the command he adds it to. Without the flag nothing is hidden. A job not loaded was already ATTENTION; it no longer adds a `missed` reason.
+- **PR 252 review, Nit 1:** SPEC said Note B's client ref must also be in "Note B's window title", but the title the decision gets is the Note Pool list's (the same read that paired the job): the window's title is never read. SPEC now says so (`decision.py` is unchanged). Reading the window's title would be a new MySys read with an unmapped locator, in the shared run and the driver: not done. No code behaviour changes.
+- **Carried in:** `SPEC.md` -> Commands (Mac Mini status) and Agent 3's decision "As built"; `docs/ops-runbook.md` section 2a; `tests/test_macmini_status.py`.
+
 ## 7 Dec 2026 - B1 pool look with the Agent 1 account (Joey, 7 Dec 2026; a one-off exception to the read-only look's account; the standing rule is unchanged)
 
 - **Why:** the read-only look at B1's Note Pool (the MORE_PAGES cause) could not use `AgentReadOnly`: that account has no Note Pool menu.

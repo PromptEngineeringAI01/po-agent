@@ -258,6 +258,72 @@ def test_job_state_unknown_is_attention(st, tmp_path, capsys):
     out = capsys.readouterr().out
     assert code == 1
     assert "launchd job:  unknown" in section(out, "b1")
+    # Only a job launchd says is not loaded goes unscheduled: unknown counts.
+    assert "slots today:  4 of 4 due ran" in section(out, "b1")
+
+
+def test_a_job_not_loaded_has_no_slots_due_or_missed(st, tmp_path, capsys):
+    # 7 Dec 2026: Agent 3, not loaded on purpose until go-live step V.5,
+    # showed "missed 07:50, 08:50, 09:50" from the repo copy of its plist.
+    # Summit's plist is in LaunchAgents but its job was unloaded at 08:00.
+    plists = tmp_path / "LaunchAgents"
+    plists.mkdir()
+    for label in (B1_LABEL, SUMMIT_LABEL):
+        shutil.copy(ROOT / "scripts" / f"{label}.plist", plists / f"{label}.plist")
+
+    def b1_only(label: str) -> bool | None:
+        return label == B1_LABEL
+
+    lines = good_monday(summit_hours=(7,), variation_hours=())
+    code = status(st, tmp_path, lines, at(10, 45, 0), loaded=b1_only, plists=plists)
+    out = capsys.readouterr().out
+    assert code == 1
+    for client in ("summit", "summit_variation"):
+        block = section(out, client)
+        assert "launchd job:  NOT loaded" in block
+        assert "slots today:  not scheduled (job not loaded)" in block
+        assert "missed:       none" in block
+        assert "status:       ATTENTION - job not loaded" in block
+        assert "due ran" not in block
+    assert "slots today:  4 of 4 due ran" in section(out, "b1")
+
+
+def status_since(st, tmp_path, lines, now, since: str) -> int:
+    log = write_log(tmp_path, lines)
+    argv = ["--log", str(log), "--plist-dir", str(ROOT / "scripts"), "--since", since]
+    return st.main(argv, now=now, job_loaded=all_loaded)
+
+
+def test_since_leaves_out_slots_before_the_job_was_reloaded(st, tmp_path, capsys):
+    # 7 Dec 2026: Summit unloaded, then loaded again at about 09:30; its
+    # 07:30 and 08:30 slots showed as missed.
+    lines = good_monday(summit_hours=(10,), variation_hours=(9, 10))
+    code = status_since(st, tmp_path, lines, at(11, 5, 0), "09:31")
+    out = capsys.readouterr().out
+    assert code == 0, out
+    summit = section(out, "summit")
+    assert "slots today:  1 of 1 due ran (11 today: 07:30 to 17:30, " in summit
+    assert "counted from 09:31 (--since)" in summit
+    assert "missed:       none" in summit
+    assert "slots today:  1 of 1 due ran" in section(out, "b1")  # 10:07 only
+    assert out.splitlines()[-1] == "overall: OK"
+
+
+def test_since_counts_a_slot_at_that_minute(st, tmp_path, capsys):
+    lines = good_monday(summit_hours=(10,), variation_hours=(9, 10))
+    code = status_since(st, tmp_path, lines, at(11, 5, 0), "09:30")
+    out = capsys.readouterr().out
+    assert code == 1
+    summit = section(out, "summit")
+    assert "slots today:  1 of 2 due ran" in summit
+    assert "missed:       09:30" in summit
+
+
+@pytest.mark.parametrize("bad", ["9.30", "24:00", "09:60", "930", "", "09:30:00"])
+def test_since_refuses_a_time_that_is_not_hh_mm(st, tmp_path, capsys, bad):
+    with pytest.raises(SystemExit) as stopped:
+        status_since(st, tmp_path, good_monday(), at(10, 45, 0), bad)
+    assert stopped.value.code == 2
 
 
 def test_wrapper_failures_set_the_last_run(st, tmp_path, capsys):
