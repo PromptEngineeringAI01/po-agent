@@ -258,6 +258,8 @@ def test_job_state_unknown_is_attention(st, tmp_path, capsys):
     out = capsys.readouterr().out
     assert code == 1
     assert "launchd job:  unknown" in section(out, "b1")
+    # Only a job launchd says is not loaded goes unscheduled: unknown counts.
+    assert "slots today:  4 of 4 due ran" in section(out, "b1")
 
 
 def test_a_job_not_loaded_has_no_slots_due_or_missed(st, tmp_path, capsys):
