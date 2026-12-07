@@ -66,6 +66,14 @@ Source of truth for decisions behind `docs/intent.md`, `SPEC.md` (MVP) and `docs
 
 After `tasks/plan.md` is approved (the freeze point), add a dated entry here for every change to what the agent does in MySys or prints in its run output, and for anything that loosens a safety control, in the same commit as the `SPEC.md` changes (`tasks/plan.md` only when a task's plan changes; 5 Nov 2026). Tightening a dev-tooling rule needs only a clear commit message (24 Oct 2026, below).
 
+## 7 Dec 2026 - W2 fallback pass: one INFO line in the run output (PR 277 review, Nit 3; changes what the agent prints in its run output; loosens nothing)
+
+- **Why:** since PR 277 (6 Dec 2026 entry below) W2 can pass on the task's own Client Documents block when the project's Documents tab shows nothing (issue 268). Nothing in the run output said which path passed, so a booking that relied on the fallback looked the same as any other.
+- **Change (shared booker: B1 and Summit):** when W2 passes on that fallback path, the booker prints one fixed line, `INFO  W2: document read on the task's own block (Documents tab empty)`, after the project's Tasks button is back and before W3. It holds no identifier and no client data (no address, PDF name, Note title, pln or task number): the Note's own NOTE line (or ALERT, if a later step stops) comes after it in the same run and names the Note as it does today. A normal W2 pass (one row on the tab) prints nothing new. `booking.check_project_document` now returns whether it passed on the fallback path (it returned the project window, which no caller used); only `core/output.py` prints.
+- **Unchanged:** what W2 accepts or rejects; every ALERT, NOTE and RUN_SUMMARY line; Agent 3 (it has no W2 document check).
+- **Safe side, Joey to confirm:** no identifier in the line (an INFO line's only fill-ins are counts, and the next NOTE or ALERT line already names the Note). If W2's Tasks button or task table fails after a fallback pass, W2 stops `PARTIAL_WRITE` as before and the line is not printed.
+- **Carried in:** `SPEC.md` -> MySys screen rules, W2 "Back and the document"; `src/po_agent/core/output.py` (the fixed message). Tests: `tests/test_booker_offline.py` and `tests/test_summit_booking.py` (fallback pass prints the line; a normal pass and a breach print nothing).
+
 ## 7 Dec 2026 - advisor verify: a local-check line (advisor follow-up to PR 286; laptop tooling only, changes nothing the agent does in MySys or prints in its run output; loosens nothing)
 
 - **Why:** `/verify-pr` step 5 needs a local `uv run scripts/check.py` when a PR touches `scripts/check.py`, `.github/workflows/`, `pyproject.toml` or `uv.lock`, since CI alone can't vouch for those; `scripts/advisor.py verify N` didn't say so.

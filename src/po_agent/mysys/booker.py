@@ -57,6 +57,7 @@ from typing import NoReturn
 
 from playwright.sync_api import Locator, Page
 
+from po_agent.core import output
 from po_agent.core.controls import Controls
 from po_agent.core.errors import (
     AccuracyBreach,
@@ -207,7 +208,7 @@ def _w2(
             filed_as=proceed.document_names,
         )
         booking.back_to_project(guard, page, window, proceed.pln)
-        booking.check_project_document(
+        fallback = booking.check_project_document(
             guard,
             page,
             proceed.pln,
@@ -217,6 +218,10 @@ def _w2(
             filed_as=proceed.document_names,
             task_documents=task_documents,
         )
+        if fallback:  # one line, no identifier (decisions, 7 Dec 2026)
+            output.info(
+                "W2: document read on the task's own block (Documents tab empty)"
+            )
         return task_no
     except GuardRefusal as error:
         raise GuardRefusal(

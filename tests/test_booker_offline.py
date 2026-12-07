@@ -886,6 +886,37 @@ def test_w2_books_on_the_tasks_own_block_when_the_documents_tab_shows_nothing(
     assert actions(guard)[-2:] == ["open_project_documents", "open_project_tasks"]
 
 
+# The one run-output line for a fallback pass (PR 277 review, Nit 3;
+# decisions, 7 Dec 2026, SPEC.md W2 "Back and the document").
+FALLBACK_LINE = (
+    "INFO  W2: document read on the task's own block (Documents tab empty)\n"
+)
+
+
+def test_a_w2_fallback_pass_prints_one_info_line(serve, guard, search, capsys):
+    served = serve(tasks=[CANCELLED], tab_error=True)
+
+    assert run_book(served, guard, proceed_for_p1(), stop_after="W2") == NEW_TASK
+    assert capsys.readouterr().out == FALLBACK_LINE
+
+
+def test_a_normal_w2_pass_prints_nothing(serve, guard, search, capsys):
+    served = serve(tasks=[CANCELLED], task_docs=(FILE,))
+
+    assert run_book(served, guard, proceed_for_p1(), stop_after="W2") == NEW_TASK
+    assert capsys.readouterr().out == ""
+
+
+def test_a_w2_breach_prints_no_fallback_line(serve, guard, search, capsys):
+    served = serve(tasks=[CANCELLED], tab_error=True, task_docs=())
+
+    with pytest.raises(AccuracyBreach) as caught:
+        run_book(served, guard, proceed_for_p1(), stop_after="W2")
+
+    assert (caught.value.field, caught.value.step) == ("documents", "W2")
+    assert capsys.readouterr().out == ""
+
+
 @pytest.mark.parametrize(
     "fake",
     [

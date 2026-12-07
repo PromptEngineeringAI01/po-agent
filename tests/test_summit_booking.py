@@ -760,6 +760,27 @@ def test_w2_books_on_the_tasks_own_block_when_the_documents_tab_shows_nothing(
     assert actions(guard) == REOPEN + FILL + W2
 
 
+# The one run-output line for a fallback pass (PR 277 review, Nit 3;
+# decisions, 7 Dec 2026, SPEC.md W2 "Back and the document").
+FALLBACK_LINE = (
+    "INFO  W2: document read on the task's own block (Documents tab empty)\n"
+)
+
+
+def test_a_w2_fallback_pass_prints_one_info_line(serve, guard, folder, capsys):
+    served = serve(company=TABLE_COMPANY, tasks=TASKS, tab_error="no_document")
+
+    assert run_book(served, guard, proceed_for(TABLE_COMPANY), folder) == NEW_TASK
+    assert capsys.readouterr().out == FALLBACK_LINE
+
+
+def test_a_normal_w2_pass_prints_nothing(serve, guard, folder, capsys):
+    served = serve(company=TABLE_COMPANY, tasks=TASKS)
+
+    assert run_book(served, guard, proceed_for(TABLE_COMPANY), folder) == NEW_TASK
+    assert capsys.readouterr().out == ""
+
+
 def test_w2_s_fallback_takes_the_filed_as_name(serve, guard, folder):
     served = serve(
         company=TABLE_COMPANY, tasks=TASKS, filed=FILED, tab_error="no_document"

@@ -1005,7 +1005,7 @@ def check_project_document(
     *,
     filed_as: Sequence[str] | None = None,
     task_documents: bool = False,
-) -> Locator:
+) -> bool:
     """Row 19: the project's Documents tab, the section headed by the new
     task number (older tasks have their own copies): exactly one row, Type
     `document_type` (the profile's: Client Documents on both sites, the
@@ -1018,8 +1018,8 @@ def check_project_document(
     task_documents_shown), a tab that showed no row and "No Document Found"
     in the task's section and under every section heading on every read
     that counted (MySys's server error on the tab) passes.
-    Then the Tasks button, back to the task table for W3; returns the
-    project window."""
+    Then the Tasks button, back to the task table for W3; returns True
+    only when W2 passed on that pass path (the booker's INFO line)."""
     window = project_tabs_window(page, pln)
     documents = window.get_by_role("button", name="Documents", exact=True)
     guard.act("open_project_documents", window, documents)
@@ -1073,7 +1073,9 @@ def check_project_document(
         # one row. Only that shape and that block pass; never "at least one".
         if not (tab_empty and task_documents):
             raise AccuracyBreach("document not as booked", field="documents")
+        fallback = True
     else:
+        fallback = False
         (cells,) = settled
         if len(cells) < 3 or cells[1] != document_type:
             raise AccuracyBreach("document not as booked", field="document_type")
@@ -1085,7 +1087,7 @@ def check_project_document(
     project = project_window(page, pln)
     if not _shows(_task_header(project, task_no), wait.LOAD_TIMEOUT_MS):
         raise PartialWrite("task table did not come back")
-    return project
+    return fallback
 
 
 # Hold (rows 11-12)
