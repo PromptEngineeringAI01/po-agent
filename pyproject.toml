@@ -54,6 +54,7 @@ warn_redundant_casts = true  # strict's one global-only flag
 # core.trace. scripts/*.py are modules by name.
 [[tool.mypy.overrides]]
 module = [
+    "advisor",
     "check",
     "guard_check",
     "heartbeat_check",
