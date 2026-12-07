@@ -66,6 +66,13 @@ Source of truth for decisions behind `docs/intent.md`, `SPEC.md` (MVP) and `docs
 
 After `tasks/plan.md` is approved (the freeze point), add a dated entry here for every change to what the agent does in MySys or prints in its run output, and for anything that loosens a safety control, in the same commit as the `SPEC.md` changes (`tasks/plan.md` only when a task's plan changes; 5 Nov 2026). Tightening a dev-tooling rule needs only a clear commit message (24 Oct 2026, below).
 
+## 7 Dec 2026 - B1 pool look with the Agent 1 account (Joey, 7 Dec 2026; a one-off exception to the read-only look's account; the standing rule is unchanged)
+
+- **Why:** the read-only look at B1's Note Pool (the MORE_PAGES cause) could not use `AgentReadOnly`: that account has no Note Pool menu.
+- **What Joey decided:** that look used the Agent 1 account (B1's agent account) instead, in the laptop's built-in pane, signed in by Joey; Claude only read, as the read-only look's other rules say (no button that saves or writes, no filter or select, nothing in Must never #2, no password).
+- **Data:** what it read stays in `private/captures/live/b1-pool-2026-12-07/pool.md` (laptop only, never committed); this entry, the PR and messages name only the path and counts.
+- **Scope, safe side:** this one look only. `SPEC.md` -> Live site, Read-only look still names `AgentReadOnly` and "any other account" as never; another look on the Agent 1 account needs Joey's word again. Loosens Must never #3 for that one look, as Joey decided; nothing in code or hooks changes.
+
 ## 7 Dec 2026 - B1 pool search: live's Note Pool narrowed by `/048` before step 0 (Joey wants a code fix, not hand clearing, 7 Dec 2026; changes what the agent does in MySys; loosens nothing)
 
 - **Why:** since 3 Dec 2026 every live B1 run stops `ALERT MORE_PAGES`. B1's view (PO Allocation Pool, Locked, Pending, All Sources) held 51 Notes on 7 Dec 2026: 17 orders, each with a `/023`, a `/025` and a `/048` Note. Only `/048` leaves through the agent, so page 1 (50 rows) fills again within about a day of a hand clearing.
