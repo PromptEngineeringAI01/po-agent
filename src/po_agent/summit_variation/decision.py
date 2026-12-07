@@ -6,7 +6,7 @@ SPEC's table in its order, cheap first, so a PDF that isn't a
 re-certification costs no project search: both Notes' link; Note B's body
 (task 10.9); Note A's one PDF; the PDF rows on both readers' text
 (`reader_rules.check_pdf`, 10.4); the PDF's PO against Note A's title and
-Note B's client ref (as paired and as its title reads); the title's and
+Note B's client ref (as paired and as its list title reads); the title's and
 the PDF's company in Summit's table; then the one project lookup:
 Summit's project rule and Client Internal No., the three companies on one
 row, the target tasks, their Variation buttons and case a's stage owner.
@@ -74,8 +74,10 @@ def decide(
     profile: VariationProfile,
 ) -> Skip | VariationProceed:
     """SPEC's Agent 3 decision table in order on Note A's window as read
-    (`note`, its title too), Note B's (`request`, its title too) and its
-    client ref (the job's list read, 10.5; its title must hold the same),
+    (`note`), Note B's (`request`), each with its title from the Note Pool
+    list read (a window's title is never read; decisions, 7 Dec 2026), and
+    Note B's client ref (the job's list read, 10.5; its title must hold the
+    same),
     both readers' text of Note A's PDF, Summit's
     company table and Agent 3's client file (the stage owners). `lookup` is
     the read-only project read in MySys, Agent 3's Tasks read included:
@@ -100,8 +102,10 @@ def decide(
     title_company, title_po = title_parts(note.title)
     if not title_po or reading.po_number != title_po:
         return _skip(SkipReason.PO_MISMATCH)
-    # Note B's client ref as the job paired it and as its title reads now
-    # (10.5's Note B title rule, SPEC.md -> Agent 3, Two Notes per job).
+    # Note B's client ref as the job paired it and as its list title reads
+    # (10.5's Note B title rule, SPEC.md -> Agent 3, Two Notes per job): the
+    # same list read, so this proves the decision got the paired Note B, not
+    # that its window agrees (decisions, 7 Dec 2026, PR 252 review, Nit 1).
     if not client_ref or title_client_ref(request.title) != client_ref:
         return _skip(SkipReason.PO_MISMATCH)
     if reading.po_number.split("/")[0] != client_ref:
