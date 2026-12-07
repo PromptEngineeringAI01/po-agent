@@ -3,7 +3,7 @@ output: `uv run scripts/advisor.py <subcommand>`.
 
 The advisor only orchestrates; redoing these by hand (gh calls, the
 mechanical half of /verify-pr, the alert watch, the tag commands) filled its
-context. Every subcommand prints at most 40 plain lines (`verify`: 8).
+context. Every subcommand prints at most 40 plain lines (`verify`: 9).
 
 - `state`: print `private/advisor/state.md` (bullets `- **Label:** text`).
   `state set "<Label>" "<text>"` replaces that bullet (and its indented
@@ -20,9 +20,11 @@ context. Every subcommand prints at most 40 plain lines (`verify`: 8).
   but `--quiet-types` (default MORE_PAGES).
 - `verify <N> [--wait]`: the mechanical half of /verify-pr, read-only: PR open
   on main, its commits and files, `verify_pr.py`, `risk.py`, guard/hooks/CI
-  files (Joey merges those), the `check` job on the head commit (`--wait`: up
-  to 25 min), mergeable. The last line is the pinned merge command or why
-  not. It never merges.
+  files (Joey merges those), a `local check: REQUIRED` line when it touches
+  `pyproject.toml`, `uv.lock`, `scripts/check.py` or `.github/workflows/` (CI
+  alone can't vouch for those; /verify-pr step 5), the `check` job on the head
+  commit (`--wait`: up to 25 min), mergeable. The last line is the pinned
+  merge command or why not. It never merges.
 - `tag-cmds [<sha>]` (default origin/main): if the commit is on origin/main
   and its main `check` job passed, Joey's three laptop lines that move the
   `production` tag (docs/macmini-setup.md, Moving the production tag). It
@@ -75,6 +77,10 @@ COMMIT_TYPE = re.compile(r"^([a-z]+)(?:\([^)]*\))?!?:")
 JOEY_FILES = ("src/po_agent/mysys/guard.py", "scripts/guard_check.py")
 JOEY_PREFIXES = (".claude/hooks/", ".github/workflows/")
 JOEY_GLOBS = (".claude/settings*.json",)
+
+# CI alone can't vouch for these: /verify-pr step 5 runs the check locally.
+LOCAL_CHECK_FILES = ("pyproject.toml", "uv.lock", "scripts/check.py")
+LOCAL_CHECK_PREFIXES = (".github/workflows/",)
 
 PENDING = {"none yet", "queued", "in_progress", "waiting", "pending", "requested"}
 
@@ -391,6 +397,14 @@ def joey_only(paths: Iterable[str]) -> list[str]:
     ]
 
 
+def local_check_only(paths: Iterable[str]) -> list[str]:
+    """The changed paths that need a local check besides CI: the check
+    script, CI and the dependencies."""
+    return [
+        p for p in paths if p in LOCAL_CHECK_FILES or p.startswith(LOCAL_CHECK_PREFIXES)
+    ]
+
+
 def merge_line(number: int, sha: str) -> str:
     return f"gh pr merge {number} --merge --match-head-commit {sha}"
 
@@ -535,6 +549,10 @@ def cmd_verify(
         )
     else:
         lines.append(f"files: {len(paths)} changed; Joey merges: no")
+    local = local_check_only(paths)
+    if local:
+        named = ", ".join(local)
+        lines.append(f"local check: REQUIRED ({named}); CI alone is not enough"[:200])
 
     status = check_job(runner, sha, "pull_request")
     waited = 0

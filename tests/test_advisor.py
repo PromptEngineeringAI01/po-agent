@@ -459,9 +459,10 @@ def test_verify_ready_ends_with_the_pinned_merge_line(adv, tmp_path, capsys):
     fake = verify_fake()
     assert run(adv, ["verify", "290"], tmp_path, runner=fake) == 0
     lines = capsys.readouterr().out.splitlines()
-    assert len(lines) <= 8
+    assert len(lines) <= 9
     assert lines[-1] == f"gh pr merge 290 --merge --match-head-commit {SHA}"
     assert lines[0] == "PR #290 OPEN base main head 0123456789ab: feat: advisor script"
+    assert "local check: REQUIRED (pyproject.toml); CI alone is not enough" in lines
     assert "commits: 2 (0123456 test 1f, 89abcde feat 2f)" in lines
     assert "verify_pr: 0 fail, 0 warn" in lines
     assert "risk: medium (scripts/advisor.py)" in lines
@@ -504,13 +505,35 @@ def test_verify_guard_or_ci_change_is_joeys(adv, tmp_path, capsys):
     fake = verify_fake(files=FILES + ".github/workflows/check.yml\n")
     assert run(adv, ["verify", "290"], tmp_path, runner=fake) == 1
     lines = capsys.readouterr().out.splitlines()
-    assert len(lines) <= 8
+    assert len(lines) <= 9
     assert (
         "files: 4 changed; JOEY MERGES (guard/hooks/CI): .github/workflows/check.yml"
         in lines
     )
     assert lines[-1] == "not mergeable here: touches guard/hooks/CI, Joey merges"
     no_merge(fake)
+
+
+@pytest.mark.parametrize(
+    "path",
+    ("pyproject.toml", "uv.lock", "scripts/check.py", ".github/workflows/check.yml"),
+)
+def test_verify_says_a_local_check_is_required(adv, tmp_path, capsys, path):
+    fake = verify_fake(files=f"src/po_agent/b1/booker.py\n{path}\n")
+    run(adv, ["verify", "290"], tmp_path, runner=fake)
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) <= 9
+    assert f"local check: REQUIRED ({path}); CI alone is not enough" in lines
+    no_merge(fake)
+
+
+def test_verify_ordinary_change_needs_no_local_check(adv, tmp_path, capsys):
+    fake = verify_fake(files="src/po_agent/b1/booker.py\ntests/test_booker.py\n")
+    assert run(adv, ["verify", "290"], tmp_path, runner=fake) == 0
+    lines = capsys.readouterr().out.splitlines()
+    assert len(lines) <= 8
+    assert not any(line.startswith("local check") for line in lines)
+    assert lines[-1] == f"gh pr merge 290 --merge --match-head-commit {SHA}"
 
 
 def test_verify_pr_fail_blocks(adv, tmp_path, capsys):
