@@ -160,6 +160,28 @@ def test_a_live_cell_naming_a_second_po_is_not_eligible(title_no, other_no):
     assert eligible_internal_no(row, "live-b1-title", POOL) is None
 
 
+@given(any_internal_nos, FILLER, st.text(max_size=30), RULES)
+def test_the_pool_search_never_hides_an_eligible_note(internal_no, after, noise, rule):
+    """decisions, 7 Dec 2026: live's Note Pool search (`pool_search`) only
+    narrows the list. Every cell step 0 takes holds the search text, so a
+    substring search can't hide an eligible Note. The test rule searches
+    nothing."""
+    search = decision.pool_search(rule)
+    if rule == "test-body-filename":
+        assert search is None
+        return
+    assert search == "/048"
+    cells = (
+        eligible_cell(rule, internal_no, "", "", after),
+        f"[B1 Homes] Order {internal_no}{noise}",
+        noise,
+    )
+    for cell in cells:
+        row = NotePoolRow(note_id="1", subject_note=cell, project="---", assignee=POOL)
+        if eligible_internal_no(row, rule, POOL) is not None:
+            assert search in cell
+
+
 # C3: the project match (SPEC -> Project search)
 
 

@@ -16,6 +16,7 @@ from po_agent.b1.models import B1Proceed, DeterministicReading, Reading
 from po_agent.core.models import (
     CompactionTask,
     MySysLookup,
+    NotePoolFilters,
     NoteSnapshot,
     Proceed,
     SearchRow,
@@ -325,3 +326,12 @@ def test_only_a_client_package_s_decision_py_may_build_one(
     path: str, allowed: bool
 ) -> None:
     assert bool(DECISION_ENGINE.fullmatch(path)) is allowed
+
+
+def test_a_note_pool_search_is_none_or_text() -> None:
+    # decisions, 7 Dec 2026: an empty search would read as "no search" in
+    # the box's read-back; None is the only "no search".
+    assert NotePoolFilters(locked="Locked").search is None
+    assert NotePoolFilters(locked="Locked", search="/048").search == "/048"
+    with pytest.raises(ValidationError):
+        NotePoolFilters(locked="Locked", search="")

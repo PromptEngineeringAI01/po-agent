@@ -239,6 +239,8 @@ class FakeMySys:
             ("set_locked_filter", filters.locked),
         )
         self._acted(guard, *(action for action, value in chosen if value))
+        if filters.search is not None:  # B1 on live: fill, then Refresh (row 27)
+            self._acted(guard, "search_note_pool", "refresh_note_pool")
 
     def read_note_pool(self, guard, panel, *, with_source=False):
         # Page 1 of `pool_pages`, as the footer "Page 1 of N" tells (screen-map

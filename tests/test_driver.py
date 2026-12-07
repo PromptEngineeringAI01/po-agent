@@ -90,6 +90,8 @@ def note_pool_page(
     pages: int = 1,
     total: int | None = None,
     reverts: str | None = None,
+    clears_search: bool = False,
+    reverts_on_search: str | None = None,
 ) -> str:
     """The panel after a fresh login (defaults) unless told otherwise.
 
@@ -98,6 +100,10 @@ def note_pool_page(
     reverts: a filter whose choice doesn't stick (it reads its default again
     after the list reloads). A row's sixth value is its Source cell (the
     sender), its seventh the mailbox the Source filter lists it under.
+    A reload lists only the rows whose ID or Subject/Note holds the
+    Search/filter text, any case. clears_search: a reload empties the box.
+    reverts_on_search: a filter that reads its default again after a reload
+    with text in Search/filter.
     """
     chosen = {**DEFAULTS, **(filters or {})}
     selects = "".join(select(name, chosen[name]) for name in FILTERS)
@@ -108,6 +114,8 @@ def note_pool_page(
             "pages": pages,
             "total": total,
             "reverts": reverts,
+            "clears_search": clears_search,
+            "reverts_on_search": reverts_on_search,
         }
     )
     headers = "".join(
@@ -157,7 +165,9 @@ function shown() {{
   const pool = value('filter_allocation_pool_id');
   const lock = value('filter_lock_status');
   const source = value('filter_source');
+  const search = document.querySelector('input[aria-label="Search/filter"]').value.toLowerCase();
   return CONFIG.rows.filter(r =>
+    (search === '' || r[0].includes(search) || r[3].toLowerCase().includes(search)) &&
     (user === 'All Users' || r[1] === user) &&
     (pool === 'All Pools' || r[1] === pool) &&
     (source === 'All Sources' || r[6] === source) &&
@@ -185,6 +195,9 @@ function render() {{
 }}
 function reload() {{
   if (CONFIG.reverts) document.querySelector('select[name=' + CONFIG.reverts + ']').selectedIndex = 0;
+  const box = document.querySelector('input[aria-label="Search/filter"]');
+  if (CONFIG.reverts_on_search && box.value) document.querySelector('select[name=' + CONFIG.reverts_on_search + ']').selectedIndex = 0;
+  if (CONFIG.clears_search) box.value = '';
   document.getElementById('footer').hidden = true;
   document.querySelector('tbody').innerHTML = '';
   setTimeout(render, 300);
@@ -308,6 +321,73 @@ def test_text_left_in_search_filter_is_an_unexpected_screen(page, guard):
         driver.set_note_pool_filters(guard, panel, note_pool_filters(POOL))
 
     assert "300001" not in str(caught.value)
+
+
+# --- B1's live search: /048 in Search/filter (decisions, 7 Dec 2026) -----------
+
+
+def b1_live() -> NotePoolFilters:
+    return NotePoolFilters(pool=POOL, locked="Locked", search="/048")
+
+
+def search_box(panel):
+    return panel.get_by_role("textbox", name="Search/filter", exact=True)
+
+
+def test_the_search_is_filled_after_the_filters_then_refreshed(page, guard):
+    panel = panel_of(page, note_pool_page())
+
+    driver.set_note_pool_filters(guard, panel, b1_live())
+
+    assert actions(guard) == [
+        "set_pool_filter",
+        "set_locked_filter",
+        "search_note_pool",
+        "refresh_note_pool",
+    ]
+    assert search_box(panel).input_value() == "/048"
+    listing = driver.read_note_pool(guard, panel)
+    assert [row.note_id for row in listing.rows] == ["300003"]
+
+
+def test_a_search_that_matches_nothing_reads_an_empty_list(page, guard):
+    panel = panel_of(page, note_pool_page(rows=ROWS[1:]))
+
+    driver.set_note_pool_filters(guard, panel, b1_live())
+
+    listing = driver.read_note_pool(guard, panel)
+    assert (listing.rows, listing.total, listing.pages) == ((), 0, 1)
+
+
+def test_text_already_in_search_filter_stops_before_the_search(page, guard):
+    # A fresh login empties the box (row 27): text there is unexpected, even
+    # the search's own.
+    panel = panel_of(page, note_pool_page(search="/048"))
+
+    with pytest.raises(UnexpectedScreen):
+        driver.set_note_pool_filters(guard, panel, b1_live())
+
+    assert "search_note_pool" not in actions(guard)
+
+
+def test_a_search_the_box_does_not_keep_is_an_unexpected_screen(page, guard):
+    # The box must read the search back before any row is read: a list the
+    # search didn't narrow is never read as if it had.
+    panel = panel_of(page, note_pool_page(clears_search=True))
+
+    with pytest.raises(UnexpectedScreen) as caught:
+        driver.set_note_pool_filters(guard, panel, b1_live())
+
+    assert "/048" not in str(caught.value)
+
+
+def test_a_filter_lost_with_the_search_is_an_unexpected_screen(page, guard):
+    panel = panel_of(
+        page, note_pool_page(reverts_on_search="filter_allocation_pool_id")
+    )
+
+    with pytest.raises(UnexpectedScreen):
+        driver.set_note_pool_filters(guard, panel, b1_live())
 
 
 # --- Summit's filters and the Source column (task 9.11) --------------------------
