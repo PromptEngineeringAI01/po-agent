@@ -62,9 +62,19 @@ _LIVE_PO = re.compile(
 )
 
 
-def note_pool_filters(pool_name: str) -> NotePoolFilters:
-    """B1's Note Pool filters: the profile's pool, Locked."""
-    return NotePoolFilters(pool=pool_name, locked=LOCKED)
+def note_pool_filters(pool_name: str, search: str | None = None) -> NotePoolFilters:
+    """B1's Note Pool filters: the profile's pool, Locked, and `search` in
+    Search/filter (`pool_search`), None: the box stays empty."""
+    return NotePoolFilters(pool=pool_name, locked=LOCKED, search=search)
+
+
+def pool_search(rule: TitleRule) -> str | None:
+    """The Note Pool search for the profile's title rule (decisions, 7 Dec
+    2026). Live: /048, which every title _LIVE_TITLE matches holds, so the
+    list only narrows (the /023 and /025 Notes of the same orders leave it)
+    and step 0 still decides on what is left. Test: None, since its rule
+    reads the body's <n>_048.pdf, which /048 would hide."""
+    return "/048" if rule == "live-b1-title" else None
 
 
 def body_rule(file_name: str) -> re.Pattern[str]:

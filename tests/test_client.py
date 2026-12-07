@@ -23,6 +23,7 @@ import pytest
 from po_agent.b1.client import B1Client
 from po_agent.core.client import Client, EligibleNote
 from po_agent.core.config import CONFIG_DIR, load_config, parse_client
+from po_agent.core.models import NotePoolFilters
 from po_agent.summit.client import SummitClient
 
 # The plan's list (9.4) of what the run loop asks a client, one member per
@@ -73,6 +74,18 @@ def test_summit_s_w2_documents_type_is_its_client_file_s() -> None:
     # SPEC.md -> config shape: project_document_type = "Client Documents"
     # (S4, confirmed in S.0; task 9.14).
     assert summit().document_type() == "Client Documents"
+
+
+def test_b1_searches_its_pool_for_048_on_live_only() -> None:
+    # decisions, 7 Dec 2026: on live, Search/filter holds /048, so the list
+    # is narrowed before step 0; the test site's rule reads the body's file
+    # name (<n>_048.pdf), which /048 would hide, so it searches nothing.
+    live = B1Client(load_config("live", CONFIG_DIR)).filters()
+    test = B1Client(load_config("test", CONFIG_DIR)).filters()
+
+    assert live == NotePoolFilters(pool=live.pool, locked="Locked", search="/048")
+    assert test == NotePoolFilters(pool="Agent Pool", locked="Locked")
+    assert test.search is None
 
 
 def test_b1_s_values_come_from_its_site_profile() -> None:

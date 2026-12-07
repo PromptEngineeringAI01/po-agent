@@ -211,7 +211,11 @@ def set_note_pool_filters(
     say (a filter it leaves None stays at its default), each read back;
     every other filter at its default and every textbox empty. B1 sets its
     pool and Locked; Summit Source and Unlocked (task 9.11), Source opened
-    first when its option isn't there yet (`_load_source_options`)."""
+    first when its option isn't there yet (`_load_source_options`). Then,
+    with `filters.search` (B1 on live, decisions, 7 Dec 2026), the search
+    (`_search_list`) and a second read-back: Search/filter must read the
+    search, every other textbox empty, every filter still as set; else
+    UnexpectedScreen before any row is read."""
     wanted: dict[str, str] = {LOCK_FILTER: filters.locked}
     if filters.pool is not None:
         _set_filter(guard, panel, "set_pool_filter", POOL_FILTER, filters.pool)
@@ -222,6 +226,9 @@ def set_note_pool_filters(
         wanted[SOURCE_FILTER] = filters.source
     _set_filter(guard, panel, "set_locked_filter", LOCK_FILTER, filters.locked)
     _check_filters(panel, {**FILTER_DEFAULTS, **wanted})
+    if filters.search is not None:
+        _search_list(guard, panel, filters.search)
+        _check_filters(panel, {**FILTER_DEFAULTS, **wanted}, filters.search)
 
 
 def read_agent_notes(guard: ActionGuard, panel: Locator, agent: str) -> NotePoolList:
@@ -362,13 +369,21 @@ def _read_my_notes_list(panel: Locator) -> NotePoolList:
     return NotePoolList(rows=tuple(read), total=total, pages=pages)
 
 
-def _check_filters(panel: Locator, wanted: dict[str, str]) -> None:
+def _check_filters(
+    panel: Locator, wanted: dict[str, str], search: str | None = None
+) -> None:
+    """Each filter in `wanted` reads its label; Search/filter reads `search`
+    (None: empty) and every other textbox is empty."""
     try:
         for name, label in wanted.items():
             if _chosen(panel, name) != label:
                 raise UnexpectedScreen("Note Pool filter not as expected", field=name)
-        if any(box.input_value() for box in panel.get_by_role("textbox").all()):
-            raise UnexpectedScreen("Note Pool text filter not empty")
+        texts = [box.input_value() for box in panel.get_by_role("textbox").all()]
+        if search is None:
+            if any(texts):
+                raise UnexpectedScreen("Note Pool text filter not empty")
+        elif _search_box(panel).input_value() != search or sum(map(bool, texts)) != 1:
+            raise UnexpectedScreen("Note Pool search not as expected")
         no_company = panel.get_by_role(
             "checkbox", name="Filter No Company Note", exact=True
         )
@@ -676,8 +691,19 @@ def search_note(
     leave_menu(guard, page)
     _set_filter(guard, panel, "set_pool_filter", POOL_FILTER, ALL_POOLS)
     _set_filter(guard, panel, "set_locked_filter", LOCK_FILTER, ALL_LOCKED)
-    search = panel.get_by_role("textbox", name="Search/filter", exact=True)
-    guard.act("search_note_pool", panel, search, note_id)
+    _search_list(guard, panel, note_id)
+    return panel, read_note_pool(guard, panel)
+
+
+def _search_box(panel: Locator) -> Locator:
+    return panel.get_by_role("textbox", name="Search/filter", exact=True)
+
+
+def _search_list(guard: ActionGuard, panel: Locator, text: str) -> None:
+    """`text` into Search/filter, then the panel's Refresh, which also moves
+    focus off the box (the search runs only then: row 27), and the list
+    reloaded."""
+    guard.act("search_note_pool", panel, _search_box(panel), text)
     try:
         before = _first_row(panel)
     except PlaywrightError:
@@ -685,7 +711,6 @@ def search_note(
     refresh = panel.get_by_role("button", name="Refresh", exact=True)
     wait.retry_opening(guard, "refresh_note_pool", panel, refresh)
     wait_for_list(panel, before)
-    return panel, read_note_pool(guard, panel)
 
 
 def find_note_again(

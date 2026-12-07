@@ -225,11 +225,14 @@ class NotePoolFilters(Frozen):
     other filter stays at its default (screen-map rows 01, 27). A client
     value (ADR-003 decision 3): `mysys/` holds none. B1 sets its pool;
     Summit sets Source and leaves Assigned Pool at its default (task 9.11).
-    With `source` set, the run's read takes the Source column too."""
+    With `source` set, the run's read takes the Source column too. `search`:
+    text typed into Search/filter after the filters, read back before any
+    row (B1 on live: /048; decisions, 7 Dec 2026)."""
 
     pool: str | None = Field(None, min_length=1)  # Assigned Pool; None: default
     source: str | None = Field(None, min_length=1)  # Source; None: default
     locked: Literal["Locked", "Unlocked"]  # Locked/Unlocked
+    search: str | None = Field(None, min_length=1)  # Search/filter; None: empty
 
 
 class Skip(Frozen):
