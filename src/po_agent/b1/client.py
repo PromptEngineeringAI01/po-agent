@@ -41,7 +41,9 @@ class B1Client:
     config: Config
 
     def filters(self) -> NotePoolFilters:
-        return decision.note_pool_filters(self.config.pool_name)
+        return decision.note_pool_filters(
+            self.config.pool_name, decision.pool_search(self.config.title_rule)
+        )
 
     def eligible(self, rows: Sequence[NotePoolRow]) -> tuple[EligibleNote, ...]:
         return eligible_notes(rows, self.config.title_rule, self.config.pool_name)
