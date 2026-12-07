@@ -69,7 +69,7 @@ After `tasks/plan.md` is approved (the freeze point), add a dated entry here for
 ## 7 Dec 2026 - B1 pool look with the Agent 1 account (Joey, 7 Dec 2026; a one-off exception to the read-only look's account; the standing rule is unchanged)
 
 - **Why:** the read-only look at B1's Note Pool (the MORE_PAGES cause) could not use `AgentReadOnly`: that account has no Note Pool menu.
-- **What Joey decided:** that look used the Agent 1 account (B1's agent account) instead, in the laptop's built-in pane, signed in by Joey; Claude only read, as the read-only look's other rules say (no button that saves or writes, no filter or select, nothing in Must never #2, no password).
+- **What Joey decided:** that look used the Agent 1 account (B1's agent account) instead, in the laptop's built-in pane, signed in by Joey (Claude never types a password).
 - **Data:** what it read stays in `private/captures/live/b1-pool-2026-12-07/pool.md` (laptop only, never committed); this entry, the PR and messages name only the path and counts.
 - **Scope, safe side:** this one look only. `SPEC.md` -> Live site, Read-only look still names `AgentReadOnly` and "any other account" as never; another look on the Agent 1 account needs Joey's word again. Loosens Must never #3 for that one look, as Joey decided; nothing in code or hooks changes.
 
@@ -81,7 +81,7 @@ After `tasks/plan.md` is approved (the freeze point), add a dated entry here for
 - **Unchanged:** step 0 (`_LIVE_TITLE`, Project `---`, Assignee the pool) runs on every listed row; the paging check runs on the narrowed list (a second page is still `ALERT MORE_PAGES`); the box must still read empty before the search (text already there stops the run). The test site, Summit and Agent 3 search nothing.
 - **Safe side:** a miss (the search hiding a `/048` Note) only books less; an over-match (the search also matching a Note's body, not mapped) is left untouched by step 0. Every title `_LIVE_TITLE` matches holds `/048` (a property test pins it).
 - **Assumption (not provable offline):** live's search is a substring match on the Subject/Note cell or wider, as Joey's look showed. If not, the box still reads `/048`, fewer rows are listed and fewer Notes are booked, never more.
-- **Carried in:** `SPEC.md` -> Deferred to v1 (Note Pool paging), MySys screen rules -> Guard additions (Allowlist) and Note Pool (Filters); `docs/screen-map.md` row 27. Tests: `tests/test_driver.py` (the fake panel narrows by its Search/filter text), `tests/test_client.py`, `tests/test_models.py`, `tests/properties/test_prop_decision.py`, and the run fake `tests/fakes/mysys.py` records the two actions. Proof: the first live B1 run after the `production` tag moves (its "note pool read" line lists the narrowed rows).
+- **Carried in:** `SPEC.md` -> Deferred to v1 (Note Pool paging), MySys screen rules -> Guard additions (Allowlist) and Note Pool (Filters); `docs/ops-runbook.md` MORE_PAGES; `docs/screen-map.md` row 27. Tests: `tests/test_driver.py` (the fake panel narrows by its Search/filter text), `tests/test_client.py`, `tests/test_models.py`, `tests/properties/test_prop_decision.py`, and the run fake `tests/fakes/mysys.py` records the two actions. Proof: the first live B1 run after the `production` tag moves (its "note pool read" line lists the narrowed rows).
 
 ## 6 Dec 2026 - W2 Documents: the task's own Client Documents block when the project tab shows nothing (issue 268; Joey approved the pass path on 4 Dec 2026; loosens the W2 document check by one new pass path)
 
