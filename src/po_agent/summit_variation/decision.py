@@ -75,7 +75,8 @@ def decide(
 ) -> Skip | VariationProceed:
     """SPEC's Agent 3 decision table in order on Note A's window as read
     (`note`, its title too), Note B's (`request`, its title too) and its
-    client ref (the job's list read, 10.5; its title must hold the same),
+    client ref (the job's list read, 10.5; its title, the same list read,
+    must hold the same: the window's title is not read again),
     both readers' text of Note A's PDF, Summit's
     company table and Agent 3's client file (the stage owners). `lookup` is
     the read-only project read in MySys, Agent 3's Tasks read included:
@@ -100,8 +101,10 @@ def decide(
     title_company, title_po = title_parts(note.title)
     if not title_po or reading.po_number != title_po:
         return _skip(SkipReason.PO_MISMATCH)
-    # Note B's client ref as the job paired it and as its title reads now
-    # (10.5's Note B title rule, SPEC.md -> Agent 3, Two Notes per job).
+    # Note B's client ref as the job paired it and as Note B's title holds it
+    # (10.5's Note B title rule, SPEC.md -> Agent 3, Two Notes per job). The
+    # title is the list's, as the pairing read it: this proves `request` is
+    # the paired Note B, not that its window agrees (PR 252 review, Nit 1).
     if not client_ref or title_client_ref(request.title) != client_ref:
         return _skip(SkipReason.PO_MISMATCH)
     if reading.po_number.split("/")[0] != client_ref:

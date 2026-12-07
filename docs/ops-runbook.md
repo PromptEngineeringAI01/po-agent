@@ -83,7 +83,7 @@ It only reads: `runs.log`, the job plists in `~/Library/LaunchAgents` (the repo'
 |---|---|
 | `launchd job:` | `loaded`, `NOT loaded` (load it: 3.2) or `unknown` (`launchctl` couldn't tell) |
 | `last run:` | the newest run in `runs.log`: its start, exit code and `booked` / `skipped` / `partial` from its `RUN_SUMMARY`; or `setup failed (<step>)`, `killed at the time limit`, `not run (enabled = false on main)`, `running since <time>` (a run still going, up to 30 minutes; a first run after a tag move can take longer to set up, so a `no RUN_SUMMARY` that clears within minutes is that), `no RUN_SUMMARY` |
-| `slots today:` / `missed:` | today's scheduled starts from the plist that are due (10 minutes past each), how many have a `run live` in `runs.log` starting within 10 minutes of them (a run by hand on the test site, or a spike, doesn't count), and the ones that don't |
+| `slots today:` / `missed:` | today's scheduled starts from the plist that are due (10 minutes past each), how many have a `run live` in `runs.log` starting within 10 minutes of them (a run by hand on the test site, or a spike, doesn't count), and the ones that don't. A job that is `NOT loaded` shows `not scheduled (job not loaded)` and no missed slots. After you unload a job and load it again, add `--since HH:MM` (the time you loaded it) so the slots before it don't show as missed: `uv run --no-sync scripts/macmini_status.py --since 09:30` (it applies to every client's slots; launchd doesn't say when a job was loaded) |
 | `runs today:` | today's runs, how many ended with a non-zero exit, and how many ended without a `RUN_SUMMARY` (a crash: the wrapper opened an alert issue with its exit code) |
 | `alerts today:` | today's `ALERT` kinds with counts (kind only: find each in section 4) |
 | `notes today:` | today's `NOTE` outcomes with counts: `booked`, and `skipped` or `untouched` with the reason (Summit's and Agent 3's peek outcomes are `untouched`, which `RUN_SUMMARY`'s counts leave out). Outcome and reason only, never the Note |
@@ -93,7 +93,7 @@ It only reads: `runs.log`, the job plists in `~/Library/LaunchAgents` (the repo'
 
 The last line is `overall: OK` (exit 0) or `overall: ATTENTION (<clients>)` (exit 1). An ATTENTION stays for the rest of the day once a run alerted or failed, even after you dealt with it; tomorrow starts clean. It never prints a Note ID, PO number or detail: for those, `runs.log` and the trace as in section 2. A missed slot with the job loaded: see "`poagent` logged out, or an admin session left on" and "Missed heartbeat" in section 4.
 
-**Until go-live step V.5** loads Agent 3's job, `summit_variation` shows `launchd job:  NOT loaded` and `ATTENTION - job not loaded` (also `no run found` until its first run by hand), so the last line reads `overall: ATTENTION (summit_variation)`, exit 1: expected. Read the other clients' rows.
+**Until go-live step V.5** loads Agent 3's job, `summit_variation` shows `launchd job:  NOT loaded` and `ATTENTION - job not loaded` (also `no run found` until its first run by hand), so the last line reads `overall: ATTENTION (summit_variation)`, exit 1: expected. Its slots read `not scheduled (job not loaded)`. Once you have run it by hand, `last run:` shows that run and its exit code, and a non-zero one adds `last run exit <n>`: with `NOT loaded`, also expected before V.5. Read the other clients' rows.
 
 A new client is one row in the command's client table (`scripts/macmini_status.py`, `CLIENTS`) plus its plist.
 

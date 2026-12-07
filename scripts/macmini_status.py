@@ -9,7 +9,10 @@ For each client in CLIENTS it prints:
 - its last run in runs.log: time, exit code and the booked / skipped /
   partial counts from its RUN_SUMMARY, or what the wrapper said instead;
 - today's slots from its launchd plist (~/Library/LaunchAgents, else the
-  repo's scripts/ copy) against the runs found, and the slots missed;
+  repo's scripts/ copy) against the runs found, and the slots missed; a job
+  that is not loaded has no slots ("not scheduled"), and `--since HH:MM`
+  leaves out today's slots before that time (after a job was loaded again:
+  launchd doesn't say when a job was loaded);
 - today's runs, non-zero exits, ALERT kinds and wrapper warnings;
 - today's NOTE outcomes by outcome and reason (Summit's `untouched` peek
   outcomes are not in RUN_SUMMARY's counts), and any skip or untouched
@@ -311,14 +314,27 @@ def _stamp(when: datetime) -> str:
     return when.strftime("%Y-%m-%d %H:%M")
 
 
+def since_time(text: str) -> time:
+    """`--since`'s value: exactly HH:MM, 00:00 to 23:59."""
+    if not re.fullmatch(r"[0-9]{2}:[0-9]{2}", text):
+        raise argparse.ArgumentTypeError("not HH:MM")
+    try:
+        return time(int(text[:2]), int(text[3:]))
+    except ValueError as error:
+        raise argparse.ArgumentTypeError("not HH:MM") from error
+
+
 def client_report(
     client: Client,
     runs: list[Run],
     now: datetime,
     plist_dir: Path,
     job_loaded: Callable[[str], bool | None],
+    since: time | None = None,
 ) -> tuple[list[str], list[str]]:
-    """The client's lines and its reasons for ATTENTION (fixed phrases)."""
+    """The client's lines and its reasons for ATTENTION (fixed phrases).
+    A job launchd says is not loaded has no slots; `since`: today's slots
+    before it are not counted."""
     lines: list[str] = []
     reasons: list[str] = []
 
@@ -368,6 +384,13 @@ def client_report(
     if not plist.exists():
         plist = REPO_PLISTS / f"{client.label}.plist"
         source = ", schedule from the repo copy"
+    if since is not None:
+        source += f", counted from {since:%H:%M} (--since)"
+    if loaded is False:
+        # launchd starts nothing for a job it doesn't hold: no slot is due.
+        lines.append("slots today:  not scheduled (job not loaded)")
+        lines.append("missed:       none")
+        return _today_lines(lines, reasons, today_runs, now)
     try:
         slots = slots_on(plist, today)
     except ScheduleError:
@@ -378,7 +401,7 @@ def client_report(
         due, missed = 0, []
         for slot in slots:
             at = datetime.combine(today, slot, now.tzinfo)
-            if now < at + SLOT_WINDOW:
+            if now < at + SLOT_WINDOW or (since is not None and slot < since):
                 continue
             due += 1
             if not any(
@@ -398,7 +421,13 @@ def client_report(
         lines.append(f"missed:       {', '.join(missed) or 'none'}")
         if missed:
             reasons.append("missed " + ", ".join(missed))
+    return _today_lines(lines, reasons, today_runs, now)
 
+
+def _today_lines(
+    lines: list[str], reasons: list[str], today_runs: list[Run], now: datetime
+) -> tuple[list[str], list[str]]:
+    """Today's runs, alerts, notes and wrapper warnings, then the status."""
     failed = sum(1 for r in today_runs if r.exit_code() not in (0, None))
     # Ended without a summary or a wrapper end line (a hard crash): the
     # wrapper alerted on its exit code, which runs.log doesn't hold.
@@ -463,6 +492,12 @@ def main(
     parser.add_argument(
         "--plist-dir", type=Path, default=LAUNCH_AGENTS, help="where the job plists are"
     )
+    parser.add_argument(
+        "--since",
+        type=since_time,
+        metavar="HH:MM",
+        help="leave out today's slots before HH:MM (a job loaded again then)",
+    )
     args = parser.parse_args(argv)
     now = now or datetime.now().astimezone()
 
@@ -480,7 +515,7 @@ def main(
     attention = []
     for client in clients:
         lines, reasons = client_report(
-            client, runs[client.name], now, args.plist_dir, job_loaded
+            client, runs[client.name], now, args.plist_dir, job_loaded, args.since
         )
         print(client.name)
         for line in lines:
