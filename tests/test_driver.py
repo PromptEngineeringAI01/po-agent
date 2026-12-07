@@ -92,6 +92,7 @@ def note_pool_page(
     reverts: str | None = None,
     clears_search: bool = False,
     reverts_on_search: str | None = None,
+    fills_company_on_search: bool = False,
 ) -> str:
     """The panel after a fresh login (defaults) unless told otherwise.
 
@@ -103,7 +104,8 @@ def note_pool_page(
     A reload lists only the rows whose ID or Subject/Note holds the
     Search/filter text, any case. clears_search: a reload empties the box.
     reverts_on_search: a filter that reads its default again after a reload
-    with text in Search/filter.
+    with text in Search/filter. fills_company_on_search: such a reload puts
+    text into the Company box too.
     """
     chosen = {**DEFAULTS, **(filters or {})}
     selects = "".join(select(name, chosen[name]) for name in FILTERS)
@@ -116,6 +118,7 @@ def note_pool_page(
             "reverts": reverts,
             "clears_search": clears_search,
             "reverts_on_search": reverts_on_search,
+            "fills_company_on_search": fills_company_on_search,
         }
     )
     headers = "".join(
@@ -197,6 +200,7 @@ function reload() {{
   if (CONFIG.reverts) document.querySelector('select[name=' + CONFIG.reverts + ']').selectedIndex = 0;
   const box = document.querySelector('input[aria-label="Search/filter"]');
   if (CONFIG.reverts_on_search && box.value) document.querySelector('select[name=' + CONFIG.reverts_on_search + ']').selectedIndex = 0;
+  if (CONFIG.fills_company_on_search && box.value) document.querySelector('input[aria-label="Select..."]').value = 'Fake Company';
   if (CONFIG.clears_search) box.value = '';
   document.getElementById('footer').hidden = true;
   document.querySelector('tbody').innerHTML = '';
@@ -385,6 +389,13 @@ def test_a_filter_lost_with_the_search_is_an_unexpected_screen(page, guard):
     panel = panel_of(
         page, note_pool_page(reverts_on_search="filter_allocation_pool_id")
     )
+
+    with pytest.raises(UnexpectedScreen):
+        driver.set_note_pool_filters(guard, panel, b1_live())
+
+
+def test_text_in_another_box_after_the_search_is_an_unexpected_screen(page, guard):
+    panel = panel_of(page, note_pool_page(fills_company_on_search=True))
 
     with pytest.raises(UnexpectedScreen):
         driver.set_note_pool_filters(guard, panel, b1_live())
