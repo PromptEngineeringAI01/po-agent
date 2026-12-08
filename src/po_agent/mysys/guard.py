@@ -155,6 +155,14 @@ HOLD_HEADING = re.compile(r"^Hold Task\b")
 # First line of an ARIA snapshot: `- button "Assign"`, `- text: Close`.
 # https://playwright.dev/python/docs/aria-snapshots
 SNAPSHOT_HEAD = re.compile(r'- ([a-z]+)(?: "((?:[^"\\]|\\.)*)")?')
+# Playwright finds the element, then reads its ARIA snapshot in a second
+# step: an element that re-renders in between reads "" (live B1 W4, 8 Dec
+# 2026, issue 289: Choose Project's results). Only that exact "" sends vet()
+# back to its start, every check again, at most SNAPSHOT_READS reads,
+# SNAPSHOT_SETTLE_MS apart; still "", or any other unreadable snapshot:
+# NAME_UNREADABLE (decisions, 8 Dec 2026).
+SNAPSHOT_READS = 3
+SNAPSHOT_SETTLE_MS = 250
 HANDLE_TIMEOUT_MS = 2000
 
 
@@ -173,6 +181,10 @@ class Refusal(StrEnum):
     HOLD_CHECKBOX = "HOLD_CHECKBOX"
     OPTION_NOT_FOUND = "OPTION_NOT_FOUND"
     WRONG_SCOPE = "WRONG_SCOPE"
+
+
+class _SnapshotEmpty(Exception):
+    """_vet() read an element's ARIA snapshot as "": vet() reads again."""
 
 
 @dataclass(frozen=True)
@@ -346,10 +358,19 @@ class ActionGuard:
         that action and the phrase "Unassigned" or "Completed Layout" on the
         stage owner reading exactly that (STAGE_OWNER_DEFAULTS); it isn't the
         Pending button;
-        it isn't a checkbox while a Hold Task window is open.
+        it isn't a checkbox while a Hold Task window is open. An element whose
+        ARIA snapshot reads "" is vetted again from the start
+        (SNAPSHOT_READS).
         """
         try:
-            return self._vet(action, scope, target, value)
+            for read in range(SNAPSHOT_READS):
+                if read:
+                    scope.page.wait_for_timeout(SNAPSHOT_SETTLE_MS)
+                try:
+                    return self._vet(action, scope, target, value)
+                except _SnapshotEmpty:
+                    continue
+            return Refused(Refusal.NAME_UNREADABLE)
         except PlaywrightError:
             raise UnexpectedScreen(
                 "guard could not read the page", action=action
@@ -401,7 +422,10 @@ class ActionGuard:
         # Role and accessible name from the ARIA snapshot's first line; a
         # select's options are on the lines below and are skipped (D5).
         # https://playwright.dev/python/docs/api/class-locator#locator-aria-snapshot
-        head = SNAPSHOT_HEAD.match(resolved.aria_snapshot())
+        snapshot = resolved.aria_snapshot()
+        if snapshot == "":
+            raise _SnapshotEmpty
+        head = SNAPSHOT_HEAD.match(snapshot)
         if head is None:
             return Refused(Refusal.NAME_UNREADABLE)
         role, name = head.group(1), head.group(2) or ""
