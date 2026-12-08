@@ -23,11 +23,16 @@ Patterns, pinned on Joey's 4 sample POs as masked shapes:
   next priced row; the re-certification line is a description line of the
   `STRUCTURAL DRAWINGS` item starting `RE-CERTIFICATION`, in capitals, then
   a space or the line's end;
+- the site-report item is a priced row whose name holds the words
+  `SITE REPORT`, in capitals, as whole words (a space or the name's edge on
+  each side): `SITE REPORT`, `AMENDED SITE REPORT` (Joey's keyword rule,
+  decisions, 8 Dec 2026). In pypdf's layout the unit, 1-4 capitals, may sit
+  before the words; a run-on word the unit could hide reads on pdfplumber,
+  so the readers disagree (READERS_DISAGREE), never a false case;
 - case b: that item alone (one Variation: Residential Analysis); case a:
-  that item and one site-report item, named exactly `SITE REPORT` or
-  `AMENDED SITE REPORT` (decisions, 8 Dec 2026), in either order (two
-  Variations). Anything else, an item twice or both site-report names
-  included, is no case: NOT_RECERTIFICATION.
+  that item and one site-report item, in either order (two Variations).
+  Anything else, an item twice or two site-report rows included, is no
+  case: NOT_RECERTIFICATION.
 """
 
 import re
@@ -41,10 +46,6 @@ __all__ = ["Case", "VariationReading", "agreement", "check_pdf", "read", "read_t
 
 RECERTIFICATION_ITEM = "STRUCTURAL DRAWINGS"
 SITE_REPORT_ITEM = "SITE REPORT"
-AMENDED_SITE_REPORT_ITEM = "AMENDED SITE REPORT"
-# Either name is the case-a site report; exactly one such item per PO.
-SITE_REPORT_ITEMS = (SITE_REPORT_ITEM, AMENDED_SITE_REPORT_ITEM)
-_KNOWN_ITEMS = (RECERTIFICATION_ITEM, *SITE_REPORT_ITEMS)
 _DESCRIPTION = "DESCRIPTION"
 _TOTALS = ("Total:", "GST:")
 
@@ -58,6 +59,13 @@ _PLUMBER_ROW = re.compile(
 # pypdf: quantity, price and total, then the unit glued to the name.
 _PYPDF_ROW = re.compile(rf"{_QUANTITY}\s+{_AMOUNT}\s+{_AMOUNT}(?P<unit_name>[A-Z].*)")
 _RECERTIFICATION_LINE = re.compile(r"RE-CERTIFICATION(?:\s.*)?")
+# The site-report words, whole: a pdfplumber name holding them; a pypdf
+# unit and name, the unit (0-4 capitals, as before) glued to the words when
+# they start the name.
+_SITE_REPORT_WORDS = rf"(?:.*\s)?{SITE_REPORT_ITEM}(?:\s.*)?"
+_PLUMBER_SITE_REPORT = re.compile(_SITE_REPORT_WORDS)
+_PYPDF_SITE_REPORT = re.compile(rf"[A-Z]{{0,4}}{_SITE_REPORT_WORDS}")
+_PYPDF_RECERTIFICATION = re.compile(rf"[A-Z]{{0,4}}{RECERTIFICATION_ITEM}")
 
 
 class Case(StrEnum):
@@ -81,26 +89,27 @@ def _item_row(line: str) -> bool:
     return bool(_PLUMBER_ROW.fullmatch(line) or _PYPDF_ROW.fullmatch(line))
 
 
-def _item_name(line: str) -> str:
-    """A priced row's item name, "" when neither layout reads one."""
+def _item_kind(line: str) -> str:
+    """A priced row's item: `STRUCTURAL DRAWINGS` (the exact name),
+    `SITE REPORT` (a name holding the words), else "" (another item, or
+    neither layout reads one)."""
     plumber = _PLUMBER_ROW.fullmatch(line)
     if plumber:
-        return plumber["name"]
+        name = plumber["name"]
+        if name == RECERTIFICATION_ITEM:
+            return RECERTIFICATION_ITEM
+        return SITE_REPORT_ITEM if _PLUMBER_SITE_REPORT.fullmatch(name) else ""
     pypdf = _PYPDF_ROW.fullmatch(line)
     if pypdf:
         unit_name = pypdf["unit_name"]
-        # At most one known name fits: a 1-4 capital unit can never take
-        # "AMENDED " (it holds a space), so "EAAMENDED SITE REPORT" splits
-        # only as EA + AMENDED SITE REPORT, never as a SITE REPORT.
-        for name in _KNOWN_ITEMS:
-            if re.fullmatch(rf"[A-Z]{{1,4}}{re.escape(name)}", unit_name):
-                return name
-        return unit_name
+        if _PYPDF_RECERTIFICATION.fullmatch(unit_name):
+            return RECERTIFICATION_ITEM
+        return SITE_REPORT_ITEM if _PYPDF_SITE_REPORT.fullmatch(unit_name) else ""
     return ""
 
 
 def _items(lines: list[str]) -> list[tuple[str, list[str]]]:
-    """The block's items: each priced row's name and the lines under it. A
+    """The block's items: each priced row's kind and the lines under it. A
     line after the block in either reader's item-row layout is another item
     too, so a totals word in a description line never hides one."""
     starts = [i for i, line in enumerate(lines) if line.startswith(_DESCRIPTION)]
@@ -113,7 +122,7 @@ def _items(lines: list[str]) -> list[tuple[str, list[str]]]:
             items += [("", []) for after in rest[at:] if _item_row(after)]
             break
         if _PRICED.search(line):
-            items.append((_item_name(line), []))
+            items.append((_item_kind(line), []))
         elif items:
             items[-1][1].append(line)
     return items
@@ -131,10 +140,7 @@ def _case(lines: list[str]) -> Case | None:
         return None
     if names == [RECERTIFICATION_ITEM]:
         return Case.B
-    if any(
-        names == sorted((RECERTIFICATION_ITEM, site_report))
-        for site_report in SITE_REPORT_ITEMS
-    ):
+    if names == sorted((RECERTIFICATION_ITEM, SITE_REPORT_ITEM)):
         return Case.A
     return None
 
