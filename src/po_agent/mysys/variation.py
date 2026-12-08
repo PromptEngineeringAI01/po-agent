@@ -117,6 +117,7 @@ def book(
             proceed,
             target.task,
             target.stage_owner,
+            keep_owner=target.keep_stage_owner,
             guard=guard,
             page=page,
             login=login,
@@ -137,6 +138,7 @@ def variation(
     task: TaskWithVariations,
     stage_owner: str,
     *,
+    keep_owner: bool = False,
     guard: ActionGuard,
     page: Page,
     login: tuple[str, str, str],
@@ -148,7 +150,8 @@ def variation(
     log: RunLog | None = None,
 ) -> str:
     """V1-V3 on one target `task` (as the peek read it); returns the new
-    Variation's number."""
+    Variation's number. `keep_owner`: V3 only reads `stage_owner` (a pool,
+    the task's Owner) and presses nothing."""
     note_id = proceed.note_id
     step = "V1"
     try:
@@ -205,7 +208,10 @@ def variation(
         _flush(log, note_id, step)
         step = "V3"
         controls.before_variation(note_id, step, submitted=True)
-        set_stage_owner(guard, page, window, stage_owner)
+        if keep_owner:
+            keep_stage_owner(page, window, stage_owner)
+        else:
+            set_stage_owner(guard, page, window, stage_owner)
         _flush(log, note_id, step)
     except BaseException as error:  # noqa: BLE001 - Ctrl+C too; this raises
         _stop(page, error, note_id, step, submitted=state.submitted)
@@ -598,6 +604,28 @@ def set_stage_owner(
         raise PartialWrite("Assign Stage Owner did not close")
     if not wait.until(wait.within(page), lambda: _owner_reads(window, owner)):
         raise AccuracyBreach("stage owner not as set", field="stage_owner")
+
+
+def keep_stage_owner(page: Page, window: Locator, owner: str) -> None:
+    """V3 for a Site Classification task owned by a pool (Joey, 8 Dec 2026:
+    "A 留給 pool"): the new Variation's Active Stage owner, read settled as
+    V2's detail, must read exactly `owner`, its task's Owner; nothing is
+    pressed. Anything else (Unassigned, Completed Layout, a user) ->
+    PartialWrite OWNER_NOT_DEFAULT, nothing opened (safe side, Joey to
+    confirm: live is assumed to give a new Variation its task's Owner, as
+    V.4 showed for Residential Analysis; decisions, 8 Dec 2026)."""
+
+    def read() -> str | None:
+        try:
+            shown = _stage_owner(window)
+            if shown.count() != 1:
+                return None
+            return " ".join(shown.inner_text().split())
+        except (PoAgentError, PlaywrightError):
+            return None
+
+    if wait.settled(wait.within(page), read, lambda value: value == owner) is None:
+        raise PartialWrite("stage owner not the pool", reason="OWNER_NOT_DEFAULT")
 
 
 # V4 and V5: the two Notes

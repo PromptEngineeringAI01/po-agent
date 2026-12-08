@@ -259,6 +259,10 @@ class VariationProfile(ClientProfile):
     site_classification_owners: tuple[str, ...] = Field(min_length=1)
     residential_stage_owner: str
     request_note_assignee: str
+    # A pool owning the Site Classification task: its new Variation's stage
+    # owner is left to the pool (Joey, 8 Dec 2026: "A 留給 pool"); never a
+    # name the agent gives a stage to.
+    site_classification_pool_owners: tuple[str, ...] = ()
 
     @field_validator("site_classification_owners", mode="after")
     @classmethod
@@ -266,6 +270,21 @@ class VariationProfile(ClientProfile):
         names = tuple(_not_blank(owner) for owner in owners)
         if len({_fold(name) for name in names}) != len(names):
             raise ValueError("an owner appears twice")
+        return names
+
+    @field_validator("site_classification_pool_owners", mode="after")
+    @classmethod
+    def _pools_named_once(
+        cls, pools: tuple[str, ...], info: ValidationInfo
+    ) -> tuple[str, ...]:
+        names = tuple(_not_blank(pool) for pool in pools)
+        if len({_fold(name) for name in names}) != len(names):
+            raise ValueError("a pool appears twice")
+        engineers = info.data.get("site_classification_owners", ())
+        users = {_fold(name) for name in engineers}
+        users.add(_fold(info.data.get("residential_stage_owner", "")))
+        if any(_fold(name) in users for name in names):
+            raise ValueError("a pool names a stage owner")
         return names
 
     @field_validator("residential_stage_owner", "request_note_assignee", mode="after")

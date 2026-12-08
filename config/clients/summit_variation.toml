@@ -14,6 +14,7 @@ sender = "noreply@summithomesgroup.com.au"         # Note A (the PO): Source col
 request_sender_domain = "@summithomes.com.au"      # Note B (the request): Source must end with this
 locked_filter = "Unlocked"
 site_classification_owners = ["Punit Kerai", "Lalji Valani"]   # case a's stage owner (Joey: "100%")
+site_classification_pool_owners = ["Site Works Allocation Pool"]   # a pool Owner: its stage owner left to it (Joey, 8 Dec 2026: "A 留給 pool")
 residential_stage_owner = "Benson Hui"
 request_note_assignee = "Benson Hui"
 max_notes_per_run = 1               # jobs booked per run (Joey: "ok"); raised only by its own PR
