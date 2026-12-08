@@ -161,6 +161,7 @@ class FakeMySys:
     # form filled, each stage owner set and each user Note B went to.
     variation_forms: list = field(default_factory=list)
     stage_owners: list = field(default_factory=list)
+    stage_kept: list = field(default_factory=list)  # V3 kept: owners read
     assigned_users: list = field(default_factory=list)
     variation_tasks: dict = field(default_factory=dict)  # task number -> task
 
@@ -721,6 +722,12 @@ class FakeMySys:
         )
         self.stage_owners.append(owner)
 
+    def keep_stage_owner(self, page, window, owner):
+        # V3 for a pool-owned Site Classification: the Active Stage owner
+        # read, nothing pressed (decisions, 8 Dec 2026).
+        self._step("stage_owner_kept")
+        self.stage_kept.append(owner)
+
     def assign_to_user(self, guard, window, agent, user, log, note_id, step):
         # V5: one Assign to a user, --Select Pool--; "Assignee:" reads the
         # user (screen-map rows 03-04).
@@ -789,6 +796,7 @@ VARIATION_NAMES = (
     "open_variation_detail",
     "check_variation_detail",
     "set_stage_owner",
+    "keep_stage_owner",
 )
 # The booker's MySys steps (4.5).
 BOOKER_DRIVER_NAMES = (
@@ -980,13 +988,18 @@ def variation_pdf(
 
 
 def variation_lookup(
-    client_ref: str = "123456", *, pln: str = "pln_20001", case_a: bool = False
+    client_ref: str = "123456",
+    *,
+    pln: str = "pln_20001",
+    case_a: bool = False,
+    site_owner: str = "Punit Kerai",
 ) -> MySysLookup:
     """One Summit project by Client Ref No. whose Residential Analysis task
     is finished and shows its Variation button (screen-map row 35), read
     once as every task and as Agent 3's Tasks read (task 10.6). With
     `case_a`, a finished Site Classification & Footing Details task too,
-    Owner Punit Kerai (one of SPEC's two), with an older Variation."""
+    Owner `site_owner` (Punit Kerai, one of SPEC's two, unless given), with
+    an older Variation."""
     task = TaskWithVariations(
         task_no="tsk_300002",
         name=RESIDENTIAL,
@@ -1001,7 +1014,7 @@ def variation_lookup(
         name=SITE_CLASSIFICATION,
         status="Certification Passed",
         task_creator="Fake Creator",
-        owner="Punit Kerai",
+        owner=site_owner,
         variation_button=True,
         variations=(
             VariationSubRow(

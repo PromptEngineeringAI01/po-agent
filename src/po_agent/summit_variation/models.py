@@ -26,10 +26,14 @@ class VariationTarget(Frozen):
     it (number, name, status, Task Creator, Owner, Variation button and its
     Variation sub-rows; V1 rechecks them, V2 looks for a sub-row not there
     then) and the stage owner its new Variation's Active Stage goes to (V3).
-    Checked again here, so a malformed target can't reach a write."""
+    `keep_stage_owner`: the stage owner is a pool, the Site Classification
+    task's own Owner, and V3 only reads it, pressing nothing (Joey, 8 Dec
+    2026: "A 留給 pool"). Checked again here, so a malformed target can't
+    reach a write."""
 
     task: TaskWithVariations
     stage_owner: str = Field(min_length=1)
+    keep_stage_owner: bool = False
 
     @model_validator(mode="after")
     def _bookable(self) -> Self:
@@ -44,6 +48,8 @@ class VariationTarget(Frozen):
             raise ValueError("stage owner names nobody")
         if task.name == SITE_CLASSIFICATION and self.stage_owner != task.owner:
             raise ValueError("Site Classification's stage owner is not its Owner")
+        if self.keep_stage_owner and task.name != SITE_CLASSIFICATION:
+            raise ValueError("only Site Classification's stage owner is kept")
         return self
 
 

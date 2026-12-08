@@ -135,12 +135,17 @@ def decide(
         return _skip(SkipReason.NO_VARIATION_BUTTON)
     targets = []
     for task in tasks:
-        owner = profile.residential_stage_owner
+        owner, keep = profile.residential_stage_owner, False
         if task.name == SITE_CLASSIFICATION:
-            if task.owner not in profile.site_classification_owners:
+            # An engineer gets the stage (V3 sets it); a pool keeps it (V3
+            # only reads it; Joey, 8 Dec 2026: "A 留給 pool"). Exact names.
+            keep = task.owner in profile.site_classification_pool_owners
+            if not keep and task.owner not in profile.site_classification_owners:
                 return _skip(SkipReason.OWNER_UNKNOWN)
             owner = task.owner
-        targets.append(VariationTarget(task=task, stage_owner=owner))
+        targets.append(
+            VariationTarget(task=task, stage_owner=owner, keep_stage_owner=keep)
+        )
     return VariationProceed(
         note_id=note.note_id,
         request_note_id=request.note_id,
