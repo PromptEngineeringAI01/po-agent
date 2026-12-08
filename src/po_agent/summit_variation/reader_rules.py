@@ -24,8 +24,10 @@ Patterns, pinned on Joey's 4 sample POs as masked shapes:
   `STRUCTURAL DRAWINGS` item starting `RE-CERTIFICATION`, in capitals, then
   a space or the line's end;
 - case b: that item alone (one Variation: Residential Analysis); case a:
-  that item and one `SITE REPORT` item, in either order (two Variations).
-  Anything else, an item twice included, is no case: NOT_RECERTIFICATION.
+  that item and one site-report item, named exactly `SITE REPORT` or
+  `AMENDED SITE REPORT` (decisions, 8 Dec 2026), in either order (two
+  Variations). Anything else, an item twice or both site-report names
+  included, is no case: NOT_RECERTIFICATION.
 """
 
 import re
@@ -39,7 +41,10 @@ __all__ = ["Case", "VariationReading", "agreement", "check_pdf", "read", "read_t
 
 RECERTIFICATION_ITEM = "STRUCTURAL DRAWINGS"
 SITE_REPORT_ITEM = "SITE REPORT"
-_KNOWN_ITEMS = (RECERTIFICATION_ITEM, SITE_REPORT_ITEM)
+AMENDED_SITE_REPORT_ITEM = "AMENDED SITE REPORT"
+# Either name is the case-a site report; exactly one such item per PO.
+SITE_REPORT_ITEMS = (SITE_REPORT_ITEM, AMENDED_SITE_REPORT_ITEM)
+_KNOWN_ITEMS = (RECERTIFICATION_ITEM, *SITE_REPORT_ITEMS)
 _DESCRIPTION = "DESCRIPTION"
 _TOTALS = ("Total:", "GST:")
 
@@ -84,6 +89,9 @@ def _item_name(line: str) -> str:
     pypdf = _PYPDF_ROW.fullmatch(line)
     if pypdf:
         unit_name = pypdf["unit_name"]
+        # At most one known name fits: a 1-4 capital unit can never take
+        # "AMENDED " (it holds a space), so "EAAMENDED SITE REPORT" splits
+        # only as EA + AMENDED SITE REPORT, never as a SITE REPORT.
         for name in _KNOWN_ITEMS:
             if re.fullmatch(rf"[A-Z]{{1,4}}{re.escape(name)}", unit_name):
                 return name
@@ -123,7 +131,10 @@ def _case(lines: list[str]) -> Case | None:
         return None
     if names == [RECERTIFICATION_ITEM]:
         return Case.B
-    if names == sorted(_KNOWN_ITEMS):
+    if any(
+        names == sorted((RECERTIFICATION_ITEM, site_report))
+        for site_report in SITE_REPORT_ITEMS
+    ):
         return Case.A
     return None
 
