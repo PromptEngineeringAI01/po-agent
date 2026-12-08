@@ -6,10 +6,11 @@ Note A PDF (B1's `PdfTexts`) and gives Agent 3's reading - Summit's company
 line and PO, and the case the items block holds: case b, the
 re-certification item alone; case a, that item and one site-report item,
 a priced row whose name holds the words SITE REPORT (Joey's keyword rule,
-decisions, 8 Dec 2026) - or a skip, in SPEC's order: a reader reads no text -> PDF_UNREADABLE;
-neither reader finds case a or b -> NOT_RECERTIFICATION; the readers differ
-on a field, the case included -> READERS_DISAGREE; no single well-formed PO
--> PO_MISMATCH. Fake values only (reader_cases.toml).
+decisions, 8 Dec 2026) - or a skip, in SPEC's order: a reader reads no
+text -> PDF_UNREADABLE; neither reader finds case a or b ->
+NOT_RECERTIFICATION; the readers differ on a field, the case included ->
+READERS_DISAGREE; no single well-formed PO -> PO_MISMATCH. Fake values
+only (reader_cases.toml).
 """
 
 import tomllib
