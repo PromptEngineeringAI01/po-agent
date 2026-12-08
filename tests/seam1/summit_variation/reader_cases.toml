@@ -25,8 +25,9 @@
 # reading: expect_company, expect_po and expect_case ("a" or "b"), written
 # out from SPEC, never computed. SPEC's names: case b is the
 # re-certification item alone (one Variation, Residential Analysis); case a
-# is that item and one site-report item, named exactly SITE REPORT or
-# AMENDED SITE REPORT (two Variations; decisions, 8 Dec 2026).
+# is that item and one site-report item, a priced row whose name holds the
+# words SITE REPORT in capitals, whole words (two Variations; Joey's
+# keyword rule, decisions, 8 Dec 2026).
 
 [po]
 plumber = """
@@ -157,10 +158,12 @@ pypdf_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\n1.000  50.00 50.00EAS
 expect_skip = "NOT_RECERTIFICATION"
 
 [[case]]
-id = "an-extra-item-whose-name-has-more-words"
+id = "a-site-report-name-with-more-words-after-is-the-site-report"
 plumber_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\nSITE REPORT EXTRA 1.000 EA 50.00 50.00\n"]]
 pypdf_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\n1.000  50.00 50.00EASITE REPORT EXTRA\n"]]
-expect_skip = "NOT_RECERTIFICATION"
+expect_company = "Summit Homes Group"
+expect_po = "123456/020/03"
+expect_case = "a"
 
 [[case]]
 id = "a-priced-line-in-neither-layout-is-another-item"
@@ -198,21 +201,33 @@ pypdf_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\n1.000  50.00 50.00EAS
 expect_skip = "NOT_RECERTIFICATION"
 
 [[case]]
-id = "an-amended-site-report-whose-name-has-more-words"
+id = "keyword-amended-site-report-with-more-words-is-the-site-report"
 plumber_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\nAMENDED SITE REPORT EXTRA 1.000 EA 50.00 50.00\n"]]
 pypdf_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\n1.000  50.00 50.00EAAMENDED SITE REPORT EXTRA\n"]]
-expect_skip = "NOT_RECERTIFICATION"
+expect_company = "Summit Homes Group"
+expect_po = "123456/020/03"
+expect_case = "a"
 
 [[case]]
-id = "a-site-report-of-other-wording"
+id = "keyword-other-wording-is-the-site-report"
 plumber_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\nREVISED SITE REPORT 1.000 EA 50.00 50.00\n"]]
 pypdf_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\n1.000  50.00 50.00EAREVISED SITE REPORT\n"]]
-expect_skip = "NOT_RECERTIFICATION"
+expect_company = "Summit Homes Group"
+expect_po = "123456/020/03"
+expect_case = "a"
 
 [[case]]
-id = "the-words-in-another-order"
+id = "keyword-words-after-the-site-report"
 plumber_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\nSITE REPORT AMENDED 1.000 EA 50.00 50.00\n"]]
 pypdf_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\n1.000  50.00 50.00EASITE REPORT AMENDED\n"]]
+expect_company = "Summit Homes Group"
+expect_po = "123456/020/03"
+expect_case = "a"
+
+[[case]]
+id = "keyword-and-another-site-report-name-is-two-items"
+plumber_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\nREVISED SITE REPORT 1.000 EA 50.00 50.00\nSITE REPORT AMENDED 1.000 EA 50.00 50.00\n"]]
+pypdf_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\n1.000  50.00 50.00EAREVISED SITE REPORT\n1.000  50.00 50.00EASITE REPORT AMENDED\n"]]
 expect_skip = "NOT_RECERTIFICATION"
 
 [[case]]
@@ -220,6 +235,37 @@ id = "an-amended-site-report-in-lower-case"
 plumber_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\nAmended Site Report 1.000 EA 50.00 50.00\n"]]
 pypdf_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\n1.000  50.00 50.00EAAmended Site Report\n"]]
 expect_skip = "NOT_RECERTIFICATION"
+
+[[case]]
+id = "keyword-run-on-to-a-word-before"
+plumber_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\nPRESITE REPORT 1.000 EA 50.00 50.00\n"]]
+pypdf_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\n1.000  50.00 50.00EAPRESITE REPORT\n"]]
+expect_skip = "NOT_RECERTIFICATION"
+
+[[case]]
+id = "keyword-run-on-to-a-word-after"
+plumber_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\nSITE REPORTS 1.000 EA 50.00 50.00\n"]]
+pypdf_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\n1.000  50.00 50.00EASITE REPORTS\n"]]
+expect_skip = "NOT_RECERTIFICATION"
+
+[[case]]
+id = "keyword-joined-by-a-hyphen"
+plumber_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\nSITE REPORT-AMENDED 1.000 EA 50.00 50.00\n"]]
+pypdf_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\n1.000  50.00 50.00EASITE REPORT-AMENDED\n"]]
+expect_skip = "NOT_RECERTIFICATION"
+
+[[case]]
+id = "keyword-words-apart"
+plumber_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\nSITE CLASSIFICATION REPORT 1.000 EA 50.00 50.00\n"]]
+pypdf_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\n1.000  50.00 50.00EASITE CLASSIFICATION REPORT\n"]]
+expect_skip = "NOT_RECERTIFICATION"
+
+[[case]]
+id = "keyword-only-in-a-description-line-is-case-b"
+pdf_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\nAMENDED SITE REPORT\n"]]
+expect_company = "Summit Homes Group"
+expect_po = "123456/020/03"
+expect_case = "b"
 
 [[case]]
 id = "a-site-report-without-the-recertification"
@@ -301,6 +347,12 @@ expect_skip = "READERS_DISAGREE"
 id = "an-amended-site-report-row-without-a-unit-on-pdfplumber"
 plumber_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\nAMENDED SITE REPORT 1.000 50.00 50.00\n"]]
 pypdf_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\n1.000  50.00 50.00AMENDED SITE REPORT\n"]]
+expect_skip = "READERS_DISAGREE"
+
+[[case]]
+id = "a-glued-unit-hides-a-run-on-word-only-on-pypdf"
+plumber_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\nPRESITE REPORT 1.000 E 50.00 50.00\n"]]
+pypdf_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\n1.000  50.00 50.00EPRESITE REPORT\n"]]
 expect_skip = "READERS_DISAGREE"
 
 [[case]]
