@@ -1038,6 +1038,100 @@ def test_link_select_on_anything_but_a_cell_is_refused_without_acting(
     assert page.locator("[data-clicked]").count() == 0
 
 
+# Issue 289 (live B1, 8 Dec 2026, W4): Playwright finds the element, then
+# reads its ARIA snapshot in a second step; a results table that re-renders
+# in between gives "" (the old cell is gone), which the guard refused as
+# NAME_UNREADABLE. A fake page can't time that gap, so these tests fake the
+# snapshot read: "" while the cell settles, then Playwright's own read.
+
+
+def snapshot_reads(monkeypatch, first: list[str], *, then_page: str | None = None):
+    """Locator.aria_snapshot returns each of `first`, then the real read;
+    `then_page` replaces the page right after the first read. Returns the
+    list of every read's result."""
+    real = Locator.aria_snapshot
+    queued = list(first)
+    reads: list[str] = []
+
+    def fake(self: Locator, **kwargs) -> str:
+        if queued:
+            snapshot = queued.pop(0)
+            if then_page is not None and not reads:
+                self.page.set_content(then_page)
+        else:
+            snapshot = real(self, **kwargs)
+        reads.append(snapshot)
+        return snapshot
+
+    monkeypatch.setattr(Locator, "aria_snapshot", fake)
+    return reads
+
+
+def test_link_select_reads_the_cell_again_after_an_empty_snapshot(
+    page, guard, monkeypatch
+):
+    page.set_content(CHOOSE_PAGE)
+    cell = page.get_by_role("cell", name="pln_10001", exact=True)
+    reads = snapshot_reads(monkeypatch, [""])
+
+    guard.act("link_select_project", page.locator("section"), cell)
+
+    assert clicked(cell)
+    assert reads == ["", '- cell "pln_10001"']
+    assert guard.history == [("link_select_project", "done")]
+
+
+def test_a_snapshot_that_stays_empty_is_refused_after_three_reads(
+    page, guard, monkeypatch
+):
+    page.set_content(CHOOSE_PAGE)
+    cell = page.get_by_role("cell", name="pln_10001", exact=True)
+    reads = snapshot_reads(monkeypatch, ["", "", "", ""])
+
+    assert refusal(guard, "link_select_project", page.locator("section"), cell) == (
+        Refusal.NAME_UNREADABLE
+    )
+    assert reads == ["", "", ""]
+    assert page.locator("[data-clicked]").count() == 0
+
+
+@pytest.mark.parametrize(
+    "snapshot",
+    [" ", "\n", "- 'cell \"pln_10001: x\"'", 'cell "pln_10001"'],
+    ids=["space", "newline", "quoted-key", "no-dash"],
+)
+def test_a_snapshot_that_is_not_empty_but_unreadable_is_refused_at_once(
+    page, guard, monkeypatch, snapshot
+):
+    page.set_content(CHOOSE_PAGE)
+    cell = page.get_by_role("cell", name="pln_10001", exact=True)
+    reads = snapshot_reads(monkeypatch, [snapshot])
+
+    assert refusal(guard, "link_select_project", page.locator("section"), cell) == (
+        Refusal.NAME_UNREADABLE
+    )
+    assert reads == [snapshot]
+    assert page.locator("[data-clicked]").count() == 0
+
+
+def test_the_read_after_an_empty_snapshot_runs_every_check_again(
+    page, guard, monkeypatch
+):
+    # While the first read was empty the table re-rendered with the pln
+    # twice: the next read finds two cells and refuses, nothing clicked.
+    twice = CHOOSE_PAGE.replace(
+        "</tbody>", "<tr><td>pln_10001</td><td>Other Street</td></tr></tbody>"
+    )
+    page.set_content(CHOOSE_PAGE)
+    cell = page.get_by_role("cell", name="pln_10001", exact=True)
+    snapshot_reads(monkeypatch, [""], then_page=twice)
+
+    assert refusal(guard, "link_select_project", page.locator("section"), cell) == (
+        Refusal.TARGET_AMBIGUOUS
+    )
+    assert page.locator("[data-clicked]").count() == 0
+
+
 # Live's stale-Note read (decisions, 10 Nov 2026, My Notes): the Project
 # menu's "My Notes" item, by its exact text only, never another menu item.
 
