@@ -48,6 +48,7 @@ from fakes.mysys import (
     case_a_note_a,
     install,
     summit_file,
+    variation_lookup,
     variation_note_a,
     variation_note_b,
     variation_rows,
@@ -376,6 +377,26 @@ def test_case_a_books_site_classification_then_residential_each_with_its_owner(
     assert [form[0] for form in fake.variation_forms] == ["tsk_300003", "tsk_300002"]
     # Site Classification's to its Owner, Residential Analysis's to Benson Hui.
     assert fake.stage_owners == ["Punit Kerai", "Benson Hui"]
+
+
+def test_case_a_leaves_a_pool_owned_site_classification_s_stage_to_the_pool(
+    env, capsys, tmp_path
+):
+    # Joey, 8 Dec 2026: "A 留給 pool": V3 reads the pool on the new Site
+    # Classification Variation and presses nothing; Residential Analysis's
+    # still goes to Benson Hui.
+    pool = "Site Works Allocation Pool"
+    lookup = variation_lookup("123456", case_a=True, site_owner=pool)
+    fake = one_job(env, tmp_path, note_a=case_a_note_a(lookup=lookup))
+
+    code, lines = run_cli(capsys, BOOK)
+
+    assert code == 0
+    assert notes_of(lines) == [booked_line("tsk_400001/tsk_400002")]
+    kept = [*ONE_VARIATION[:-1], f"stage_owner_kept {NOTE_A}"]
+    assert from_take(fake)[8:] == [*kept, *ONE_VARIATION, *NOTES_DONE, "closed"]
+    assert fake.stage_kept == [pool]
+    assert fake.stage_owners == ["Benson Hui"]
 
 
 @pytest.mark.parametrize(

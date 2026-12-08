@@ -607,3 +607,30 @@ def test_summit_never_takes_the_agent_named_in_agent_3_s_file():
     rows = [summit_row("462001", assignee=agent)]
 
     assert summit_at(AT_0730_PERTH).eligible(rows) == ()
+
+
+# --- the Site Classification pool owner (decisions, 8 Dec 2026) -------------------
+
+
+def test_the_committed_file_names_the_site_works_pool():
+    # Joey, 8 Dec 2026: "A 留給 pool".
+    profile = load_client("summit_variation", "live")
+
+    assert profile.site_classification_pool_owners == ("Site Works Allocation Pool",)
+
+
+@pytest.mark.parametrize(
+    "pools",
+    [
+        ["Site Works Allocation Pool", ""],
+        ["   "],
+        ["Site Works Allocation Pool", "Site Works Allocation Pool"],
+        ["Punit Kerai"],  # an engineer is never a pool
+        ["Benson Hui"],  # nor Residential Analysis's stage owner
+    ],
+    ids=["empty", "blank", "twice", "an-engineer", "the-residential-owner"],
+)
+def test_site_classification_pool_owners_are_pools_named_once_each(pools):
+    error = refused(with_changes(site_classification_pool_owners=pools))
+
+    assert "site_classification_pool_owners" in str(error)

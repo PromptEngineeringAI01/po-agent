@@ -535,6 +535,43 @@ tasks = [
 expect_skip = "OWNER_UNKNOWN"
 
 [[case]]
+# Joey, 8 Dec 2026: "A 留給 pool": the Site Works pool is the task's Owner;
+# its new Variation's stage owner is left as it starts (V3 only reads it).
+id = "case-a-owner-the-site-works-pool"
+pdf = "a"
+tasks = [
+  { task_no = "tsk_400001", name = "Site Classification & Footing Details", status = "Complete", task_creator = "Fake Creator One", owner = "Site Works Allocation Pool", variation_button = true, variations = [] },
+  { task_no = "tsk_400002", name = "Residential Analysis", status = "Complete", task_creator = "Fake Creator Two", owner = "Fake Engineer", variation_button = true, variations = [] },
+]
+expect_case = "a"
+expect_pln = "pln_30001"
+expect_po = "123456/020/03"
+expect_targets = [
+  { task_no = "tsk_400001", name = "Site Classification & Footing Details", stage_owner = "Site Works Allocation Pool" },
+  { task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Benson Hui" },
+]
+
+[[case]]
+# The pool is matched exactly, as the engineers are.
+id = "case-a-owner-the-pool-in-another-case"
+pdf = "a"
+tasks = [
+  { task_no = "tsk_400001", name = "Site Classification & Footing Details", status = "Complete", task_creator = "Fake Creator One", owner = "site works allocation pool", variation_button = true, variations = [] },
+  { task_no = "tsk_400002", name = "Residential Analysis", status = "Complete", task_creator = "Fake Creator Two", owner = "Fake Engineer", variation_button = true, variations = [] },
+]
+expect_skip = "OWNER_UNKNOWN"
+
+[[case]]
+# Any other pool stays unknown.
+id = "case-a-owner-another-pool"
+pdf = "a"
+tasks = [
+  { task_no = "tsk_400001", name = "Site Classification & Footing Details", status = "Complete", task_creator = "Fake Creator One", owner = "Completed Layout", variation_button = true, variations = [] },
+  { task_no = "tsk_400002", name = "Residential Analysis", status = "Complete", task_creator = "Fake Creator Two", owner = "Fake Engineer", variation_button = true, variations = [] },
+]
+expect_skip = "OWNER_UNKNOWN"
+
+[[case]]
 # Benson Hui is Residential Analysis's stage owner, not a Site
 # Classification owner.
 id = "case-a-owner-the-residential-stage-owner"

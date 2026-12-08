@@ -676,6 +676,50 @@ def test_an_owner_not_read_back_after_submit_is_an_accuracy_breach(page, guard):
     assert stopped.value.field == "stage_owner"
 
 
+# --- V3 kept: a pool-owned Site Classification (decisions, 8 Dec 2026) ----------
+
+POOL = "Site Works Allocation Pool"
+
+
+def test_v3_keeps_a_stage_reading_its_task_s_pool_and_presses_nothing(page, guard):
+    # Joey, 8 Dec 2026: "A 留給 pool": the new Variation starts with its
+    # task's Owner, the pool, and is left so.
+    window = detail_of(page, guard, owner_before=POOL)
+    done = actions(guard)
+
+    variation.keep_stage_owner(page, window, POOL)
+
+    assert actions(guard) == done
+    assert body_data(page, "stage-opens") is None
+
+
+@pytest.mark.parametrize(
+    "owner_before",
+    [
+        "Unassigned",
+        "Completed Layout",
+        "Fake Admin",
+        "site works allocation pool",
+        "Site Works Allocation Pool 2",
+    ],
+    ids=["unassigned", "completed-layout", "someone", "lowercase", "longer"],
+)
+def test_v3_kept_stops_when_the_stage_is_not_the_pool_and_opens_nothing(
+    owner_before, page, guard
+):
+    # Safe side, Joey to confirm: assumed live gives the new Variation its
+    # task's Owner, as V.4 showed for Residential Analysis.
+    window = detail_of(page, guard, owner_before=owner_before)
+    done = actions(guard)
+
+    with pytest.raises(PartialWrite) as stopped:
+        variation.keep_stage_owner(page, window, POOL)
+
+    assert stopped.value.reason == "OWNER_NOT_DEFAULT"
+    assert actions(guard) == done
+    assert body_data(page, "stage-opens") is None
+
+
 # --- V5: Note B to its user -----------------------------------------------------
 
 HOLDER = "Agent 2 (Summit Homes)"  # the fake Note window's holder
