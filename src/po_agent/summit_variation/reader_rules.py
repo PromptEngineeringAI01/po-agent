@@ -26,8 +26,9 @@ Patterns, pinned on Joey's 4 sample POs as masked shapes:
 - the site-report item is a priced row whose name holds the words
   `SITE REPORT`, in capitals, as whole words (a space or the name's edge on
   each side): `SITE REPORT`, `AMENDED SITE REPORT` (Joey's keyword rule,
-  decisions, 8 Dec 2026). In pypdf's layout the unit, 1-4 capitals, may sit
-  before the words; a run-on word the unit could hide reads on pdfplumber,
+  decisions, 8 Dec 2026). In pypdf's layout the unit, 1-4 capitals (or
+  none), may sit before the words; a run-on word the unit could hide reads
+  on pdfplumber,
   so the readers disagree (READERS_DISAGREE), never a false case;
 - case b: that item alone (one Variation: Residential Analysis); case a:
   that item and one site-report item, in either order (two Variations).
