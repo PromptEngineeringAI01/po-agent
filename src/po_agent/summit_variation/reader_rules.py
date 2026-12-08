@@ -1,6 +1,6 @@
 """Agent 3's PDF rules on both code readers' text (task 10.4; SPEC.md ->
 Agent 3: Summit variations, PDF patterns; decisions, 1 Dec 2026, Agent 3
-readers).
+readers, and 8 Dec 2026, Joey's keyword rule).
 
 Pure functions, no browser code. The two readers are B1's (`b1/readers.py`):
 pdfplumber's and pypdf's text of Note A's PDF in a `PdfTexts`, "" where a
@@ -9,26 +9,26 @@ library reads none. The company line and the PO are Summit's
 items block holds and applies SPEC's PDF rows in their order. The title's PO,
 Note B's client ref and the company table are the decision engine's (10.7).
 
-Patterns, pinned on Joey's 4 sample POs as masked shapes:
+Joey's keyword rule (8 Dec 2026): "if it contain Re-certification then it's
+for structural variations, if it contains site report, it's for site
+classification variations". No item name, item count or row layout:
 - the items block is Summit's: after the first line starting `DESCRIPTION`,
-  before the first line holding `Total:` or `GST:`; any later line in
-  either reader's item-row layout is another item (defense in depth: Joey,
-  1 Dec 2026, an extra item "will never happen");
-- a priced row is any line in the block holding an amount; its name is read
-  only in pdfplumber's layout, "STRUCTURAL DRAWINGS 1.000 EA 99.00 99.00",
-  or pypdf's, "1.000  99.00 99.00EASTRUCTURAL DRAWINGS" (the unit glued to
-  the name). A priced row in neither layout reads as another item, so an
-  odd layout never hides one;
-- an item is a priced row plus the description lines under it, up to the
-  next priced row; the re-certification line is a description line of the
-  `STRUCTURAL DRAWINGS` item starting `RE-CERTIFICATION`, in capitals, then
-  a space or the line's end;
-- case b: that item alone (one Variation: Residential Analysis); case a:
-  that item and one `SITE REPORT` item, in either order (two Variations).
-  Anything else, an item twice included, is no case: NOT_RECERTIFICATION.
+  before the first line holding `Total:` or `GST:`;
+- case b: the block holds `RE-CERTIFICATION` (one Variation, Residential
+  Analysis); case a: it holds `RE-CERTIFICATION` and `SITE REPORT` (two
+  Variations, Site Classification & Footing Details first). Each word
+  anywhere in a line, as text (`AMENDED SITE REPORT` too);
+- no case, NOT_RECERTIFICATION: neither word, or `SITE REPORT` without
+  `RE-CERTIFICATION` (a Site Classification-only job is not a case yet:
+  safe side, Joey to confirm); `COMPACTION TEST` anywhere in the text, in
+  any case (that PO is Agent 2's); and, safe side, Joey to confirm, either
+  word under the block's end (a totals word in a description line never
+  hides one), either word in the block not in capitals, or a report the
+  words miss (`REPORT` other than in `SITE REPORT`, or `CLASSIFICATION`):
+  never a Variation fewer or more than the PO asks for. Runs of spaces
+  count as one.
 """
 
-import re
 from enum import StrEnum
 
 from po_agent.b1.readers import PdfTexts, read
@@ -37,22 +37,14 @@ from po_agent.summit import reader_rules as summit_rules
 
 __all__ = ["Case", "VariationReading", "agreement", "check_pdf", "read", "read_text"]
 
-RECERTIFICATION_ITEM = "STRUCTURAL DRAWINGS"
-SITE_REPORT_ITEM = "SITE REPORT"
-_KNOWN_ITEMS = (RECERTIFICATION_ITEM, SITE_REPORT_ITEM)
+RECERTIFICATION = "RE-CERTIFICATION"
+SITE_REPORT = "SITE REPORT"
+COMPACTION = "COMPACTION TEST"
+_KEYWORDS = (RECERTIFICATION, SITE_REPORT)
+_REPORT = "REPORT"
+_CLASSIFICATION = "CLASSIFICATION"
 _DESCRIPTION = "DESCRIPTION"
 _TOTALS = ("Total:", "GST:")
-
-_AMOUNT = r"[0-9][0-9,]*\.[0-9]{2}"
-_QUANTITY = r"[0-9][0-9,]*\.[0-9]+"
-_PRICED = re.compile(r"[0-9]\.[0-9]{2}")
-# pdfplumber: the name, then quantity, unit, price and total.
-_PLUMBER_ROW = re.compile(
-    rf"(?P<name>\S.*?) {_QUANTITY} [A-Z]{{1,4}} {_AMOUNT} {_AMOUNT}"
-)
-# pypdf: quantity, price and total, then the unit glued to the name.
-_PYPDF_ROW = re.compile(rf"{_QUANTITY}\s+{_AMOUNT}\s+{_AMOUNT}(?P<unit_name>[A-Z].*)")
-_RECERTIFICATION_LINE = re.compile(r"RE-CERTIFICATION(?:\s.*)?")
 
 
 class Case(StrEnum):
@@ -71,61 +63,42 @@ class VariationReading(Frozen):
     case: Case | None
 
 
-def _item_row(line: str) -> bool:
-    """The line is a priced row in pdfplumber's or pypdf's layout."""
-    return bool(_PLUMBER_ROW.fullmatch(line) or _PYPDF_ROW.fullmatch(line))
+def _holds(lines: list[str], word: str) -> bool:
+    """A line holds the word, in any case."""
+    return any(word in line.upper() for line in lines)
 
 
-def _item_name(line: str) -> str:
-    """A priced row's item name, "" when neither layout reads one."""
-    plumber = _PLUMBER_ROW.fullmatch(line)
-    if plumber:
-        return plumber["name"]
-    pypdf = _PYPDF_ROW.fullmatch(line)
-    if pypdf:
-        unit_name = pypdf["unit_name"]
-        for name in _KNOWN_ITEMS:
-            if re.fullmatch(rf"[A-Z]{{1,4}}{re.escape(name)}", unit_name):
-                return name
-        return unit_name
-    return ""
+def _not_in_capitals(lines: list[str], word: str) -> bool:
+    """A line holds the word other than in capitals."""
+    return any(line.upper().count(word) != line.count(word) for line in lines)
 
 
-def _items(lines: list[str]) -> list[tuple[str, list[str]]]:
-    """The block's items: each priced row's name and the lines under it. A
-    line after the block in either reader's item-row layout is another item
-    too, so a totals word in a description line never hides one."""
-    starts = [i for i, line in enumerate(lines) if line.startswith(_DESCRIPTION)]
-    if not starts:
-        return []
-    items: list[tuple[str, list[str]]] = []
-    rest = lines[starts[0] + 1 :]
-    for at, line in enumerate(rest):
-        if any(total in line for total in _TOTALS):
-            items += [("", []) for after in rest[at:] if _item_row(after)]
-            break
-        if _PRICED.search(line):
-            items.append((_item_name(line), []))
-        elif items:
-            items[-1][1].append(line)
-    return items
+def _other_report(lines: list[str]) -> bool:
+    """A report or classification the words `SITE REPORT` miss (`SOIL
+    REPORT`, `SITE CLASSIFICATION REPORT`, `SITE` and `REPORT` on two
+    lines), in any case: it would book one Variation short."""
+    text = " \n ".join(line.upper() for line in lines)
+    return text.count(_REPORT) != text.count(SITE_REPORT) or _CLASSIFICATION in text
 
 
 def _case(lines: list[str]) -> Case | None:
-    items = _items(lines)
-    names = sorted(name for name, _ in items)
-    recertification = any(
-        name == RECERTIFICATION_ITEM
-        and any(_RECERTIFICATION_LINE.fullmatch(line) for line in description)
-        for name, description in items
-    )
-    if not recertification:
+    lines = [" ".join(line.split()) for line in lines]
+    if _holds(lines, COMPACTION):
         return None
-    if names == [RECERTIFICATION_ITEM]:
-        return Case.B
-    if names == sorted(_KNOWN_ITEMS):
-        return Case.A
-    return None
+    starts = [i for i, line in enumerate(lines) if line.startswith(_DESCRIPTION)]
+    if not starts:
+        return None
+    rest = lines[starts[0] + 1 :]
+    ends = [i for i, line in enumerate(rest) if any(t in line for t in _TOTALS)]
+    end = ends[0] if ends else len(rest)
+    block, after = rest[:end], rest[end:]
+    if any(_holds(after, word) or _not_in_capitals(block, word) for word in _KEYWORDS):
+        return None
+    if _other_report(block):
+        return None
+    if not _holds(block, RECERTIFICATION):
+        return None
+    return Case.A if _holds(block, SITE_REPORT) else Case.B
 
 
 def read_text(text: str) -> VariationReading:

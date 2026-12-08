@@ -786,13 +786,13 @@ As Summit's peek, read-only, for each job up to `max_peeks_per_run`:
 
 Read the same way on both readers' text (Joey's 4 samples, `private/summit_variation/pdfs/`, both readers agree on all 4):
 - **Company line** and **PO** (`Purchase Order No:`): Summit compaction's rules.
-- **Items:** the lines between the first line starting `DESCRIPTION` and the first totals line (`Total:` or `GST:`). An **item** is a priced row plus the description lines under it. Joey: "Structural drawings re-certification is same item, site report is another item."
-  - **Case b:** exactly one item, `STRUCTURAL DRAWINGS`, with a description line starting `RE-CERTIFICATION` (seen: `RE-CERTIFICATION SINGLE STOREY`, `* HOME OR UNIT`, `* VARIATION ONLY`). One Variation: Residential Analysis.
-  - **Case a:** that item and exactly one more, `SITE REPORT`. Two Variations: Site Classification & Footing Details, then Residential Analysis (Joey's order).
-  - Anything else (no re-certification item, any other priced item such as `COMPACTION TEST`, an item twice) is `NOT_RECERTIFICATION` (Joey: "it will always be re-certification, case a or b only"; anything else is never booked). Words matched in capitals, whole line start only, as Summit's compaction rule (Joey: "yes").
-  - The pypdf layout glues price and unit to the name (`50.00EASITE REPORT`), as Summit compaction's; one reader finding a different case is `READERS_DISAGREE`.
+- **Items:** the lines between the first line starting `DESCRIPTION` and the first totals line (`Total:` or `GST:`). Joey's keyword rule (8 Dec 2026; decisions, 8 Dec 2026): "make it simple, if it contain Re-certification then it's for structural variations, if it contains site report, it's for site classification variations". No item name, item count or row layout counts.
+  - **Case b:** the items hold `RE-CERTIFICATION` (seen: `RE-CERTIFICATION SINGLE STOREY`, `* HOME OR UNIT`, `* VARIATION ONLY` under `STRUCTURAL DRAWINGS`). One Variation: Residential Analysis.
+  - **Case a:** the items hold `RE-CERTIFICATION` and `SITE REPORT` (e.g. `AMENDED SITE REPORT`). Two Variations: Site Classification & Footing Details, then Residential Analysis (Joey's order).
+  - `NOT_RECERTIFICATION`: neither word; `SITE REPORT` without `RE-CERTIFICATION` (a Site Classification-only job is not a case: safe side, Joey to confirm); `COMPACTION TEST` anywhere in the PDF, in any case (that PO is Agent 2's). Safe side, Joey to confirm: either word under the items' end, in any case (a totals word in a description line never hides one); either word in the items other than in capitals; or `REPORT` in the items other than in `SITE REPORT`, or `CLASSIFICATION` (`SOIL REPORT`, `SITE CLASSIFICATION REPORT`, `SITE` and `REPORT` on two lines): never a Variation fewer or more than the PO asks for. Runs of spaces count as one.
+  - One reader finding a different case is `READERS_DISAGREE`.
 
-As built (task 10.4; decisions, 1 Dec 2026, Agent 3 readers): `summit_variation/reader_rules.py`. A priced row is any line in the block holding an amount (digits, a point, two digits); its name is read only in pdfplumber's `<name> <quantity> <unit> <price> <total>` or pypdf's `<quantity> <price> <total><unit><name>`, and must be exactly `STRUCTURAL DRAWINGS` or `SITE REPORT`, else it is another item (an odd layout never hides one). Any line after the block's end in either reader's item-row layout is another item too, so a totals word in a description line never hides one (defense in depth; Joey: an extra item "will never happen"). The re-certification line is a description line under the `STRUCTURAL DRAWINGS` row starting `RE-CERTIFICATION` then a space or the line's end. Case a takes the two items in either order. Neither reader finding case a or b is `NOT_RECERTIFICATION`; one reader finding a case the other doesn't, or a different one, is `READERS_DISAGREE` (as Summit's `NOT_COMPACTION`). Both readers agree on Joey's 4 samples: 3 case b, 1 case a.
+As built (task 10.4; decisions, 1 Dec 2026, Agent 3 readers; 8 Dec 2026, Joey's keyword rule): `summit_variation/reader_rules.py`. Each word is matched as text anywhere in a line (a word run on to another, `RE-CERTIFICATIONS`, counts too). Neither reader finding case a or b is `NOT_RECERTIFICATION`; one reader finding a case the other doesn't, or a different one, is `READERS_DISAGREE` (as Summit's `NOT_COMPACTION`). Both readers agree on Joey's 4 samples: 3 case b, 1 case a.
 
 ### Decision checks and skip reasons
 
@@ -878,7 +878,7 @@ As Summit real data: committed may be the task names, the staff user names (`Ben
 
 - Any Agent 3 run on the test site.
 - Notes a person has assigned; paging past page 1; a state file; the older copies of a repeated Note A (left in the pool for a person).
-- Any task other than the two named; any item other than re-certification and site report.
+- Any task other than the two named; any Variation other than the re-certification's and the site report's (Joey's keyword rule, 8 Dec 2026: other items in the PDF book nothing more).
 
 ### Open questions (Agent 3)
 
