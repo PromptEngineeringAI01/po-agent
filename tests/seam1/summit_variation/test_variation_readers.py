@@ -86,8 +86,9 @@ def test_a_text_pdf_reads_alike_on_both_real_readers() -> None:
 
 
 def test_an_amended_site_report_reads_as_case_a_on_both_real_readers() -> None:
-    """pypdf glues the unit to the name ("50.00EAAMENDED SITE REPORT"): the
-    split must give unit EA and the whole name, on the real libraries."""
+    """AMENDED SITE REPORT holds the words SITE REPORT on the real
+    libraries' text too (pypdf glues the unit to it, "50.00EAAMENDED SITE
+    REPORT")."""
     data = text_pdf(
         [
             "Summit Homes Group",
