@@ -23,8 +23,10 @@ classification variations". No item name, item count or row layout:
   safe side, Joey to confirm); `COMPACTION TEST` anywhere in the text, in
   any case (that PO is Agent 2's); and, safe side, Joey to confirm, either
   word under the block's end (a totals word in a description line never
-  hides one) or either word in the block not in capitals (never a
-  Variation fewer or more than the PO asks for).
+  hides one), either word in the block not in capitals, or a report the
+  words miss (`REPORT` other than in `SITE REPORT`, or `CLASSIFICATION`):
+  never a Variation fewer or more than the PO asks for. Runs of spaces
+  count as one.
 """
 
 from enum import StrEnum
@@ -39,6 +41,8 @@ RECERTIFICATION = "RE-CERTIFICATION"
 SITE_REPORT = "SITE REPORT"
 COMPACTION = "COMPACTION TEST"
 _KEYWORDS = (RECERTIFICATION, SITE_REPORT)
+_REPORT = "REPORT"
+_CLASSIFICATION = "CLASSIFICATION"
 _DESCRIPTION = "DESCRIPTION"
 _TOTALS = ("Total:", "GST:")
 
@@ -69,7 +73,16 @@ def _not_in_capitals(lines: list[str], word: str) -> bool:
     return any(line.upper().count(word) != line.count(word) for line in lines)
 
 
+def _other_report(lines: list[str]) -> bool:
+    """A report or classification the words `SITE REPORT` miss (`SOIL
+    REPORT`, `SITE CLASSIFICATION REPORT`, `SITE` and `REPORT` on two
+    lines), in any case: it would book one Variation short."""
+    text = " \n ".join(line.upper() for line in lines)
+    return text.count(_REPORT) != text.count(SITE_REPORT) or _CLASSIFICATION in text
+
+
 def _case(lines: list[str]) -> Case | None:
+    lines = [" ".join(line.split()) for line in lines]
     if _holds(lines, COMPACTION):
         return None
     starts = [i for i, line in enumerate(lines) if line.startswith(_DESCRIPTION)]
@@ -80,6 +93,8 @@ def _case(lines: list[str]) -> Case | None:
     end = ends[0] if ends else len(rest)
     block, after = rest[:end], rest[end:]
     if any(_holds(after, word) or _not_in_capitals(block, word) for word in _KEYWORDS):
+        return None
+    if _other_report(block):
         return None
     if not _holds(block, RECERTIFICATION):
         return None
