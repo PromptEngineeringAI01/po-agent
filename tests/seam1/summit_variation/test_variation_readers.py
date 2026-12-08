@@ -4,7 +4,8 @@ variations, PDF patterns; tasks/plan.md 10.4).
 `summit_variation.reader_rules.check_pdf()` takes both readers' text of one
 Note A PDF (B1's `PdfTexts`) and gives Agent 3's reading - Summit's company
 line and PO, and the case the items block holds: case b, the
-re-certification item alone; case a, that item and one SITE REPORT item -
+re-certification item alone; case a, that item and one site-report item,
+named exactly SITE REPORT or AMENDED SITE REPORT (decisions, 8 Dec 2026) -
 or a skip, in SPEC's order: a reader reads no text -> PDF_UNREADABLE;
 neither reader finds case a or b -> NOT_RECERTIFICATION; the readers differ
 on a field, the case included -> READERS_DISAGREE; no single well-formed PO
@@ -74,6 +75,30 @@ def test_a_text_pdf_reads_alike_on_both_real_readers() -> None:
             "STRUCTURAL DRAWINGS 1.000 EA 99.00 99.00",
             "RE-CERTIFICATION SINGLE STOREY",
             "SITE REPORT 1.000 EA 50.00 50.00",
+            "Sub Total: $149.00",
+        ]
+    )
+    texts = rules.read(data)
+    assert rules.agreement(texts) == {"company": True, "po number": True, "case": True}
+    assert rules.check_pdf(texts) == VariationReading(
+        company="Summit Homes Group", po_number="123456/020/03", case=Case.A
+    )
+
+
+def test_an_amended_site_report_reads_as_case_a_on_both_real_readers() -> None:
+    """pypdf glues the unit to the name ("50.00EAAMENDED SITE REPORT"): the
+    split must give unit EA and the whole name, on the real libraries."""
+    data = text_pdf(
+        [
+            "Summit Homes Group",
+            "Purchase Order No: 123456/020/03",
+            "DESCRIPTION Supplier Code Quantity Unit Unit Price Total",
+            "ITEM DESCRIPTION",
+            "STRUCTURAL DRAWINGS 1.000 EA 99.00 99.00",
+            "RE-CERTIFICATION SINGLE STOREY",
+            "* HOME OR UNIT",
+            "* VARIATION ONLY",
+            "AMENDED SITE REPORT 1.000 EA 50.00 50.00",
             "Sub Total: $149.00",
         ]
     )
