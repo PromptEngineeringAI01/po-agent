@@ -746,3 +746,49 @@ def test_v5_a_user_not_once_in_the_list_is_never_pressed_for(users, page, guard,
 
     assert guard.history == []
     assert body_data(page, "assigns") == "0"
+
+
+# --- V5 to a pool: case c's Note B to its Site Classification task's pool
+# Owner (Joey, 9 Dec 2026: "same as that"; decisions, 9 Dec 2026) ---------
+
+SITE_POOL = "Site Works Allocation Pool"
+
+
+def test_v5_assigns_a_note_to_a_pool_with_one_assign(page, guard, log):
+    # --Select User-- and the pool, as B1's return; "Assignee:" reads the
+    # pool and the new log line is read back.
+    window = window_of(page, note_page(pools=("Fake Other Pool", SITE_POOL)))
+
+    driver.assign_to_pool(guard, window, HOLDER, SITE_POOL, log, NOTE_ID, "V5")
+
+    assert body_data(page, "assigned") == f"--Select User--|{SITE_POOL}"
+    assert body_data(page, "assigns") == "1"
+    assert body_data(page, "emailed") is None
+    assert driver.read_assignee(window) == SITE_POOL
+    assert actions(guard) == [
+        "untick_send_email_notification",
+        "select_note_user",
+        "select_note_pool",
+        "assign_note",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("users", "pools"),
+    [
+        ((HOLDER, OWNER), ("Fake Other Pool",)),  # not in the pool list
+        ((HOLDER, OWNER), (SITE_POOL, SITE_POOL)),  # twice
+        ((HOLDER, OWNER), ("site works allocation pool",)),  # case differs
+        ((HOLDER, SITE_POOL), (SITE_POOL,)),  # in the user list too
+    ],
+)
+def test_v5_a_pool_not_once_in_the_pool_list_is_never_pressed_for(
+    users, pools, page, guard, log
+):
+    window = window_of(page, note_page(users=users, pools=pools))
+
+    with pytest.raises(UnexpectedScreen):
+        driver.assign_to_pool(guard, window, HOLDER, SITE_POOL, log, NOTE_ID, "V5")
+
+    assert guard.history == []
+    assert body_data(page, "assigns") == "0"

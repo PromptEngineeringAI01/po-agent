@@ -163,6 +163,7 @@ class FakeMySys:
     stage_owners: list = field(default_factory=list)
     stage_kept: list = field(default_factory=list)  # V3 kept: owners read
     assigned_users: list = field(default_factory=list)
+    assigned_pools: list = field(default_factory=list)  # V5 to a pool
     variation_tasks: dict = field(default_factory=dict)  # task number -> task
 
     def _acted(self, guard: ActionGuard, *actions: str) -> None:
@@ -739,6 +740,21 @@ class FakeMySys:
         self.assigned_users.append(user)
         note.assignee = user
 
+    def assign_to_pool(self, guard, window, agent, pool, log, note_id, step):
+        # V5 of case c with a pool Owner: one Assign with --Select User--
+        # and the pool; "Assignee:" reads the pool (decisions, 9 Dec 2026).
+        _, note = self._note(window)
+        self._call("assign_to_pool", note_id)
+        self._acted(
+            guard,
+            "untick_send_email_notification",
+            "select_note_user",
+            "select_note_pool",
+            "assign_note",
+        )
+        self.assigned_pools.append(pool)
+        note.assignee = pool
+
 
 def _unticked(log, note_id, step):
     # The real check's event for a box read back unticked; at W4 and W5 a
@@ -782,6 +798,7 @@ VARIATION_DRIVER_NAMES = (
     "find_listed_note",
     "reopen_variation_project",
     "assign_to_user",
+    "assign_to_pool",
 )
 # Agent 3's Variation booker's MySys steps (task 10.10).
 VARIATION_NAMES = (
@@ -966,19 +983,28 @@ SITE_CLASSIFICATION = "Site Classification & Footing Details"
 
 
 def variation_pdf(
-    po: str = VARIATION_PO, company: str = SUMMIT_COMPANY, *, site_report: bool = False
+    po: str = VARIATION_PO,
+    company: str = SUMMIT_COMPANY,
+    *,
+    site_report: bool = False,
+    recertification: bool = True,
 ) -> bytes:
     """A case-b Note A PO as both readers read it: the re-certification
-    item alone; with `site_report`, case a: one SITE REPORT item more
-    (SPEC.md -> Agent 3, PDF patterns)."""
+    item alone; with `site_report`, case a: one SITE REPORT item more; with
+    `site_report` and not `recertification`, case c: the SITE REPORT
+    item alone (SPEC.md -> Agent 3, PDF patterns)."""
+    recert = (
+        ["STRUCTURAL DRAWINGS 1.000 EA 99.00 99.00", "RE-CERTIFICATION SINGLE STOREY"]
+        if recertification
+        else []
+    )
     site = ["SITE REPORT 1.000 EA 50.00 50.00"] if site_report else []
     return text_pdf(
         [
             company,
             f"Purchase Order No: {po}",
             "DESCRIPTION Quantity Unit Price Total",
-            "STRUCTURAL DRAWINGS 1.000 EA 99.00 99.00",
-            "RE-CERTIFICATION SINGLE STOREY",
+            *recert,
             *site,
             "Sub Total: $99.00",
             "Plus GST: $9.90",
@@ -993,13 +1019,15 @@ def variation_lookup(
     pln: str = "pln_20001",
     case_a: bool = False,
     site_owner: str = "Punit Kerai",
+    residential: bool = True,
 ) -> MySysLookup:
     """One Summit project by Client Ref No. whose Residential Analysis task
     is finished and shows its Variation button (screen-map row 35), read
     once as every task and as Agent 3's Tasks read (task 10.6). With
     `case_a`, a finished Site Classification & Footing Details task too,
     Owner `site_owner` (Punit Kerai, one of SPEC's two, unless given), with
-    an older Variation."""
+    an older Variation. Without `residential`, no Residential Analysis
+    task (case c needs none)."""
     task = TaskWithVariations(
         task_no="tsk_300002",
         name=RESIDENTIAL,
@@ -1025,6 +1053,8 @@ def variation_lookup(
         ),
     )
     tasks = (task, site) if case_a else (task,)
+    if not residential:
+        tasks = tuple(t for t in tasks if t.name != RESIDENTIAL)
     return MySysLookup(
         search_rows=(
             SearchRow(pln=pln, client_ref_no=client_ref, company=SUMMIT_COMPANY),
@@ -1050,6 +1080,18 @@ def case_a_note_a(po: str = VARIATION_PO, **kwargs) -> FakeNote:
     values: dict = {
         "pdf": variation_pdf(po, site_report=True),
         "lookup": variation_lookup(po.split("/")[0], case_a=True),
+    }
+    values.update(kwargs)
+    return variation_note_a(po, **values)
+
+
+def case_c_note_a(po: str = VARIATION_PO, **kwargs) -> FakeNote:
+    """Note A of a case-c job: one Variation, Site Classification &
+    Footing Details (decisions, 9 Dec 2026); the project shows no
+    Residential Analysis task unless `lookup` says so."""
+    values: dict = {
+        "pdf": variation_pdf(po, site_report=True, recertification=False),
+        "lookup": variation_lookup(po.split("/")[0], case_a=True, residential=False),
     }
     values.update(kwargs)
     return variation_note_a(po, **values)

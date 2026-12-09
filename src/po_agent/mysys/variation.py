@@ -5,7 +5,8 @@ take and the writes, Stops; docs/screen-map.md rows 35-39, 02-04).
 shared `Proceed`), once the run loop holds both Notes. Every page action goes
 through the guard; everything else here only reads. Per target task, in the
 PROCEED's order (case a: Site Classification & Footing Details, then
-Residential Analysis), `variation()`:
+Residential Analysis; case b: Residential Analysis; case c: Site
+Classification & Footing Details), `variation()`:
 
 V1: `before_variation(V1)` (the kill switch) -> the project reopened by its
 pln and its Tasks read settled on the target tasks -> the target task as the
@@ -78,6 +79,8 @@ ASSIGN_STAGE = re.compile(r"^Assign Stage Owner for Stage: ")
 STAGE_USERS = LABEL_TARGETS["select_stage_owner"]  # ("Assign Stage to", select)
 STAGE_POOL = "--- Select Pool ---"
 DETAIL_FIELDS = ("po_number", "notes", "documents")  # V2's detail read-back
+# Case c's one target, whose Owner Note B may go to (decisions, 9 Dec 2026).
+SITE_CLASSIFICATION = "Site Classification & Footing Details"
 _shows = driver._shows
 _field = driver.field_by_label
 
@@ -106,11 +109,16 @@ def book(
     log: RunLog,
 ) -> tuple[str, ...]:
     """V1-V3 per target, then V4 on Note A and V5 on Note B. Returns the new
-    Variations' numbers. `request_assignee`: the user Note B goes to."""
+    Variations' numbers. `request_assignee`: the client file's user; Note
+    B goes to the PROCEED's `request_assignee`, which must be that user or
+    (case c) its one Site Classification target's Owner (decisions, 9 Dec
+    2026), else nothing is written."""
     if isinstance(proceed, Proceed):
         raise TypeError("the Variation booker takes only Agent 3's PROCEED")
     if not proceed.targets:  # never V4/V5 with no Variation booked
         raise WriteNotStarted("no target task", step="V1", field="targets")
+    if not _note_b_to_known(proceed, request_assignee):
+        raise WriteNotStarted("Note B's assignee unknown", step="V1", field="assignee")
     names = tuple(target.task.name for target in proceed.targets)
     for target in proceed.targets:
         variation(
@@ -129,8 +137,26 @@ def book(
             log=log,
         )
     _note_a(proceed, guard, page, login, controls, agent, log)
-    _note_b(proceed, guard, page, login, controls, agent, request_assignee, log)
+    _note_b(proceed, guard, page, login, controls, agent, log)
     return tuple(state.variations)
+
+
+def _note_b_to_known(proceed: JobProceed, user: str) -> bool:
+    """Note B's assignee is the client file's `user` (a user), or the one
+    Site Classification target's own Owner, which is also its stage owner
+    (case c), a pool exactly when that target keeps its stage owner (Joey,
+    9 Dec 2026)."""
+    to, pool = proceed.request_assignee, proceed.request_assignee_is_pool
+    if to == user and not pool:
+        return True
+    if len(proceed.targets) != 1:
+        return False
+    (target,) = proceed.targets
+    return (
+        target.task.name == SITE_CLASSIFICATION
+        and to == target.task.owner == target.stage_owner
+        and pool == target.keep_stage_owner
+    )
 
 
 def variation(
@@ -665,15 +691,19 @@ def _note_b(
     login: tuple[str, str, str],
     controls: Controls,
     agent: str,
-    user: str,
     log: RunLog,
 ) -> None:
-    """V5: Note B found again and still the agent's, assigned to `user`."""
+    """V5: Note B found again and still the agent's, assigned to the
+    PROCEED's `request_assignee`: a user, or (case c, a pool Owner) a pool."""
     note_id = proceed.request_note_id
+    to = proceed.request_assignee
     try:
         controls.before_variation(note_id, "V5", submitted=True)
         window = _still_held(guard, page, login, agent, note_id)
-        driver.assign_to_user(guard, window, agent, user, log, note_id, "V5")
+        if proceed.request_assignee_is_pool:
+            driver.assign_to_pool(guard, window, agent, to, log, note_id, "V5")
+        else:
+            driver.assign_to_user(guard, window, agent, to, log, note_id, "V5")
     except BaseException as error:  # noqa: BLE001 - Ctrl+C too; this raises
         _stop(page, error, note_id, "V5", submitted=True)
 

@@ -136,3 +136,74 @@ def test_a_job_with_no_target_task_is_write_not_started_before_anything():
         )
     assert stopped.value.field == "targets"
     assert touched == []
+
+
+# --- Note B's assignee, checked before V1 (decisions, 9 Dec 2026) -------------
+
+SITE = "Site Classification & Footing Details"
+POOL = "Site Works Allocation Pool"
+
+
+@dataclass
+class Target:
+    task: TaskWithVariations
+    stage_owner: str
+    keep_stage_owner: bool = False
+
+
+@dataclass
+class Job:
+    """A JobProceed with only the fields book() reads before V1."""
+
+    targets: tuple[Any, ...]
+    request_assignee: str
+    request_assignee_is_pool: bool = False
+
+
+def _site(owner: str) -> TaskWithVariations:
+    return other(name=SITE, owner=owner)
+
+
+@pytest.mark.parametrize(
+    "job",
+    [
+        # Cases a and b: the client file's user only, never a pool.
+        Job((Target(task(), "Benson Hui"),), "Fake Engineer"),
+        Job((Target(task(), "Benson Hui"),), "Benson Hui", True),
+        # Residential Analysis's own Owner, even as its stage owner.
+        Job((Target(task(owner="Fake Engineer"), "Fake Engineer"),), "Fake Engineer"),
+        # Case c: the Site Classification task's Owner, a pool only when kept.
+        Job((Target(_site("Punit Kerai"), "Punit Kerai"),), "Lalji Valani"),
+        Job((Target(_site("Punit Kerai"), "Punit Kerai"),), "Punit Kerai", True),
+        Job((Target(_site(POOL), POOL, True),), POOL, False),
+        # Two targets: only the client file's user.
+        Job(
+            (Target(_site("Punit Kerai"), "Punit Kerai"), Target(task(), "Benson Hui")),
+            "Punit Kerai",
+        ),
+    ],
+)
+def test_a_note_b_assignee_not_known_is_write_not_started_before_anything(job):
+    touched: list[str] = []
+
+    class Untouchable:
+        def __getattr__(self, name: str) -> Any:
+            touched.append(name)
+            raise AssertionError(f"used before the stop: {name}")
+
+    nothing: Any = Untouchable()
+    with pytest.raises(WriteNotStarted) as stopped:
+        variation.book(
+            job,  # type: ignore[arg-type]
+            guard=nothing,
+            page=nothing,
+            login=("", "", ""),
+            controls=nothing,
+            agent="Agent 3 (Summit Variations)",
+            request_assignee="Benson Hui",
+            project_rule=nothing,
+            state=variation.VariationState(),
+            log=nothing,
+        )
+    assert stopped.value.field == "assignee"
+    assert touched == []

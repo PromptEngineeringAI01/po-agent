@@ -22,11 +22,13 @@
 # empty names the reader that reads no text at all.
 #
 # expect_skip is check_pdf()'s skip reason; without it, the case expects the
-# reading: expect_company, expect_po and expect_case ("a" or "b"), written
-# out from SPEC, never computed. SPEC's names: case b is the
+# reading: expect_company, expect_po and expect_case ("a", "b" or "c"),
+# written out from SPEC, never computed. SPEC's names: case b is the
 # words RE-CERTIFICATION alone in the items block (one Variation,
 # Residential Analysis); case a is RE-CERTIFICATION and SITE REPORT there
-# (two Variations). Joey's keyword rule, decisions, 8 Dec 2026.
+# (two Variations); case c is SITE REPORT alone there (one Variation, Site
+# Classification & Footing Details). Joey's keyword rule, decisions, 8 Dec
+# 2026; case c, decisions, 9 Dec 2026.
 
 [po]
 plumber = """
@@ -109,6 +111,158 @@ pypdf_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\n1.000  50.00 50.00EAS
 expect_company = "Summit Homes Group"
 expect_po = "123456/020/03"
 expect_case = "a"
+
+# --- case c (Joey, 9 Dec 2026: "i think this would be case c: create
+# variation under Site Classification & Footing Details"): SITE REPORT in
+# the items block and no RE-CERTIFICATION, one Variation ---
+
+[[case]]
+id = "a-site-report-without-the-recertification"
+pdf_replace = [["RE-CERTIFICATION SINGLE STOREY\n* HOME OR UNIT\n* VARIATION ONLY\n", ""]]
+plumber_replace = [["STRUCTURAL DRAWINGS 1.000 EA 99.00 99.00", "SITE REPORT 1.000 EA 50.00 50.00"]]
+pypdf_replace = [["1.000  99.00 99.00EASTRUCTURAL DRAWINGS", "1.000  50.00 50.00EASITE REPORT"]]
+expect_company = "Summit Homes Group"
+expect_po = "123456/020/03"
+expect_case = "c"
+
+[[case]]
+# The 9 Dec 2026 live PO's shape, fake values: one priced row, AMENDED SITE
+# REPORT, under an ITEM INFORMATION line.
+id = "case-c-amended-site-report-the-only-row"
+pdf_replace = [
+  ["ITEM DESCRIPTION\n", "ITEM INFORMATION\n"],
+  ["RE-CERTIFICATION SINGLE STOREY\n* HOME OR UNIT\n* VARIATION ONLY\n", ""],
+]
+plumber_replace = [["STRUCTURAL DRAWINGS 1.000 EA 99.00 99.00", "AMENDED SITE REPORT 1.000 EA 50.00 50.00"]]
+pypdf_replace = [["1.000  99.00 99.00EASTRUCTURAL DRAWINGS", "1.000  50.00 50.00EAAMENDED SITE REPORT"]]
+expect_company = "Summit Homes Group"
+expect_po = "123456/020/03"
+expect_case = "c"
+
+[[case]]
+id = "case-c-site-report-beside-another-item"
+pdf_replace = [["RE-CERTIFICATION SINGLE STOREY\n* HOME OR UNIT\n* VARIATION ONLY\n", ""]]
+plumber_replace = [["STRUCTURAL DRAWINGS 1.000 EA 99.00 99.00", "SITE REPORT 1.000 EA 50.00 50.00\nFAKE OTHER ITEM 1.000 EA 20.00 20.00"]]
+pypdf_replace = [["1.000  99.00 99.00EASTRUCTURAL DRAWINGS", "1.000  50.00 50.00EASITE REPORT\n1.000  20.00 20.00EAFAKE OTHER ITEM"]]
+expect_company = "Summit Homes Group"
+expect_po = "123456/020/03"
+expect_case = "c"
+
+[[case]]
+id = "case-c-site-report-twice-is-one-variation"
+pdf_replace = [["RE-CERTIFICATION SINGLE STOREY\n* HOME OR UNIT\n* VARIATION ONLY\n", ""]]
+plumber_replace = [["STRUCTURAL DRAWINGS 1.000 EA 99.00 99.00", "SITE REPORT 1.000 EA 50.00 50.00\nAMENDED SITE REPORT 1.000 EA 50.00 50.00"]]
+pypdf_replace = [["1.000  99.00 99.00EASTRUCTURAL DRAWINGS", "1.000  50.00 50.00EASITE REPORT\n1.000  50.00 50.00EAAMENDED SITE REPORT"]]
+expect_company = "Summit Homes Group"
+expect_po = "123456/020/03"
+expect_case = "c"
+
+# The 8 Dec 2026 safe-side skips stay for case c.
+
+[[case]]
+id = "case-c-site-report-not-in-capitals"
+pdf_replace = [["RE-CERTIFICATION SINGLE STOREY\n* HOME OR UNIT\n* VARIATION ONLY\n", ""]]
+plumber_replace = [["STRUCTURAL DRAWINGS 1.000 EA 99.00 99.00", "Amended Site Report 1.000 EA 50.00 50.00"]]
+pypdf_replace = [["1.000  99.00 99.00EASTRUCTURAL DRAWINGS", "1.000  50.00 50.00EAAmended Site Report"]]
+expect_skip = "NOT_RECERTIFICATION"
+
+[[case]]
+id = "case-c-with-a-recertification-not-in-capitals"
+pdf_replace = [["RE-CERTIFICATION SINGLE STOREY", "Re-certification single storey"]]
+plumber_replace = [["STRUCTURAL DRAWINGS 1.000 EA 99.00 99.00", "SITE REPORT 1.000 EA 50.00 50.00"]]
+pypdf_replace = [["1.000  99.00 99.00EASTRUCTURAL DRAWINGS", "1.000  50.00 50.00EASITE REPORT"]]
+expect_skip = "NOT_RECERTIFICATION"
+
+[[case]]
+id = "case-c-with-a-recertification-under-the-totals"
+pdf_replace = [
+  ["RE-CERTIFICATION SINGLE STOREY\n* HOME OR UNIT\n* VARIATION ONLY\n", ""],
+  ["Fake terms apply.", "RE-CERTIFICATION SINGLE STOREY\nFake terms apply."],
+]
+plumber_replace = [["STRUCTURAL DRAWINGS 1.000 EA 99.00 99.00", "SITE REPORT 1.000 EA 50.00 50.00"]]
+pypdf_replace = [["1.000  99.00 99.00EASTRUCTURAL DRAWINGS", "1.000  50.00 50.00EASITE REPORT"]]
+expect_skip = "NOT_RECERTIFICATION"
+
+[[case]]
+id = "case-c-with-a-compaction-test"
+pdf_replace = [["RE-CERTIFICATION SINGLE STOREY\n* HOME OR UNIT\n* VARIATION ONLY\n", ""]]
+plumber_replace = [["STRUCTURAL DRAWINGS 1.000 EA 99.00 99.00", "SITE REPORT 1.000 EA 50.00 50.00\nCOMPACTION TEST 1.000 EA 50.00 50.00"]]
+pypdf_replace = [["1.000  99.00 99.00EASTRUCTURAL DRAWINGS", "1.000  50.00 50.00EASITE REPORT\n1.000  50.00 50.00EACOMPACTION TEST"]]
+expect_skip = "NOT_RECERTIFICATION"
+
+[[case]]
+id = "case-c-with-another-report"
+pdf_replace = [["RE-CERTIFICATION SINGLE STOREY\n* HOME OR UNIT\n* VARIATION ONLY\n", ""]]
+plumber_replace = [["STRUCTURAL DRAWINGS 1.000 EA 99.00 99.00", "SITE REPORT 1.000 EA 50.00 50.00\nSOIL REPORT 1.000 EA 50.00 50.00"]]
+pypdf_replace = [["1.000  99.00 99.00EASTRUCTURAL DRAWINGS", "1.000  50.00 50.00EASITE REPORT\n1.000  50.00 50.00EASOIL REPORT"]]
+expect_skip = "NOT_RECERTIFICATION"
+
+[[case]]
+# PR review: a re-certification spelled otherwise beside a site report
+# would be case a one Variation short: CERTIFICATION in any form, no case c.
+id = "case-c-with-a-recertification-spelled-without-the-hyphen"
+pdf_replace = [["RE-CERTIFICATION SINGLE STOREY", "RECERTIFICATION SINGLE STOREY"]]
+plumber_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\nAMENDED SITE REPORT 1.000 EA 50.00 50.00\n"]]
+pypdf_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\n1.000  50.00 50.00EAAMENDED SITE REPORT\n"]]
+expect_skip = "NOT_RECERTIFICATION"
+
+[[case]]
+id = "case-c-with-a-recertification-spelled-with-a-space"
+pdf_replace = [["RE-CERTIFICATION SINGLE STOREY", "RE CERTIFICATION SINGLE STOREY"]]
+plumber_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\nAMENDED SITE REPORT 1.000 EA 50.00 50.00\n"]]
+pypdf_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\n1.000  50.00 50.00EAAMENDED SITE REPORT\n"]]
+expect_skip = "NOT_RECERTIFICATION"
+
+[[case]]
+# PR review: an abbreviation, RE-CERT or RECERT, is never case c either.
+id = "case-c-with-a-recertification-abbreviated"
+pdf_replace = [["RE-CERTIFICATION SINGLE STOREY", "RE-CERT SINGLE STOREY"]]
+plumber_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\nAMENDED SITE REPORT 1.000 EA 50.00 50.00\n"]]
+pypdf_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\n1.000  50.00 50.00EAAMENDED SITE REPORT\n"]]
+expect_skip = "NOT_RECERTIFICATION"
+
+[[case]]
+id = "case-c-with-a-recertification-abbreviated-without-the-hyphen"
+pdf_replace = [["RE-CERTIFICATION SINGLE STOREY", "RECERT SINGLE STOREY"]]
+plumber_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\nAMENDED SITE REPORT 1.000 EA 50.00 50.00\n"]]
+pypdf_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\n1.000  50.00 50.00EAAMENDED SITE REPORT\n"]]
+expect_skip = "NOT_RECERTIFICATION"
+
+[[case]]
+id = "case-c-with-certification-in-lower-case"
+pdf_replace = [["RE-CERTIFICATION SINGLE STOREY\n* HOME OR UNIT\n* VARIATION ONLY\n", "* certification to follow\n"]]
+plumber_replace = [["STRUCTURAL DRAWINGS 1.000 EA 99.00 99.00", "SITE REPORT 1.000 EA 50.00 50.00"]]
+pypdf_replace = [["1.000  99.00 99.00EASTRUCTURAL DRAWINGS", "1.000  50.00 50.00EASITE REPORT"]]
+expect_skip = "NOT_RECERTIFICATION"
+
+[[case]]
+id = "case-c-with-classification-words"
+pdf_replace = [["RE-CERTIFICATION SINGLE STOREY\n* HOME OR UNIT\n* VARIATION ONLY\n", ""]]
+plumber_replace = [["STRUCTURAL DRAWINGS 1.000 EA 99.00 99.00", "SITE REPORT 1.000 EA 50.00 50.00\n* SITE CLASSIFICATION"]]
+pypdf_replace = [["1.000  99.00 99.00EASTRUCTURAL DRAWINGS", "1.000  50.00 50.00EASITE REPORT\n* SITE CLASSIFICATION"]]
+expect_skip = "NOT_RECERTIFICATION"
+
+[[case]]
+id = "case-c-site-report-only-under-the-totals"
+pdf_replace = [
+  ["RE-CERTIFICATION SINGLE STOREY\n* HOME OR UNIT\n* VARIATION ONLY\n", ""],
+  ["Fake terms apply.", "SITE REPORT\nFake terms apply."],
+]
+expect_skip = "NOT_RECERTIFICATION"
+
+[[case]]
+# One reader case c, the other case a: never a Variation short.
+id = "case-c-on-one-reader-case-a-on-the-other"
+pdf_replace = [["ITEM DESCRIPTION\n", "ITEM DESCRIPTION\nSITE REPORT 1.000 EA 50.00 50.00\n"]]
+plumber_replace = [["RE-CERTIFICATION SINGLE STOREY", "NEW DESIGN SINGLE STOREY"]]
+expect_skip = "READERS_DISAGREE"
+
+[[case]]
+# One reader case c, the other no case.
+id = "case-c-on-one-reader-no-case-on-the-other"
+pdf_replace = [["RE-CERTIFICATION SINGLE STOREY\n* HOME OR UNIT\n* VARIATION ONLY\n", ""]]
+pypdf_replace = [["1.000  99.00 99.00EASTRUCTURAL DRAWINGS", "1.000  50.00 50.00EASITE REPORT"]]
+expect_skip = "READERS_DISAGREE"
 
 # --- Joey's keyword rule (8 Dec 2026): RE-CERTIFICATION anywhere in the
 # items block is the Residential Analysis Variation, SITE REPORT anywhere in
@@ -218,15 +372,8 @@ expect_company = "Summit Homes Group"
 expect_po = "123456/020/03"
 expect_case = "a"
 
-# --- skips: no RE-CERTIFICATION, COMPACTION TEST, the words outside the
-# block or not in capitals ---
-
-[[case]]
-id = "a-site-report-without-the-recertification"
-pdf_replace = [["RE-CERTIFICATION SINGLE STOREY\n* HOME OR UNIT\n* VARIATION ONLY\n", ""]]
-plumber_replace = [["STRUCTURAL DRAWINGS 1.000 EA 99.00 99.00", "SITE REPORT 1.000 EA 50.00 50.00"]]
-pypdf_replace = [["1.000  99.00 99.00EASTRUCTURAL DRAWINGS", "1.000  50.00 50.00EASITE REPORT"]]
-expect_skip = "NOT_RECERTIFICATION"
+# --- skips: neither word, COMPACTION TEST, the words outside the block or
+# not in capitals ---
 
 [[case]]
 id = "structural-drawings-without-a-recertification-line"

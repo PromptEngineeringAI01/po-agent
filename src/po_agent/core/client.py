@@ -209,6 +209,12 @@ class JobProceed(Protocol):
     @property
     def targets(self) -> Sequence[VariationTarget]: ...
 
+    @property
+    def request_assignee(self) -> str: ...  # V5: who Note B goes to
+
+    @property
+    def request_assignee_is_pool(self) -> bool: ...  # V5: a pool, not a user
+
 
 @runtime_checkable
 class TwoNoteClient(Client, Protocol):

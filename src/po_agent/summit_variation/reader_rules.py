@@ -1,6 +1,6 @@
 """Agent 3's PDF rules on both code readers' text (task 10.4; SPEC.md ->
 Agent 3: Summit variations, PDF patterns; decisions, 1 Dec 2026, Agent 3
-readers, and 8 Dec 2026, Joey's keyword rule).
+readers, 8 Dec 2026, Joey's keyword rule, and 9 Dec 2026, case c).
 
 Pure functions, no browser code. The two readers are B1's (`b1/readers.py`):
 pdfplumber's and pypdf's text of Note A's PDF in a `PdfTexts`, "" where a
@@ -16,17 +16,20 @@ classification variations". No item name, item count or row layout:
   before the first line holding `Total:` or `GST:`;
 - case b: the block holds `RE-CERTIFICATION` (one Variation, Residential
   Analysis); case a: it holds `RE-CERTIFICATION` and `SITE REPORT` (two
-  Variations, Site Classification & Footing Details first). Each word
-  anywhere in a line, as text (`AMENDED SITE REPORT` too);
-- no case, NOT_RECERTIFICATION: neither word, or `SITE REPORT` without
-  `RE-CERTIFICATION` (a Site Classification-only job is not a case yet:
-  safe side, Joey to confirm); `COMPACTION TEST` anywhere in the text, in
-  any case (that PO is Agent 2's); and, safe side, Joey to confirm, either
-  word under the block's end (a totals word in a description line never
-  hides one), either word in the block not in capitals, or a report the
-  words miss (`REPORT` other than in `SITE REPORT`, or `CLASSIFICATION`):
-  never a Variation fewer or more than the PO asks for. Runs of spaces
-  count as one.
+  Variations, Site Classification & Footing Details first); case c: it
+  holds `SITE REPORT` and no `RE-CERTIFICATION` (one Variation, Site
+  Classification & Footing Details; Joey, 9 Dec 2026). Each word anywhere
+  in a line, as text (`AMENDED SITE REPORT` too);
+- no case, NOT_RECERTIFICATION: neither word; `COMPACTION TEST` anywhere
+  in the text, in any case (that PO is Agent 2's); and, safe side, Joey to
+  confirm, either word under the block's end (a totals word in a
+  description line never hides one), either word in the block not in
+  capitals, a report the words miss (`REPORT` other than in `SITE REPORT`,
+  or `CLASSIFICATION`), or a site report beside `CERT` in any other form
+  or case (`RECERTIFICATION`, `RE CERTIFICATION`, `RE-CERT`, `RECERT`: a
+  re-certification the words miss, never case c; PR review): never a
+  Variation fewer or more than the PO asks for. Runs of spaces count as
+  one.
 """
 
 from enum import StrEnum
@@ -43,15 +46,17 @@ COMPACTION = "COMPACTION TEST"
 _KEYWORDS = (RECERTIFICATION, SITE_REPORT)
 _REPORT = "REPORT"
 _CLASSIFICATION = "CLASSIFICATION"
+_CERT = "CERT"  # CERTIFICATION, RE-CERT, RECERT: never case c
 _DESCRIPTION = "DESCRIPTION"
 _TOTALS = ("Total:", "GST:")
 
 
 class Case(StrEnum):
-    """SPEC's two cases: which Variations a Note A asks for."""
+    """SPEC's three cases: which Variations a Note A asks for."""
 
     A = "a"  # re-certification and a site report: two Variations
     B = "b"  # re-certification alone: one Variation, Residential Analysis
+    C = "c"  # a site report alone: one Variation, Site Classification
 
 
 class VariationReading(Frozen):
@@ -96,9 +101,13 @@ def _case(lines: list[str]) -> Case | None:
         return None
     if _other_report(block):
         return None
+    site_report = _holds(block, SITE_REPORT)
     if not _holds(block, RECERTIFICATION):
-        return None
-    return Case.A if _holds(block, SITE_REPORT) else Case.B
+        # A re-certification spelled or abbreviated otherwise is never case c
+        # (PR review).
+        certification = _holds(block, _CERT)
+        return Case.C if site_report and not certification else None
+    return Case.A if site_report else Case.B
 
 
 def read_text(text: str) -> VariationReading:
@@ -122,7 +131,7 @@ def agreement(texts: PdfTexts) -> dict[str, bool]:
 
 def check_pdf(texts: PdfTexts) -> Skip | VariationReading:
     """SPEC's PDF rows in order: both readers give text (PDF_UNREADABLE);
-    case a or b on a reader (neither -> NOT_RECERTIFICATION); the three
+    a case on a reader (none on either -> NOT_RECERTIFICATION); the three
     fields equal on both, the case included (READERS_DISAGREE); one
     well-formed PO (PO_MISMATCH). Else the reading both readers share."""
     if not texts.plumber.strip() or not texts.pypdf.strip():

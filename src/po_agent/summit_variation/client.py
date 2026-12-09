@@ -75,7 +75,8 @@ class VariationClient:
         return SummitProjectRule(self.companies)
 
     def target_tasks(self) -> tuple[str, ...]:
-        # Every task a case can need: case a's are both.
+        # Every task a case can need: case a's are both (case b's and
+        # case c's are one of them).
         return TARGETS_BY_CASE[Case.A]
 
     def request_assignee(self) -> str:

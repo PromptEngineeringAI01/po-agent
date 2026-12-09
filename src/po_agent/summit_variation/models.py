@@ -14,10 +14,12 @@ from po_agent.summit_variation.reader_rules import Case
 RESIDENTIAL_ANALYSIS = "Residential Analysis"
 SITE_CLASSIFICATION = "Site Classification & Footing Details"
 # Each case's target tasks in write order (Joey's: Site Classification
-# first, then Residential Analysis).
+# first, then Residential Analysis; case c, Joey, 9 Dec 2026: "create
+# variation under Site Classification & Footing Details").
 TARGETS_BY_CASE: dict[Case, tuple[str, ...]] = {
     Case.A: (SITE_CLASSIFICATION, RESIDENTIAL_ANALYSIS),
     Case.B: (RESIDENTIAL_ANALYSIS,),
+    Case.C: (SITE_CLASSIFICATION,),
 }
 
 
@@ -72,6 +74,13 @@ class VariationProceed(Frozen):
     pdf_file_name: str = Field(pattern=r"^.+\.(?i:pdf)$")
     pdf_bytes: bytes = Field(min_length=1, repr=False)
     targets: tuple[VariationTarget, ...]  # in write order
+    # V5: who Note B goes to. Cases a and b: the client file's
+    # `request_note_assignee`, a user. Case c: its Site Classification
+    # task's Owner as peeked (Joey, 9 Dec 2026: "depend on previous owner of
+    # the Site Classification & Footing Details"); a pool Owner, that pool
+    # in the Pool list (Joey: "same as that").
+    request_assignee: str = Field(min_length=1)
+    request_assignee_is_pool: bool = False
 
     @property
     def document_names(self) -> tuple[str, ...]:
@@ -90,4 +99,14 @@ class VariationProceed(Frozen):
             raise ValueError("targets are not the case's, in write order")
         if len({target.task.task_no for target in self.targets}) != len(names):
             raise ValueError("one task twice")
+        if self.request_assignee.strip() != self.request_assignee:
+            raise ValueError("Note B's assignee has spaces around it")
+        if self.case is Case.C:
+            (site,) = self.targets
+            if self.request_assignee != site.task.owner:
+                raise ValueError("case c's Note B is not to the task's Owner")
+            if self.request_assignee_is_pool != site.keep_stage_owner:
+                raise ValueError("case c's Note B pool is not the kept owner's")
+        elif self.request_assignee_is_pool:
+            raise ValueError("cases a and b give Note B to a user")
         return self

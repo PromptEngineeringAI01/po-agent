@@ -9,7 +9,8 @@ re-certification costs no project search: both Notes' link; Note B's body
 Note B's client ref (as paired and as its list title reads); the title's and
 the PDF's company in Summit's table; then the one project lookup:
 Summit's project rule and Client Internal No., the three companies on one
-row, the target tasks, their Variation buttons and case a's stage owner.
+row, the target tasks, their Variation buttons and the Site Classification
+task's stage owner (cases a and c).
 The first failing check decides; anything uncertain is a skip. No
 duplicate check against MySys (SPEC: one PO can carry several Variation
 requests). Summit's title parts, project match and company table are
@@ -146,6 +147,11 @@ def decide(
         targets.append(
             VariationTarget(task=task, stage_owner=owner, keep_stage_owner=keep)
         )
+    # V5: Note B to the client file's user; case c, to its Site
+    # Classification task's Owner, a pool too (Joey, 9 Dec 2026).
+    assignee, to_pool = profile.request_note_assignee, False
+    if reading.case is rules.Case.C:
+        assignee, to_pool = targets[0].stage_owner, targets[0].keep_stage_owner
     return VariationProceed(
         note_id=note.note_id,
         request_note_id=request.note_id,
@@ -157,4 +163,6 @@ def decide(
         pdf_file_name=names[0],
         pdf_bytes=texts.data,
         targets=tuple(targets),
+        request_assignee=assignee,
+        request_assignee_is_pool=to_pool,
     )
