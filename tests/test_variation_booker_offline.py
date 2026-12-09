@@ -147,11 +147,13 @@ def fake_project(
     `arrow`: every sub-row's arrow is this text, as live's "↳" (screen-map
     row 35, read-only look 3 Dec 2026), not an icon. `late_detail`: the
     detail shows its PO Number, Notes and Client Documents empty first and
-    fills them 300 ms later. Client Documents is laid out as live's
-    (screen-map rows 19 and 37; issue 296): an upload widget, then the
-    heading "Client Documents (<n>)" over a table whose rows hold a date, a
-    download link with no accessible name, the file's link (its text the
-    file name, then `link_extra`) and Remove."""
+    fills them 300 ms later. The documents are laid out as live's
+    (screen-map rows 19 and 37; issue 298's saved page, 9 Dec 2026): the
+    Client, Certified and Internal Documents blocks are siblings in one
+    container, each a heading bar (upload widget, heading "<type> (<n>)")
+    followed by its table, whose rows hold a date, a download link with an
+    href and no text, the file's `<a>` with no href (its text the file name,
+    then `link_extra`) and Remove."""
     arrow_html = (
         f"<span>{html.escape(arrow)}</span>"
         if arrow is not None
@@ -266,12 +268,15 @@ function openDetail(task) {{
   }}
 }}
 function documents(type, files) {{
-  return '<div><button>Download All</button><span>Upload</span><input type="file"></div>'
-    + '<div><h4>' + type + ' (' + files.length + ')</h4><table><tbody>'
-    + '<tr><td>Date</td><td>Document</td><td>Remove</td></tr>'
-    + files.map((f) => '<tr><td>09 Dec 2026 12:15</td><td><a href="#"><i></i></a> <a href="#">' + f + FAKE.linkExtra
-      + '</a></td><td><span aria-label="close">Remove</span></td></tr>').join('')
-    + '</tbody></table></div>';
+  return '<div class="heading-container"><div><button>Download All</button>'
+    + '<div><span>Drop files here to upload</span><div>Upload<input type="file"></div><ul></ul></div></div>'
+    + '<div><span><i></i></span><h3>' + type + ' (' + files.length + ')</h3></div></div>'
+    + '<table><thead><tr><th>Date</th><th>Document</th><th>Remove</th></tr></thead><tbody>'
+    + files.map((f) => '<tr><td><div><label title="Hold and drag to re-sort"><i>drag_indicator</i></label>'
+      + '<span>09 Dec 2026 12:15</span></div></td>'
+      + '<td><a download="" href="#"><i></i>&nbsp;&nbsp;</a> <a>' + f + FAKE.linkExtra + '</a></td>'
+      + '<td title="Remove"><label>close</label></td></tr>').join('')
+    + '</tbody></table>';
 }}
 function renderDetail(task, d) {{
   byId('heading').textContent = 'TSK_' + task.slice(4) + ' PLN_{PLN[4:]} Summit Homes Group 1 Fake Street';
@@ -292,7 +297,8 @@ function renderDetail(task, d) {{
     + '<li><strong>PO Number:</strong> <span>' + d.po_number + '</span></li></ul>'
     + '<div><hr><strong>Notes</strong><span id="notes"></span></div></div></div>'
     + '<div><div>Certify Form</div><button>Save</button>'
-    + documents('Client Documents', d.files) + documents('Certified Documents', d.certified) + '</div>';
+    + '<div><div>' + documents('Client Documents', d.files) + documents('Certified Documents', d.certified)
+    + documents('Internal Documents', []) + '</div></div></div>';
   byId('stage_line').appendChild(owner);
   byId('stage_line').insertAdjacentHTML('beforeend', ' <button>Complete</button>');
   byId('notes').textContent = d.notes;
@@ -547,11 +553,11 @@ def test_a_detail_value_not_as_booked_is_an_accuracy_breach(detail, field, page,
 
 
 def test_v2_reads_live_s_client_documents_block_as_w2_s_fallback_does(page, guard):
-    # Issue 296 (V.4, 9 Dec 2026): a right Variation stopped as
-    # ACCURACY_BREACH field=documents. Live's block holds a download link
-    # with no accessible name and the file's link; the file's link is read
-    # as W2's fallback reads it (issue 268): it starts with one of the
-    # filed names, here filed with "_" for "-" and more text after it.
+    # Issues 296 and 298 (V.4, 9 Dec 2026): right Variations stopped as
+    # ACCURACY_BREACH field=documents. Live's file is an <a> with no href
+    # (no link role) after a download link with an href and no text, in a
+    # table that follows its heading's bar; the file's text starts with
+    # one of the filed names, here filed with "_" for "-" and more after.
     project = project_of(page, link_extra=" (52 KB)")
     row = submitted(guard, page, project)
     window = variation.open_variation_detail(guard, page, project, row.task_no, CREATOR)
