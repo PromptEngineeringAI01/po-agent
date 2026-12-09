@@ -308,6 +308,26 @@ expect_po = "123456/020/03"
 expect_targets = [{ task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Benson Hui" }]
 
 [[case]]
+# Note B's title starts with AMENDED and holds REPORT as a word (Joey, 9 Dec
+# 2026: "好，改成 AMENDED 開頭含 REPORT"): AMENDED SITE REPORT pairs too.
+id = "note-b-title-amended-site-report"
+request_title = "AMENDED SITE REPORT - Lot 1 Fake Street Fakeville - 123456"
+expect_case = "b"
+expect_pln = "pln_30001"
+expect_po = "123456/020/03"
+expect_targets = [{ task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Benson Hui" }]
+
+[[case]]
+id = "note-b-title-amended-without-report"
+request_title = "AMENDED SITE CLASSIFICATION - Lot 1 Fake Street Fakeville - 123456"
+expect_skip = "PO_MISMATCH"
+
+[[case]]
+id = "note-b-title-report-not-a-whole-word"
+request_title = "AMENDED SITE REPORTS - Lot 1 Fake Street Fakeville - 123456"
+expect_skip = "PO_MISMATCH"
+
+[[case]]
 id = "note-b-without-a-client-ref"
 request_title = "AMENDED REPORT - Lot 1 Fake Street Fakeville"
 client_ref = ""
