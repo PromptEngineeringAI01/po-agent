@@ -12,7 +12,8 @@
 # each top-level task's number, name, status, Task Creator, Owner, Variation
 # button and Variation sub-rows. The PDF text is reader_cases.toml's [po], a
 # case-b PO (the re-certification item alone); pdf = "a" adds one SITE
-# REPORT item on both readers ([case_a]).
+# REPORT item on both readers ([case_a]); pdf = "c" makes it a case-c PO,
+# one AMENDED SITE REPORT item and no re-certification ([case_c]).
 #
 # A [[case]] changes only what it mutates:
 # - title, attachments, linked replace Note A's; request_title,
@@ -24,7 +25,8 @@
 # expect_skip is decide()'s skip reason. Without it, the case PROCEEDs with
 # expect_case, expect_pln, expect_po and expect_targets: the target tasks in
 # write order (case a: Site Classification & Footing Details, then
-# Residential Analysis; Joey's order), each with its task number, name and
+# Residential Analysis; Joey's order; case c: Site Classification & Footing
+# Details alone), each with its task number, name and
 # stage owner. All written out from SPEC, never computed.
 
 [note]
@@ -41,6 +43,11 @@ client_ref = "123456"
 [case_a]
 plumber_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\nSITE REPORT 1.000 EA 50.00 50.00\n"]]
 pypdf_replace = [["* VARIATION ONLY\n", "* VARIATION ONLY\n1.000  50.00 50.00EASITE REPORT\n"]]
+
+[case_c]
+pdf_replace = [["RE-CERTIFICATION SINGLE STOREY\n* HOME OR UNIT\n* VARIATION ONLY\n", ""]]
+plumber_replace = [["STRUCTURAL DRAWINGS 1.000 EA 99.00 99.00", "AMENDED SITE REPORT 1.000 EA 50.00 50.00"]]
+pypdf_replace = [["1.000  99.00 99.00EASTRUCTURAL DRAWINGS", "1.000  50.00 50.00EAAMENDED SITE REPORT"]]
 
 [lookup]
 more_pages = false
@@ -601,3 +608,129 @@ tasks = [
   { task_no = "tsk_400002", name = "Residential Analysis", status = "Complete", task_creator = "Fake Creator Two", owner = "Fake Engineer", variation_button = true, variations = [] },
 ]
 expect_skip = "OWNER_UNKNOWN"
+
+# --- Case c (Joey, 9 Dec 2026: "i think this would be case c: create
+# variation under Site Classification & Footing Details"): SITE REPORT alone,
+# one Variation on Site Classification & Footing Details, case a's Site
+# Classification rows; Residential Analysis is never read ---
+
+[[case]]
+id = "case-c"
+pdf = "c"
+expect_case = "c"
+expect_pln = "pln_30001"
+expect_po = "123456/020/03"
+expect_targets = [{ task_no = "tsk_400001", name = "Site Classification & Footing Details", stage_owner = "Punit Kerai" }]
+
+[[case]]
+id = "case-c-needs-no-residential-analysis-task"
+pdf = "c"
+tasks = [
+  { task_no = "tsk_400001", name = "Site Classification & Footing Details", status = "Complete", task_creator = "Fake Creator One", owner = "Lalji Valani", variation_button = true, variations = [] },
+]
+expect_case = "c"
+expect_pln = "pln_30001"
+expect_po = "123456/020/03"
+expect_targets = [{ task_no = "tsk_400001", name = "Site Classification & Footing Details", stage_owner = "Lalji Valani" }]
+
+[[case]]
+id = "case-c-ignores-residential-analysis-s-button-and-cancelled-status"
+pdf = "c"
+tasks = [
+  { task_no = "tsk_400001", name = "Site Classification & Footing Details", status = "Complete", task_creator = "Fake Creator One", owner = "Punit Kerai", variation_button = true, variations = [] },
+  { task_no = "tsk_400002", name = "Residential Analysis", status = "Cancelled", task_creator = "Fake Creator Two", owner = "", variation_button = false, variations = [] },
+]
+expect_case = "c"
+expect_pln = "pln_30001"
+expect_po = "123456/020/03"
+expect_targets = [{ task_no = "tsk_400001", name = "Site Classification & Footing Details", stage_owner = "Punit Kerai" }]
+
+[[case]]
+# Joey, 8 Dec 2026: "A 留給 pool", as case a.
+id = "case-c-owner-the-site-works-pool"
+pdf = "c"
+tasks = [
+  { task_no = "tsk_400001", name = "Site Classification & Footing Details", status = "Complete", task_creator = "Fake Creator One", owner = "Site Works Allocation Pool", variation_button = true, variations = [] },
+]
+expect_case = "c"
+expect_pln = "pln_30001"
+expect_po = "123456/020/03"
+expect_targets = [{ task_no = "tsk_400001", name = "Site Classification & Footing Details", stage_owner = "Site Works Allocation Pool" }]
+
+[[case]]
+id = "case-c-cancelled-site-classification-beside-the-live-one"
+pdf = "c"
+tasks = [
+  { task_no = "tsk_400012", name = "Site Classification & Footing Details", status = "Cancelled", task_creator = "Fake Creator Old", owner = "Punit Kerai", variation_button = false, variations = [] },
+  { task_no = "tsk_400001", name = "Site Classification & Footing Details", status = "Complete", task_creator = "Fake Creator One", owner = "Lalji Valani", variation_button = true, variations = [] },
+]
+expect_case = "c"
+expect_pln = "pln_30001"
+expect_po = "123456/020/03"
+expect_targets = [{ task_no = "tsk_400001", name = "Site Classification & Footing Details", stage_owner = "Lalji Valani" }]
+
+[[case]]
+id = "case-c-no-site-classification"
+pdf = "c"
+tasks = [
+  { task_no = "tsk_400002", name = "Residential Analysis", status = "Complete", task_creator = "Fake Creator Two", owner = "Fake Engineer", variation_button = true, variations = [] },
+]
+expect_skip = "TASK_NOT_FOUND"
+
+[[case]]
+id = "case-c-site-classification-cancelled"
+pdf = "c"
+tasks = [
+  { task_no = "tsk_400001", name = "Site Classification & Footing Details", status = "Cancelled", task_creator = "Fake Creator One", owner = "Punit Kerai", variation_button = true, variations = [] },
+  { task_no = "tsk_400002", name = "Residential Analysis", status = "Complete", task_creator = "Fake Creator Two", owner = "Fake Engineer", variation_button = true, variations = [] },
+]
+expect_skip = "TASK_NOT_FOUND"
+
+[[case]]
+id = "case-c-two-live-site-classification-tasks"
+pdf = "c"
+tasks = [
+  { task_no = "tsk_400001", name = "Site Classification & Footing Details", status = "Complete", task_creator = "Fake Creator One", owner = "Punit Kerai", variation_button = true, variations = [] },
+  { task_no = "tsk_400013", name = "Site Classification & Footing Details", status = "In Progress", task_creator = "Fake Creator One", owner = "Punit Kerai", variation_button = true, variations = [] },
+]
+expect_skip = "TASK_NOT_FOUND"
+
+[[case]]
+id = "case-c-site-classification-without-a-variation-button"
+pdf = "c"
+tasks = [
+  { task_no = "tsk_400001", name = "Site Classification & Footing Details", status = "Complete", task_creator = "Fake Creator One", owner = "Punit Kerai", variation_button = false, variations = [] },
+  { task_no = "tsk_400002", name = "Residential Analysis", status = "Complete", task_creator = "Fake Creator Two", owner = "Fake Engineer", variation_button = true, variations = [] },
+]
+expect_skip = "NO_VARIATION_BUTTON"
+
+[[case]]
+id = "case-c-owner-empty"
+pdf = "c"
+tasks = [
+  { task_no = "tsk_400001", name = "Site Classification & Footing Details", status = "Complete", task_creator = "Fake Creator One", owner = "", variation_button = true, variations = [] },
+]
+expect_skip = "OWNER_UNKNOWN"
+
+[[case]]
+id = "case-c-owner-the-residential-stage-owner"
+pdf = "c"
+tasks = [
+  { task_no = "tsk_400001", name = "Site Classification & Footing Details", status = "Complete", task_creator = "Fake Creator One", owner = "Benson Hui", variation_button = true, variations = [] },
+]
+expect_skip = "OWNER_UNKNOWN"
+
+[[case]]
+id = "case-c-owner-another-pool"
+pdf = "c"
+tasks = [
+  { task_no = "tsk_400001", name = "Site Classification & Footing Details", status = "Complete", task_creator = "Fake Creator One", owner = "Completed Layout", variation_button = true, variations = [] },
+]
+expect_skip = "OWNER_UNKNOWN"
+
+[[case]]
+# The PO, client ref and company rows still decide before the lookup.
+id = "case-c-po-not-the-title-s"
+pdf = "c"
+title = "Summit Homes Group - Lot 1 Fake Street Fakeville - PO: 123456/020/04 - READY"
+expect_skip = "PO_MISMATCH"

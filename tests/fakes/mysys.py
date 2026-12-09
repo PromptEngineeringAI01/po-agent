@@ -966,19 +966,28 @@ SITE_CLASSIFICATION = "Site Classification & Footing Details"
 
 
 def variation_pdf(
-    po: str = VARIATION_PO, company: str = SUMMIT_COMPANY, *, site_report: bool = False
+    po: str = VARIATION_PO,
+    company: str = SUMMIT_COMPANY,
+    *,
+    site_report: bool = False,
+    recertification: bool = True,
 ) -> bytes:
     """A case-b Note A PO as both readers read it: the re-certification
-    item alone; with `site_report`, case a: one SITE REPORT item more
-    (SPEC.md -> Agent 3, PDF patterns)."""
+    item alone; with `site_report`, case a: one SITE REPORT item more; with
+    `site_report` and not `recertification`, case c: the SITE REPORT
+    item alone (SPEC.md -> Agent 3, PDF patterns)."""
+    recert = (
+        ["STRUCTURAL DRAWINGS 1.000 EA 99.00 99.00", "RE-CERTIFICATION SINGLE STOREY"]
+        if recertification
+        else []
+    )
     site = ["SITE REPORT 1.000 EA 50.00 50.00"] if site_report else []
     return text_pdf(
         [
             company,
             f"Purchase Order No: {po}",
             "DESCRIPTION Quantity Unit Price Total",
-            "STRUCTURAL DRAWINGS 1.000 EA 99.00 99.00",
-            "RE-CERTIFICATION SINGLE STOREY",
+            *recert,
             *site,
             "Sub Total: $99.00",
             "Plus GST: $9.90",
@@ -993,13 +1002,15 @@ def variation_lookup(
     pln: str = "pln_20001",
     case_a: bool = False,
     site_owner: str = "Punit Kerai",
+    residential: bool = True,
 ) -> MySysLookup:
     """One Summit project by Client Ref No. whose Residential Analysis task
     is finished and shows its Variation button (screen-map row 35), read
     once as every task and as Agent 3's Tasks read (task 10.6). With
     `case_a`, a finished Site Classification & Footing Details task too,
     Owner `site_owner` (Punit Kerai, one of SPEC's two, unless given), with
-    an older Variation."""
+    an older Variation. Without `residential`, no Residential Analysis
+    task (case c needs none)."""
     task = TaskWithVariations(
         task_no="tsk_300002",
         name=RESIDENTIAL,
@@ -1025,6 +1036,8 @@ def variation_lookup(
         ),
     )
     tasks = (task, site) if case_a else (task,)
+    if not residential:
+        tasks = tuple(t for t in tasks if t.name != RESIDENTIAL)
     return MySysLookup(
         search_rows=(
             SearchRow(pln=pln, client_ref_no=client_ref, company=SUMMIT_COMPANY),
@@ -1050,6 +1063,18 @@ def case_a_note_a(po: str = VARIATION_PO, **kwargs) -> FakeNote:
     values: dict = {
         "pdf": variation_pdf(po, site_report=True),
         "lookup": variation_lookup(po.split("/")[0], case_a=True),
+    }
+    values.update(kwargs)
+    return variation_note_a(po, **values)
+
+
+def case_c_note_a(po: str = VARIATION_PO, **kwargs) -> FakeNote:
+    """Note A of a case-c job: one Variation, Site Classification &
+    Footing Details (decisions, 9 Dec 2026); the project shows no
+    Residential Analysis task unless `lookup` says so."""
+    values: dict = {
+        "pdf": variation_pdf(po, site_report=True, recertification=False),
+        "lookup": variation_lookup(po.split("/")[0], case_a=True, residential=False),
     }
     values.update(kwargs)
     return variation_note_a(po, **values)

@@ -16,7 +16,7 @@ Notes.
   (the one run of 6 digits in its title).
 - `expect`: "PROCEED" or "SKIP"; `expect_reason`: "" for PROCEED, else the
   skip reason (a `SkipReason` value).
-- PROCEED only: `expect_case` ("a" or "b"), `expect_pln` and
+- PROCEED only: `expect_case` ("a", "b" or "c"), `expect_pln` and
   `[[case.expect_targets]]`, the target tasks in write order, each
   `task_no`, `name` and `stage_owner`. The PO written is checked against
   the file name's.
@@ -65,7 +65,7 @@ from po_agent.summit_variation.models import VariationProceed
 CASES = Path("fixtures") / "cases.toml"
 FIELDS = ("company", "po number", "case")
 SEAM_REPORT = pytest.StashKey[list[str]]()
-CASE_LETTERS = ("a", "b")
+CASE_LETTERS = ("a", "b", "c")
 # "<sender prefix>-123456_020_03.pdf" -> 123456/020/03 (the samples' names).
 _FILE_PO = re.compile(r"-([0-9]+)_([0-9]+)_([0-9]+)\.pdf", re.IGNORECASE)
 

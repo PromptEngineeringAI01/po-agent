@@ -46,6 +46,7 @@ from fakes.mysys import (
     VARIATION_AGENT,
     FakeMySys,
     case_a_note_a,
+    case_c_note_a,
     install,
     summit_file,
     variation_lookup,
@@ -397,6 +398,60 @@ def test_case_a_leaves_a_pool_owned_site_classification_s_stage_to_the_pool(
     assert from_take(fake)[8:] == [*kept, *ONE_VARIATION, *NOTES_DONE, "closed"]
     assert fake.stage_kept == [pool]
     assert fake.stage_owners == ["Benson Hui"]
+
+
+def test_case_c_books_one_site_classification_variation_then_both_notes(
+    env, capsys, tmp_path
+):
+    # Joey, 9 Dec 2026: "i think this would be case c: create variation
+    # under Site Classification & Footing Details". No Residential Analysis
+    # task on the project; its stage to the task's Owner, Note B to Benson
+    # Hui as in cases a and b.
+    fake = one_job(env, tmp_path, note_a=case_c_note_a())
+
+    code, lines = run_cli(capsys, BOOK)
+
+    assert code == 0
+    assert notes_of(lines) == [booked_line("tsk_400001")]
+    assert from_take(fake)[8:] == [*ONE_VARIATION, *NOTES_DONE, "closed"]
+    assert fake.variation_forms == [("tsk_300003", PO, REQUEST_BODY, summit_file(PO))]
+    assert fake.stage_owners == ["Punit Kerai"]
+    assert fake.assigned_users == ["Benson Hui"]
+    assert fake.notes[NOTE_B].assignee == "Benson Hui"
+    summary = json.loads(lines[-1].removeprefix("RUN_SUMMARY "))
+    assert (summary["booked"], summary["partial"]) == (1, 0)
+
+
+def test_case_c_books_only_site_classification_beside_residential_analysis(
+    env, capsys, tmp_path
+):
+    lookup = variation_lookup("123456", case_a=True)
+    fake = one_job(env, tmp_path, note_a=case_c_note_a(lookup=lookup))
+
+    code, lines = run_cli(capsys, BOOK)
+
+    assert code == 0
+    assert notes_of(lines) == [booked_line("tsk_400001")]
+    assert [form[0] for form in fake.variation_forms] == ["tsk_300003"]
+    assert fake.stage_owners == ["Punit Kerai"]
+
+
+def test_case_c_leaves_a_pool_owned_site_classification_s_stage_to_the_pool(
+    env, capsys, tmp_path
+):
+    pool = "Site Works Allocation Pool"
+    lookup = variation_lookup("123456", case_a=True, site_owner=pool, residential=False)
+    fake = one_job(env, tmp_path, note_a=case_c_note_a(lookup=lookup))
+
+    code, lines = run_cli(capsys, BOOK)
+
+    assert code == 0
+    assert notes_of(lines) == [booked_line("tsk_400001")]
+    kept = [*ONE_VARIATION[:-1], f"stage_owner_kept {NOTE_A}"]
+    assert from_take(fake)[8:] == [*kept, *NOTES_DONE, "closed"]
+    assert fake.stage_kept == [pool]
+    assert fake.stage_owners == []
+    assert fake.assigned_users == ["Benson Hui"]
 
 
 @pytest.mark.parametrize(

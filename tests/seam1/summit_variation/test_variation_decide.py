@@ -78,9 +78,12 @@ def _replaced(text: str, pairs: list[list[str]]) -> str:
 
 def texts_of(case: dict[str, Any]) -> PdfTexts:
     plumber, pypdf = PO["plumber"], PO["pypdf"]
-    if case.get("pdf") == "a":
-        plumber = _replaced(plumber, _RAW["case_a"]["plumber_replace"])
-        pypdf = _replaced(pypdf, _RAW["case_a"]["pypdf_replace"])
+    if case.get("pdf") in ("a", "c"):
+        base = _RAW[f"case_{case['pdf']}"]
+        plumber = _replaced(plumber, base.get("pdf_replace", []))
+        pypdf = _replaced(pypdf, base.get("pdf_replace", []))
+        plumber = _replaced(plumber, base["plumber_replace"])
+        pypdf = _replaced(pypdf, base["pypdf_replace"])
     plumber = _replaced(plumber, case.get("pdf_replace", []))
     pypdf = _replaced(pypdf, case.get("pdf_replace", []))
     plumber = _replaced(plumber, case.get("plumber_replace", []))
@@ -231,6 +234,7 @@ def test_proceed_carries_both_notes_the_pdf_and_note_b_s_body() -> None:
         # The live row, never the Cancelled one of the same name.
         "case-b-cancelled-residential-analysis-beside-the-live-one",
         "case-a-cancelled-site-classification-beside-the-live-one",
+        "case-c-cancelled-site-classification-beside-the-live-one",
     ],
 )
 def test_each_target_task_is_carried_exactly_as_peeked(case_id: str) -> None:
@@ -338,6 +342,16 @@ SITE = "Site Classification & Footing Details"
                 )
             },
         ),
+        # Case c (decisions, 9 Dec 2026): Site Classification alone.
+        ("case-c", {"targets": ()}),
+        ("case-c", {"case": Case.A}),
+        ("case-c", {"case": Case.B}),
+        ("case-a", {"case": "c"}),
+        ("case-b", {"case": "c"}),
+        (
+            "case-c",
+            {"targets": (VariationTarget(task=_task(), stage_owner="Benson Hui"),)},
+        ),
         # The same task twice.
         (
             "case-a",
@@ -407,6 +421,9 @@ def test_only_a_pool_owned_site_classification_keeps_its_stage_owner() -> None:
     # Variation; an engineer's and Residential Analysis's are still set.
     assert _kept("case-a-owner-the-site-works-pool") == [True, False]
     assert _kept("case-b") == [False]
+    # Case c, as case a's Site Classification half (decisions, 9 Dec 2026).
+    assert _kept("case-c-owner-the-site-works-pool") == [True]
+    assert _kept("case-c") == [False]
 
 
 def test_a_kept_stage_owner_is_only_site_classification_s_own_owner() -> None:
