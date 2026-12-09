@@ -326,6 +326,19 @@ NOTES_DONE = [
     f"assignee {NOTE_B}",
     f"assign_to {NOTE_B}",
 ]
+# Case c's V5 (Joey, 9 Dec 2026: "admin told me to solve this. no need to
+# leave it because it's site report"): Note B found again, still Agent 3's,
+# Linked and Solved as V4's Note A; never assigned.
+NOTE_B_SOLVED = [
+    f"find_again {NOTE_B}",
+    f"assignee {NOTE_B}",
+    f"link {NOTE_B}",
+    f"log_count {NOTE_B}",
+    f"solved {NOTE_B}",
+    f"solved_log {NOTE_B}",
+    f"gone {NOTE_B}",
+]
+CASE_C_NOTES_DONE = [*NOTES_DONE[:-3], *NOTE_B_SOLVED]
 
 
 def test_the_run_books_a_case_b_job_v1_to_v5(env, capsys, tmp_path):
@@ -405,21 +418,23 @@ def test_case_c_books_one_site_classification_variation_then_both_notes(
 ):
     # Joey, 9 Dec 2026: "i think this would be case c: create variation
     # under Site Classification & Footing Details". No Residential Analysis
-    # task on the project; its stage and Note B to the task's Owner (Joey:
-    # "depend on previous owner of the Site Classification & Footing
-    # Details").
+    # task on the project; its stage to the task's Owner (Joey: "depend on
+    # previous owner of the Site Classification & Footing Details"). Note B
+    # Linked and Solved, left with Agent 3 (Joey, 9 Dec 2026: "admin told me
+    # to solve this. no need to leave it because it's site report").
     fake = one_job(env, tmp_path, note_a=case_c_note_a())
 
     code, lines = run_cli(capsys, BOOK)
 
     assert code == 0
     assert notes_of(lines) == [booked_line("tsk_400001")]
-    assert from_take(fake)[8:] == [*ONE_VARIATION, *NOTES_DONE, "closed"]
+    assert from_take(fake)[8:] == [*ONE_VARIATION, *CASE_C_NOTES_DONE, "closed"]
     assert fake.variation_forms == [("tsk_300003", PO, REQUEST_BODY, summit_file(PO))]
     assert fake.stage_owners == ["Punit Kerai"]
-    assert fake.assigned_users == ["Punit Kerai"]
-    assert fake.assigned_pools == []
-    assert fake.notes[NOTE_B].assignee == "Punit Kerai"
+    assert fake.assigned_users == []
+    assert fake.agents.count(("solved", fake.taker)) == 2
+    assert fake.notes[NOTE_B].assignee == fake.taker
+    assert not [c for c in fake.calls if c.split()[0].startswith("assign_to")]
     summary = json.loads(lines[-1].removeprefix("RUN_SUMMARY "))
     assert (summary["booked"], summary["partial"]) == (1, 0)
 
@@ -436,8 +451,9 @@ def test_case_c_books_only_site_classification_beside_residential_analysis(
     assert notes_of(lines) == [booked_line("tsk_400001")]
     assert [form[0] for form in fake.variation_forms] == ["tsk_300003"]
     assert fake.stage_owners == ["Punit Kerai"]
-    assert fake.assigned_users == ["Punit Kerai"]
-    assert fake.notes[NOTE_B].assignee == "Punit Kerai"
+    assert from_take(fake)[-8:] == [*NOTE_B_SOLVED, "closed"]
+    assert fake.assigned_users == []
+    assert fake.notes[NOTE_B].assignee == fake.taker
 
 
 def test_case_c_leaves_a_pool_owned_site_classification_s_stage_to_the_pool(
@@ -452,15 +468,13 @@ def test_case_c_leaves_a_pool_owned_site_classification_s_stage_to_the_pool(
     assert code == 0
     assert notes_of(lines) == [booked_line("tsk_400001")]
     kept = [*ONE_VARIATION[:-1], f"stage_owner_kept {NOTE_A}"]
-    # Joey, 9 Dec 2026: "same as that": Note B to the pool, the pool list.
-    to_pool = [*NOTES_DONE[:-1], f"assign_to_pool {NOTE_B}"]
-    assert NOTES_DONE[-1] == f"assign_to {NOTE_B}"
-    assert from_take(fake)[8:] == [*kept, *to_pool, "closed"]
+    # Note B Linked and Solved, never to the pool (decisions, 9 Dec 2026).
+    assert from_take(fake)[8:] == [*kept, *CASE_C_NOTES_DONE, "closed"]
     assert fake.stage_kept == [pool]
     assert fake.stage_owners == []
     assert fake.assigned_users == []
-    assert fake.assigned_pools == [pool]
-    assert fake.notes[NOTE_B].assignee == pool
+    assert fake.notes[NOTE_B].assignee == fake.taker
+    assert not [c for c in fake.calls if c.split()[0].startswith("assign_to")]
 
 
 @pytest.mark.parametrize(
@@ -598,6 +612,27 @@ def test_a_note_a_person_takes_after_the_variations_is_left_partial(
     assert alert_of(lines)[0] == "PARTIAL_WRITE"
     assert fake.notes[note_id].assignee == PERSON
     assert not [c for c in fake.calls if c.split()[0] in not_done | {"return"}]
+
+
+def test_case_c_s_note_b_a_person_takes_before_v5_is_never_linked_or_solved(
+    env, capsys, tmp_path
+):
+    # V5 finds Note B again first: "Assignee:" not Agent 3 -> nothing on it.
+    notes = {
+        NOTE_A: case_c_note_a(),
+        NOTE_B: variation_note_b(person_takes_at="find_again#3"),
+    }
+    fake = fake_mysys(env, tmp_path, notes, variation_rows(NOTE_A, NOTE_B))
+
+    code, lines = run_cli(capsys, BOOK)
+
+    assert code == 1
+    kind, alert = alert_of(lines)
+    assert (kind, alert.get("step")) == ("PARTIAL_WRITE", "V5")
+    assert f"gone {NOTE_A}" in fake.calls  # V4 finished: Note A Solved
+    assert fake.notes[NOTE_B].assignee == PERSON
+    on_b = [c.split()[0] for c in fake.calls if c.endswith(f" {NOTE_B}")]
+    assert not {"link", "solved", "assign_to", "return"} & set(on_b)
 
 
 @pytest.mark.parametrize(

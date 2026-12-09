@@ -138,7 +138,7 @@ def test_a_job_with_no_target_task_is_write_not_started_before_anything():
     assert touched == []
 
 
-# --- Note B's assignee, checked before V1 (decisions, 9 Dec 2026) -------------
+# --- Note B's V5, checked before V1 (decisions, 9 Dec 2026) -----------------
 
 SITE = "Site Classification & Footing Details"
 POOL = "Site Works Allocation Pool"
@@ -157,7 +157,7 @@ class Job:
 
     targets: tuple[Any, ...]
     request_assignee: str
-    request_assignee_is_pool: bool = False
+    solve_request_note: bool = False
 
 
 def _site(owner: str) -> TaskWithVariations:
@@ -167,15 +167,21 @@ def _site(owner: str) -> TaskWithVariations:
 @pytest.mark.parametrize(
     "job",
     [
-        # Cases a and b: the client file's user only, never a pool.
+        # Cases a and b: the client file's user only.
         Job((Target(task(), "Benson Hui"),), "Fake Engineer"),
-        Job((Target(task(), "Benson Hui"),), "Benson Hui", True),
         # Residential Analysis's own Owner, even as its stage owner.
         Job((Target(task(owner="Fake Engineer"), "Fake Engineer"),), "Fake Engineer"),
-        # Case c: the Site Classification task's Owner, a pool only when kept.
-        Job((Target(_site("Punit Kerai"), "Punit Kerai"),), "Lalji Valani"),
-        Job((Target(_site("Punit Kerai"), "Punit Kerai"),), "Punit Kerai", True),
-        Job((Target(_site(POOL), POOL, True),), POOL, False),
+        # Note B Solved only in case c, Site Classification alone.
+        Job((Target(task(), "Benson Hui"),), "Benson Hui", True),
+        Job(
+            (Target(_site("Punit Kerai"), "Punit Kerai"), Target(task(), "Benson Hui")),
+            "Benson Hui",
+            True,
+        ),
+        # Case c's Note B is never assigned: to its Owner, a pool, or the user.
+        Job((Target(_site("Punit Kerai"), "Punit Kerai"),), "Benson Hui"),
+        Job((Target(_site("Punit Kerai"), "Punit Kerai"),), "Punit Kerai"),
+        Job((Target(_site(POOL), POOL, True),), "Benson Hui"),
         # Two targets: only the client file's user.
         Job(
             (Target(_site("Punit Kerai"), "Punit Kerai"), Target(task(), "Benson Hui")),

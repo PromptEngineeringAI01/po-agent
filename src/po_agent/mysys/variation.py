@@ -29,7 +29,9 @@ placeholder, Submit -> the owner read back.
 
 Then V4, Note A: found again, "Assignee:" still the agent, Linked to the pln
 and Solved with B1's W4/W5 read-backs. V5, Note B: found again, "Assignee:"
-still the agent, assigned to the request user (`driver.assign_to_user`).
+still the agent, assigned to the request user (`driver.assign_to_user`);
+case c, Linked and Solved as Note A at V4 and left with the agent
+(decisions, 9 Dec 2026).
 
 Stops: before the first Submit, the browser context is closed (the form is
 abandoned: nothing saved) and the error is WriteNotStarted step V1 (a
@@ -80,7 +82,7 @@ STAGE_USERS = LABEL_TARGETS["select_stage_owner"]  # ("Assign Stage to", select)
 STAGE_POOL = "--- Select Pool ---"
 DETAIL_FIELDS = ("po_number", "notes", "documents")  # V2's detail read-back
 CLIENT_DOCUMENTS = "Client Documents"  # the detail's block V2 reads (row 37)
-# Case c's one target, whose Owner Note B may go to (decisions, 9 Dec 2026).
+# Case c's one target: only then is Note B Solved (decisions, 9 Dec 2026).
 SITE_CLASSIFICATION = "Site Classification & Footing Details"
 _shows = driver._shows
 _field = driver.field_by_label
@@ -110,17 +112,17 @@ def book(
     log: RunLog,
 ) -> tuple[str, ...]:
     """V1-V3 per target, then V4 on Note A and V5 on Note B. Returns the new
-    Variations' numbers. `request_assignee`: the client file's user; Note
-    B goes to the PROCEED's `request_assignee`, which must be that user or
-    (case c) its one Site Classification target's Owner (decisions, 9 Dec
-    2026), else nothing is written."""
+    Variations' numbers. `request_assignee`: the client file's user, the
+    PROCEED's `request_assignee` Note B goes to; case c (its one target
+    Site Classification) Solves Note B instead (decisions, 9 Dec 2026).
+    Anything else: nothing is written."""
     if isinstance(proceed, Proceed):
         raise TypeError("the Variation booker takes only Agent 3's PROCEED")
     if not proceed.targets:  # never V4/V5 with no Variation booked
         raise WriteNotStarted("no target task", step="V1", field="targets")
-    if not _note_b_to_known(proceed, request_assignee):
-        raise WriteNotStarted("Note B's assignee unknown", step="V1", field="assignee")
     names = tuple(target.task.name for target in proceed.targets)
+    if not _note_b_known(proceed, names, request_assignee):
+        raise WriteNotStarted("Note B's V5 unknown", step="V1", field="assignee")
     for target in proceed.targets:
         variation(
             proceed,
@@ -137,27 +139,21 @@ def book(
             state=state,
             log=log,
         )
-    _note_a(proceed, guard, page, login, controls, agent, log)
+    _solve_note(proceed.note_id, proceed, guard, page, login, controls, agent, log)
     _note_b(proceed, guard, page, login, controls, agent, log)
     return tuple(state.variations)
 
 
-def _note_b_to_known(proceed: JobProceed, user: str) -> bool:
-    """Note B's assignee is the client file's `user` (a user), or the one
-    Site Classification target's own Owner, which is also its stage owner
-    (case c), a pool exactly when that target keeps its stage owner (Joey,
-    9 Dec 2026)."""
-    to, pool = proceed.request_assignee, proceed.request_assignee_is_pool
-    if to == user and not pool:
-        return True
-    if len(proceed.targets) != 1:
+def _note_b_known(proceed: JobProceed, names: Sequence[str], user: str) -> bool:
+    """Note B is Solved exactly in case c, Site Classification the one
+    target (Joey, 9 Dec 2026); otherwise it goes to the client file's
+    `user`."""
+    case_c = tuple(names) == (SITE_CLASSIFICATION,)
+    if proceed.solve_request_note != case_c:
         return False
-    (target,) = proceed.targets
-    return (
-        target.task.name == SITE_CLASSIFICATION
-        and to == target.task.owner == target.stage_owner
-        and pool == target.keep_stage_owner
-    )
+    # Case c never reads `request_assignee` (V5 assigns nothing), so it is
+    # not checked; wire it back into case c and this check must change.
+    return case_c or proceed.request_assignee == user
 
 
 def variation(
@@ -667,7 +663,8 @@ def keep_stage_owner(page: Page, window: Locator, owner: str) -> None:
 # V4 and V5: the two Notes
 
 
-def _note_a(
+def _solve_note(
+    note_id: str,
     proceed: JobProceed,
     guard: ActionGuard,
     page: Page,
@@ -675,23 +672,24 @@ def _note_a(
     controls: Controls,
     agent: str,
     log: RunLog,
+    step: str = "V4",
 ) -> None:
-    """V4: Note A found again and still the agent's, then B1's W4 and W5
-    on it: Linked to the pln, Solved, each with its read-backs."""
-    note_id = proceed.note_id
+    """V4 (Note A; case c's V5, Note B): the Note found again and still the
+    agent's, then B1's W4 and W5 on it: Linked to the pln, Solved, each
+    with its read-backs; it stays with the agent."""
     try:
-        controls.before_variation(note_id, "V4", submitted=True)
+        controls.before_variation(note_id, step, submitted=True)
         window = _still_held(guard, page, login, agent, note_id)
         booking.link_project(
-            guard, page, window, proceed.pln, log=log, note_id=note_id, step="V4"
+            guard, page, window, proceed.pln, log=log, note_id=note_id, step=step
         )
         before = driver.log_line_count(window)
-        booking.mark_solved(guard, window, agent, log=log, note_id=note_id, step="V4")
+        booking.mark_solved(guard, window, agent, log=log, note_id=note_id, step=step)
         booking.check_solved_log(window, before)
         driver.gone_from_pending(guard, page, *login, note_id)
-        _flush(log, note_id, "V4")
+        _flush(log, note_id, step)
     except BaseException as error:  # noqa: BLE001 - Ctrl+C too; this raises
-        _stop(page, error, note_id, "V4", submitted=True)
+        _stop(page, error, note_id, step, submitted=True)
 
 
 def _note_b(
@@ -704,16 +702,18 @@ def _note_b(
     log: RunLog,
 ) -> None:
     """V5: Note B found again and still the agent's, assigned to the
-    PROCEED's `request_assignee`: a user, or (case c, a pool Owner) a pool."""
+    PROCEED's `request_assignee`, a user; case c, Linked and Solved as V4
+    does Note A, never assigned (Joey, 9 Dec 2026: "admin told me to solve
+    this. no need to leave it because it's site report")."""
     note_id = proceed.request_note_id
+    if proceed.solve_request_note:
+        _solve_note(note_id, proceed, guard, page, login, controls, agent, log, "V5")
+        return
     to = proceed.request_assignee
     try:
         controls.before_variation(note_id, "V5", submitted=True)
         window = _still_held(guard, page, login, agent, note_id)
-        if proceed.request_assignee_is_pool:
-            driver.assign_to_pool(guard, window, agent, to, log, note_id, "V5")
-        else:
-            driver.assign_to_user(guard, window, agent, to, log, note_id, "V5")
+        driver.assign_to_user(guard, window, agent, to, log, note_id, "V5")
     except BaseException as error:  # noqa: BLE001 - Ctrl+C too; this raises
         _stop(page, error, note_id, "V5", submitted=True)
 

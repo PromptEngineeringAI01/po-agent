@@ -352,15 +352,9 @@ SITE = "Site Classification & Footing Details"
             "case-c",
             {"targets": (VariationTarget(task=_task(), stage_owner="Benson Hui"),)},
         ),
-        # Note B's assignee (decisions, 9 Dec 2026): case c's is its Site
-        # Classification task's Owner, a pool only when that Owner is kept;
-        # cases a and b never a pool.
-        ("case-c", {"request_assignee": "Benson Hui"}),
-        ("case-c", {"request_assignee_is_pool": True}),
-        ("case-c-owner-the-site-works-pool", {"request_assignee_is_pool": False}),
-        ("case-b", {"request_assignee_is_pool": True}),
+        # Note B's assignee: the client file's user, a name as written.
         ("case-b", {"request_assignee": ""}),
-        ("case-a-owner-the-site-works-pool", {"request_assignee_is_pool": True}),
+        ("case-b", {"request_assignee": " Benson Hui"}),
         # The same task twice.
         (
             "case-a",
@@ -442,28 +436,29 @@ def test_a_kept_stage_owner_is_only_site_classification_s_own_owner() -> None:
         VariationTarget(task=_task(), stage_owner="Benson Hui", keep_stage_owner=True)
 
 
-# --- Note B's assignee (V5; decisions, 9 Dec 2026) ---------------------------
+# --- Note B at V5 (decisions, 9 Dec 2026) ------------------------------------
 
 
 @pytest.mark.parametrize(
-    ("case_id", "assignee", "is_pool"),
+    ("case_id", "solved"),
     [
-        # Cases a and b: the client file's user, Benson Hui.
-        ("case-b", "Benson Hui", False),
-        ("case-a", "Benson Hui", False),
-        ("case-a-owner-the-site-works-pool", "Benson Hui", False),
-        # Case c (Joey, 9 Dec 2026: "depend on previous owner of the Site
-        # Classification & Footing Details"): the task's Owner as peeked; a
-        # pool Owner, that pool (Joey: "same as that").
-        ("case-c", "Punit Kerai", False),
-        ("case-c-needs-no-residential-analysis-task", "Lalji Valani", False),
-        ("case-c-owner-the-site-works-pool", POOL, True),
+        # Cases a and b: Note B to the client file's user, Benson Hui.
+        ("case-b", False),
+        ("case-a", False),
+        ("case-a-owner-the-site-works-pool", False),
+        # Case c (Joey, 9 Dec 2026: "admin told me to solve this. no need to
+        # leave it because it's site report"): Note B Linked and Solved as
+        # Note A, whoever owns the Site Classification task.
+        ("case-c", True),
+        ("case-c-needs-no-residential-analysis-task", True),
+        ("case-c-owner-the-site-works-pool", True),
     ],
 )
-def test_note_b_goes_to_the_client_file_s_user_or_case_c_s_site_owner(
-    case_id: str, assignee: str, is_pool: bool
+def test_note_b_goes_to_the_client_file_s_user_or_case_c_s_is_solved(
+    case_id: str, solved: bool
 ) -> None:
     result, _ = run(next(case for case in CASES if case["id"] == case_id))
     assert isinstance(result, VariationProceed)
-    assert result.request_assignee == assignee
-    assert result.request_assignee_is_pool is is_pool
+    assert result.solve_request_note is solved
+    assert result.request_assignee == "Benson Hui"
+    assert not hasattr(result, "request_assignee_is_pool")
