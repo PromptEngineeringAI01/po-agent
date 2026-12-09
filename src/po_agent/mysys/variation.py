@@ -509,12 +509,12 @@ def check_variation_detail(
     """PO Number and Notes in the Variation's section, and the PDF once in
     the window's own Client Documents block as W2's fallback reads a task's
     (`booking.documents_block`, `booking.one_document`: heading "Client
-    Documents (1)", one named link starting with one of `filed_as`; issue
-    296), read until two reads in a row are equal and all as booked, within
-    LOAD_TIMEOUT_MS: the window can show before its values (issue 256's
-    pattern, Summit W2, 3 Dec 2026). Never as booked -> AccuracyBreach
-    naming the last read's first wrong field; never readable ->
-    PartialWrite. Nothing here is clicked."""
+    Documents (1)", one file in its table, its text starting with one of
+    `filed_as`; issues 296 and 298), read until two reads in a row are
+    equal and all as booked, within LOAD_TIMEOUT_MS: the window can show
+    before its values (issue 256's pattern, Summit W2, 3 Dec 2026). Never
+    as booked -> AccuracyBreach naming the last read's first wrong field;
+    never readable -> PartialWrite. Nothing here is clicked."""
     page = window.page
     section = booking._section(
         window,
