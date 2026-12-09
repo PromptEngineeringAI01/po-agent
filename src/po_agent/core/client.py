@@ -71,7 +71,7 @@ class Job:
     """What the run works on as one: the Note its NOTE line names and its
     writes book (`note`: B1's and Summit's only Note; Agent 3's Note A, the
     PO) and, for a job of two Notes, the other one (`request_note`: Agent 3's
-    Note B, the AMENDED REPORT request; SPEC.md -> Agent 3, Two Notes per
+    Note B, the amended report request; SPEC.md -> Agent 3, Two Notes per
     job). Never the same Note twice."""
 
     note: EligibleNote
