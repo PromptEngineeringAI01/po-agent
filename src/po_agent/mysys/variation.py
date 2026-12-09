@@ -79,6 +79,8 @@ ASSIGN_STAGE = re.compile(r"^Assign Stage Owner for Stage: ")
 STAGE_USERS = LABEL_TARGETS["select_stage_owner"]  # ("Assign Stage to", select)
 STAGE_POOL = "--- Select Pool ---"
 DETAIL_FIELDS = ("po_number", "notes", "documents")  # V2's detail read-back
+# Case c's one target, whose Owner Note B may go to (decisions, 9 Dec 2026).
+SITE_CLASSIFICATION = "Site Classification & Footing Details"
 _shows = driver._shows
 _field = driver.field_by_label
 
@@ -141,9 +143,9 @@ def book(
 
 def _note_b_to_known(proceed: JobProceed, user: str) -> bool:
     """Note B's assignee is the client file's `user` (a user), or the one
-    target's own Owner, which is also its stage owner (a Site
-    Classification target: case c), a pool exactly when that target keeps
-    its stage owner (Joey, 9 Dec 2026)."""
+    Site Classification target's own Owner, which is also its stage owner
+    (case c), a pool exactly when that target keeps its stage owner (Joey,
+    9 Dec 2026)."""
     to, pool = proceed.request_assignee, proceed.request_assignee_is_pool
     if to == user and not pool:
         return True
@@ -151,7 +153,8 @@ def _note_b_to_known(proceed: JobProceed, user: str) -> bool:
         return False
     (target,) = proceed.targets
     return (
-        to == target.task.owner == target.stage_owner
+        target.task.name == SITE_CLASSIFICATION
+        and to == target.task.owner == target.stage_owner
         and pool == target.keep_stage_owner
     )
 

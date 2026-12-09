@@ -25,8 +25,8 @@ classification variations". No item name, item count or row layout:
   confirm, either word under the block's end (a totals word in a
   description line never hides one), either word in the block not in
   capitals, a report the words miss (`REPORT` other than in `SITE REPORT`,
-  or `CLASSIFICATION`), or a site report beside `CERTIFICATION` in another
-  spelling or case (`RECERTIFICATION`, `RE CERTIFICATION`: a
+  or `CLASSIFICATION`), or a site report beside `CERT` in any other form
+  or case (`RECERTIFICATION`, `RE CERTIFICATION`, `RE-CERT`, `RECERT`: a
   re-certification the words miss, never case c; PR review): never a
   Variation fewer or more than the PO asks for. Runs of spaces count as
   one.
@@ -46,7 +46,7 @@ COMPACTION = "COMPACTION TEST"
 _KEYWORDS = (RECERTIFICATION, SITE_REPORT)
 _REPORT = "REPORT"
 _CLASSIFICATION = "CLASSIFICATION"
-_CERTIFICATION = "CERTIFICATION"
+_CERT = "CERT"  # CERTIFICATION, RE-CERT, RECERT: never case c
 _DESCRIPTION = "DESCRIPTION"
 _TOTALS = ("Total:", "GST:")
 
@@ -103,8 +103,9 @@ def _case(lines: list[str]) -> Case | None:
         return None
     site_report = _holds(block, SITE_REPORT)
     if not _holds(block, RECERTIFICATION):
-        # A re-certification spelled otherwise is never case c (PR review).
-        certification = _holds(block, _CERTIFICATION)
+        # A re-certification spelled or abbreviated otherwise is never case c
+        # (PR review).
+        certification = _holds(block, _CERT)
         return Case.C if site_report and not certification else None
     return Case.A if site_report else Case.B
 
