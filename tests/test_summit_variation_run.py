@@ -405,8 +405,9 @@ def test_case_c_books_one_site_classification_variation_then_both_notes(
 ):
     # Joey, 9 Dec 2026: "i think this would be case c: create variation
     # under Site Classification & Footing Details". No Residential Analysis
-    # task on the project; its stage to the task's Owner, Note B to Benson
-    # Hui as in cases a and b.
+    # task on the project; its stage and Note B to the task's Owner (Joey:
+    # "depend on previous owner of the Site Classification & Footing
+    # Details").
     fake = one_job(env, tmp_path, note_a=case_c_note_a())
 
     code, lines = run_cli(capsys, BOOK)
@@ -416,8 +417,9 @@ def test_case_c_books_one_site_classification_variation_then_both_notes(
     assert from_take(fake)[8:] == [*ONE_VARIATION, *NOTES_DONE, "closed"]
     assert fake.variation_forms == [("tsk_300003", PO, REQUEST_BODY, summit_file(PO))]
     assert fake.stage_owners == ["Punit Kerai"]
-    assert fake.assigned_users == ["Benson Hui"]
-    assert fake.notes[NOTE_B].assignee == "Benson Hui"
+    assert fake.assigned_users == ["Punit Kerai"]
+    assert fake.assigned_pools == []
+    assert fake.notes[NOTE_B].assignee == "Punit Kerai"
     summary = json.loads(lines[-1].removeprefix("RUN_SUMMARY "))
     assert (summary["booked"], summary["partial"]) == (1, 0)
 
@@ -434,6 +436,8 @@ def test_case_c_books_only_site_classification_beside_residential_analysis(
     assert notes_of(lines) == [booked_line("tsk_400001")]
     assert [form[0] for form in fake.variation_forms] == ["tsk_300003"]
     assert fake.stage_owners == ["Punit Kerai"]
+    assert fake.assigned_users == ["Punit Kerai"]
+    assert fake.notes[NOTE_B].assignee == "Punit Kerai"
 
 
 def test_case_c_leaves_a_pool_owned_site_classification_s_stage_to_the_pool(
@@ -451,7 +455,16 @@ def test_case_c_leaves_a_pool_owned_site_classification_s_stage_to_the_pool(
     assert from_take(fake)[8:] == [*kept, *NOTES_DONE, "closed"]
     assert fake.stage_kept == [pool]
     assert fake.stage_owners == []
-    assert fake.assigned_users == ["Benson Hui"]
+    # Joey, 9 Dec 2026: "same as that": Note B to the pool, the pool list.
+    assert from_take(fake)[-4:] == [
+        f"find_again {NOTE_B}",
+        f"assignee {NOTE_B}",
+        f"assign_to_pool {NOTE_B}",
+        "closed",
+    ]
+    assert fake.assigned_users == []
+    assert fake.assigned_pools == [pool]
+    assert fake.notes[NOTE_B].assignee == pool
 
 
 @pytest.mark.parametrize(
