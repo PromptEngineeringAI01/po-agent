@@ -107,11 +107,16 @@ def book(
     log: RunLog,
 ) -> tuple[str, ...]:
     """V1-V3 per target, then V4 on Note A and V5 on Note B. Returns the new
-    Variations' numbers. `request_assignee`: the user Note B goes to."""
+    Variations' numbers. `request_assignee`: the client file's user; Note
+    B goes to the PROCEED's `request_assignee`, which must be that user or
+    (case c) its one Site Classification target's Owner (decisions, 9 Dec
+    2026), else nothing is written."""
     if isinstance(proceed, Proceed):
         raise TypeError("the Variation booker takes only Agent 3's PROCEED")
     if not proceed.targets:  # never V4/V5 with no Variation booked
         raise WriteNotStarted("no target task", step="V1", field="targets")
+    if not _note_b_to_known(proceed, request_assignee):
+        raise WriteNotStarted("Note B's assignee unknown", step="V1", field="assignee")
     names = tuple(target.task.name for target in proceed.targets)
     for target in proceed.targets:
         variation(
@@ -130,8 +135,25 @@ def book(
             log=log,
         )
     _note_a(proceed, guard, page, login, controls, agent, log)
-    _note_b(proceed, guard, page, login, controls, agent, request_assignee, log)
+    _note_b(proceed, guard, page, login, controls, agent, log)
     return tuple(state.variations)
+
+
+def _note_b_to_known(proceed: JobProceed, user: str) -> bool:
+    """Note B's assignee is the client file's `user` (a user), or the one
+    target's own Owner, which is also its stage owner (a Site
+    Classification target: case c), a pool exactly when that target keeps
+    its stage owner (Joey, 9 Dec 2026)."""
+    to, pool = proceed.request_assignee, proceed.request_assignee_is_pool
+    if to == user and not pool:
+        return True
+    if len(proceed.targets) != 1:
+        return False
+    (target,) = proceed.targets
+    return (
+        to == target.task.owner == target.stage_owner
+        and pool == target.keep_stage_owner
+    )
 
 
 def variation(
@@ -666,15 +688,19 @@ def _note_b(
     login: tuple[str, str, str],
     controls: Controls,
     agent: str,
-    user: str,
     log: RunLog,
 ) -> None:
-    """V5: Note B found again and still the agent's, assigned to `user`."""
+    """V5: Note B found again and still the agent's, assigned to the
+    PROCEED's `request_assignee`: a user, or (case c, a pool Owner) a pool."""
     note_id = proceed.request_note_id
+    to = proceed.request_assignee
     try:
         controls.before_variation(note_id, "V5", submitted=True)
         window = _still_held(guard, page, login, agent, note_id)
-        driver.assign_to_user(guard, window, agent, user, log, note_id, "V5")
+        if proceed.request_assignee_is_pool:
+            driver.assign_to_pool(guard, window, agent, to, log, note_id, "V5")
+        else:
+            driver.assign_to_user(guard, window, agent, to, log, note_id, "V5")
     except BaseException as error:  # noqa: BLE001 - Ctrl+C too; this raises
         _stop(page, error, note_id, "V5", submitted=True)
 

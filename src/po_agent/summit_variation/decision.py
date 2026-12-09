@@ -147,6 +147,11 @@ def decide(
         targets.append(
             VariationTarget(task=task, stage_owner=owner, keep_stage_owner=keep)
         )
+    # V5: Note B to the client file's user; case c, to its Site
+    # Classification task's Owner, a pool too (Joey, 9 Dec 2026).
+    assignee, to_pool = profile.request_note_assignee, False
+    if reading.case is rules.Case.C:
+        assignee, to_pool = targets[0].stage_owner, targets[0].keep_stage_owner
     return VariationProceed(
         note_id=note.note_id,
         request_note_id=request.note_id,
@@ -158,4 +163,6 @@ def decide(
         pdf_file_name=names[0],
         pdf_bytes=texts.data,
         targets=tuple(targets),
+        request_assignee=assignee,
+        request_assignee_is_pool=to_pool,
     )

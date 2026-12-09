@@ -56,7 +56,7 @@ class SkipReason(StrEnum):
     COMPANY_UNKNOWN = "COMPANY_UNKNOWN"  # Summit: a name not in the table
     COMPANY_MISMATCH = "COMPANY_MISMATCH"  # Summit: names on different rows
     CREATOR_UNKNOWN = "CREATOR_UNKNOWN"  # Summit: no creator to write
-    NOT_RECERTIFICATION = "NOT_RECERTIFICATION"  # Agent 3: not case a or b
+    NOT_RECERTIFICATION = "NOT_RECERTIFICATION"  # Agent 3: not case a, b or c
     TASK_NOT_FOUND = "TASK_NOT_FOUND"  # Agent 3: no single target task
     NO_VARIATION_BUTTON = "NO_VARIATION_BUTTON"  # Agent 3: no Variation button
     OWNER_UNKNOWN = "OWNER_UNKNOWN"  # Agent 3: Site Classification Owner
