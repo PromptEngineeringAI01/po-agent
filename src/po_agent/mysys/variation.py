@@ -79,6 +79,7 @@ ASSIGN_STAGE = re.compile(r"^Assign Stage Owner for Stage: ")
 STAGE_USERS = LABEL_TARGETS["select_stage_owner"]  # ("Assign Stage to", select)
 STAGE_POOL = "--- Select Pool ---"
 DETAIL_FIELDS = ("po_number", "notes", "documents")  # V2's detail read-back
+CLIENT_DOCUMENTS = "Client Documents"  # the detail's block V2 reads (row 37)
 # Case c's one target, whose Owner Note B may go to (decisions, 9 Dec 2026).
 SITE_CLASSIFICATION = "Site Classification & Footing Details"
 _shows = driver._shows
@@ -509,12 +510,15 @@ def check_variation_detail(
     body: str,
     filed_as: Sequence[str],
 ) -> None:
-    """PO Number and Notes in the Variation's section, and the PDF once among
-    the window's links (Client Documents), read until two reads in a row
-    are all as booked, within LOAD_TIMEOUT_MS: the window can show before
-    its values (issue 256's pattern, Summit W2, 3 Dec 2026). Never as
-    booked -> AccuracyBreach naming the last read's first wrong field;
-    never readable -> PartialWrite. Nothing here is clicked."""
+    """PO Number and Notes in the Variation's section, and the PDF once in
+    the window's own Client Documents block as W2's fallback reads a task's
+    (`booking.documents_block`, `booking.one_document`: heading "Client
+    Documents (1)", one named link starting with one of `filed_as`; issue
+    296), read until two reads in a row are equal and all as booked, within
+    LOAD_TIMEOUT_MS: the window can show before its values (issue 256's
+    pattern, Summit W2, 3 Dec 2026). Never as booked -> AccuracyBreach
+    naming the last read's first wrong field; never readable ->
+    PartialWrite. Nothing here is clicked."""
     page = window.page
     section = booking._section(
         window,
@@ -524,30 +528,36 @@ def check_variation_detail(
         ),
         booking._bold(page, "PO Number:"),
     )
-    wanted = (po_number, " ".join(body.split()), 1)
-    last: list[tuple[str, str, int]] = []
+    documents = booking.documents_block(page, window, CLIENT_DOCUMENTS)
+    notes = " ".join(body.split())
+    last: list[tuple[str, str, booking.DocumentsRead]] = []
 
-    def read() -> tuple[str, str, int] | None:
+    def read() -> tuple[str, str, booking.DocumentsRead] | None:
         try:
-            value = (
-                driver._labelled(section, "PO Number:"),
-                driver._labelled(section, "Notes"),
-                sum(
-                    window.get_by_role("link", name=name, exact=True).count()
-                    for name in filed_as
-                ),
-            )
+            got_po = driver._labelled(section, "PO Number:")
+            got_notes = driver._labelled(section, "Notes")
         except (PoAgentError, PlaywrightError):
             return None
-        last[:] = [value]
-        return value
+        shown = documents()
+        if shown is None:
+            return None
+        last[:] = [(got_po, got_notes, shown)]
+        return last[0]
 
-    if wait.settled(wait.within(page), read, lambda value: value == wanted):
+    def as_booked(value: tuple[str, str, booking.DocumentsRead]) -> tuple[bool, ...]:
+        got_po, got_notes, got_documents = value
+        return (
+            got_po == po_number,
+            got_notes == notes,
+            booking.one_document(got_documents, filed_as),
+        )
+
+    if wait.settled(wait.within(page), read, lambda value: all(as_booked(value))):
         return
     if not last:
         raise PartialWrite("Variation detail not readable")
-    for name, got, booked in zip(DETAIL_FIELDS, last[0], wanted, strict=True):
-        if got != booked:
+    for name, right in zip(DETAIL_FIELDS, as_booked(last[0]), strict=True):
+        if not right:
             raise AccuracyBreach("Variation detail not as booked", field=name)
     raise AccuracyBreach("Variation detail not settled", field="detail")
 

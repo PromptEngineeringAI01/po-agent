@@ -923,33 +923,28 @@ def _texts(locator: Locator) -> tuple[str, ...]:
 _NAMED = re.compile(r"\S")
 
 
-def task_documents_shown(
-    page: Page,
-    window: Locator,
-    file_name: str,
-    document_type: str,
-    *,
-    filed_as: Sequence[str] | None = None,
-) -> bool:
-    """Row 19: the task detail's own `document_type` block (live 4 Dec 2026,
-    issue 268): the innermost element in `window` holding a heading
-    `<document_type> (<n>)` and a table. True only once two reads in a row
-    show exactly one such heading, reading `<document_type> (1)`, and
-    exactly one named link, starting with the PDF's file name or one of
-    `filed_as`; else False after LOAD_TIMEOUT_MS. Nothing is clicked and it
-    never raises: W2's fallback when the project's Documents tab shows
-    nothing (check_project_document; decisions, 6 Dec 2026)."""
+# One read of a `<document_type> (<n>)` block: the headings like the
+# pattern, those of exactly `(1)`, and the named links' texts.
+type DocumentsRead = tuple[int, int, tuple[str, ...]]
+
+
+def documents_block(
+    page: Page, window: Locator, document_type: str
+) -> Callable[[], DocumentsRead | None]:
+    """Row 19 (and row 37, a Variation's detail): one read, no click, of
+    `window`'s own `document_type` block as live laid it out on 4 Dec 2026
+    (issue 268): the innermost element holding a heading `<document_type>
+    (<n>)` and a table. None when not readable now; `one_document` says
+    whether a read shows the PDF once."""
     pattern = re.compile(rf"^{re.escape(document_type)} \(\d+\)$")
     block = _section(
         window, page.get_by_role("heading", name=pattern), page.locator("table")
     )
     one = page.get_by_role("heading", name=f"{document_type} (1)", exact=True)
-    names = tuple(filed_as) if filed_as else (file_name,)
 
-    def read() -> tuple[int, int, tuple[str, ...]] | None:
-        """Headings like the pattern, those of exactly `(1)` (both by
-        accessible name, so a CSS text-transform changes nothing) and the
-        named links' texts."""
+    def read() -> DocumentsRead | None:
+        """Both heading counts by accessible name, so a CSS text-transform
+        changes nothing."""
         try:
             headings = block.get_by_role("heading", name=pattern).count()
             ones = block.locator(one).count()
@@ -958,14 +953,42 @@ def task_documents_shown(
             return None
         return headings, ones, links
 
-    def one_row(value: tuple[int, int, tuple[str, ...]]) -> bool:
-        headings, ones, links = value
-        return headings == ones == 1 and len(links) == 1 and links[0].startswith(names)
+    return read
 
+
+def one_document(value: DocumentsRead, names: Sequence[str]) -> bool:
+    """Exactly one heading like the pattern, reading `(1)`, and exactly one
+    named link, starting with one of `names`. Never "at least one"."""
+    headings, ones, links = value
+    return (
+        headings == ones == 1 and len(links) == 1 and links[0].startswith(tuple(names))
+    )
+
+
+def task_documents_shown(
+    page: Page,
+    window: Locator,
+    file_name: str,
+    document_type: str,
+    *,
+    filed_as: Sequence[str] | None = None,
+) -> bool:
+    """Row 19: the task detail's own `document_type` block
+    (`documents_block`; live 4 Dec 2026, issue 268). True only once two
+    reads in a row are equal and show the PDF once (`one_document`, by the
+    PDF's file name or one of `filed_as`); else False after
+    LOAD_TIMEOUT_MS. Nothing is clicked and it never raises: W2's fallback
+    when the project's Documents tab shows nothing (check_project_document;
+    decisions, 6 Dec 2026)."""
+    read = documents_block(page, window, document_type)
+    names = tuple(filed_as) if filed_as else (file_name,)
     try:
-        return wait.settled(wait.within(page), read, one_row) is not None
+        shown = wait.settled(
+            wait.within(page), read, lambda value: one_document(value, names)
+        )
     except PlaywrightError:  # the page closed while waiting
         return False
+    return shown is not None
 
 
 def back_to_project(
