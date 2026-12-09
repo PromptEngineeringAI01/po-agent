@@ -452,16 +452,12 @@ def test_case_c_leaves_a_pool_owned_site_classification_s_stage_to_the_pool(
     assert code == 0
     assert notes_of(lines) == [booked_line("tsk_400001")]
     kept = [*ONE_VARIATION[:-1], f"stage_owner_kept {NOTE_A}"]
-    assert from_take(fake)[8:] == [*kept, *NOTES_DONE, "closed"]
+    # Joey, 9 Dec 2026: "same as that": Note B to the pool, the pool list.
+    to_pool = [*NOTES_DONE[:-1], f"assign_to_pool {NOTE_B}"]
+    assert NOTES_DONE[-1] == f"assign_to {NOTE_B}"
+    assert from_take(fake)[8:] == [*kept, *to_pool, "closed"]
     assert fake.stage_kept == [pool]
     assert fake.stage_owners == []
-    # Joey, 9 Dec 2026: "same as that": Note B to the pool, the pool list.
-    assert from_take(fake)[-4:] == [
-        f"find_again {NOTE_B}",
-        f"assignee {NOTE_B}",
-        f"assign_to_pool {NOTE_B}",
-        "closed",
-    ]
     assert fake.assigned_users == []
     assert fake.assigned_pools == [pool]
     assert fake.notes[NOTE_B].assignee == pool
