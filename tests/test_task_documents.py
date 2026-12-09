@@ -158,3 +158,109 @@ def test_a_closed_page_is_not_shown_and_does_not_raise(page):
     page.close()
 
     assert not booking.task_documents_shown(page, window, FILE, TYPE)
+
+
+# Live's layout (issue 298: the page Joey saved on 9 Dec 2026, a Variation's
+# detail; a task's detail uses the same documents template, row 19): the
+# Client, Certified and Internal Documents blocks are siblings in one
+# container, each a heading bar (upload widget, then the heading) followed
+# by its own table. A row's download link has an href and no text; the
+# file's own <a> has no href, so it has no link role. A Certified library
+# document shows its name as text and a Preview <a>.
+
+
+def live_row(name: str) -> str:
+    return (
+        '<tr><td><div><label title="Hold and drag to re-sort"><i>drag_indicator</i>'
+        "</label><span>04 Dec 2026 10:34</span></div></td>"
+        f'<td><a download="" href="#"><i></i>&nbsp;&nbsp;</a> <a>{name}</a></td>'
+        '<td title="Remove"><label>close</label></td></tr>'
+    )
+
+
+def live_library_row(name: str) -> str:
+    return (
+        "<tr><td><span>14 Aug 2026 09:57</span></td>"
+        f'<td><a download="" href="#"><i></i>&nbsp;&nbsp;</a> <span>{name}</span></td>'
+        "<td>Library Document</td><td>---</td><td><a>Preview</a></td><td>---</td>"
+        '<td title="Remove"><label>close</label></td></tr>'
+    )
+
+
+def live_block(heading: str, rows: list[str]) -> str:
+    return (
+        '<div class="heading-container"><div><button>Download All</button>'
+        "<div><span>Drop files here to upload</span>"
+        '<div>Upload<input type="file"></div><ul></ul></div></div>'
+        f"<div><span><i></i></span><h3>{heading}</h3></div></div>"
+        "<table><thead><tr><th>Date</th><th>Document</th><th>Remove</th></tr></thead>"
+        f"<tbody>{''.join(rows)}</tbody></table>"
+    )
+
+
+def live_detail(
+    client: tuple[str, ...],
+    *,
+    certified: tuple[str, ...] = (),
+    library: tuple[str, ...] = ("Fake Library Detail",),
+    heading: str | None = None,
+) -> str:
+    """The task detail screen with live's documents container."""
+    blocks = (
+        live_block(heading or f"{TYPE} ({len(client)})", [live_row(n) for n in client])
+        + live_block(
+            f"Certified Documents ({len(certified) + len(library)})",
+            [live_row(n) for n in certified] + [live_library_row(n) for n in library],
+        )
+        + live_block("Internal Documents (0)", [])
+    )
+    return f"""
+<div>
+  <h3>TSK_{TASK[4:]} PLN_20001 Fake Builder</h3>
+  <div><div><h3>{TASK} [Compaction Test]</h3></div>
+    <ul><li><strong>PO Number:</strong> <span>123456/020/01</span></li></ul></div>
+  <div><button>Certify Form</button><button>Documents</button></div>
+  <div><div>{blocks}</div></div>
+</div>"""
+
+
+def test_live_s_block_with_the_pdf_once_is_shown(page):
+    assert shown(page, live_detail((FILE,)))
+
+
+def test_live_s_block_with_the_filed_as_name_is_shown(page):
+    assert shown(page, live_detail((FILED,)), filed_as=(FILE, FILED))
+
+
+@pytest.mark.parametrize(
+    ("client", "certified", "heading"),
+    [
+        ((), (FILE,), None),
+        ((FILE, FILE), (), None),
+        (("other.pdf",), (), None),
+        ((FILE, "other.pdf"), (), f"{TYPE} (1)"),
+        ((), (), f"{TYPE} (1)"),
+    ],
+    ids=[
+        "only-certified",
+        "two",
+        "wrong-file",
+        "heading-1-two-rows",
+        "heading-1-no-row",
+    ],
+)
+def test_live_s_block_without_the_pdf_once_is_not_shown(
+    page, client, certified, heading
+):
+    assert not shown(page, live_detail(client, certified=certified, heading=heading))
+
+
+def test_live_s_next_block_table_is_never_read_as_client_documents(page):
+    # Heading "Client Documents (1)" with no table of its own: the first
+    # table after it is Certified Documents', holding the PDF. Its nearest
+    # heading is not Client Documents', so it is not read (PR 299 review).
+    html = live_detail((), certified=(FILE,), heading=f"{TYPE} (1)")
+    first_table = html.index("<table>")
+    html = html[:first_table] + html[html.index("</table>") + len("</table>") :]
+
+    assert not shown(page, html)

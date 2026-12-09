@@ -919,12 +919,14 @@ def _texts(locator: Locator) -> tuple[str, ...]:
     return tuple(" ".join(text.split()) for text in locator.all_inner_texts())
 
 
-# A link with an accessible name: the row's file link, not its download icon.
+# A file's text: the row's file (on live an <a> with no href, so it has no
+# link role; issue 298), never its download link (an href and no text).
 _NAMED = re.compile(r"\S")
+_ANY_HEADING = "*[self::h1 or self::h2 or self::h3 or self::h4 or self::h5 or self::h6]"
 
 
 # One read of a `<document_type> (<n>)` block: the headings like the
-# pattern, those of exactly `(1)`, and the named links' texts.
+# pattern, those of exactly `(1)`, and the files' texts.
 type DocumentsRead = tuple[int, int, tuple[str, ...]]
 
 
@@ -932,33 +934,45 @@ def documents_block(
     page: Page, window: Locator, document_type: str
 ) -> Callable[[], DocumentsRead | None]:
     """Row 19 (and row 37, a Variation's detail): one read, no click, of
-    `window`'s own `document_type` block as live laid it out on 4 Dec 2026
-    (issue 268): the innermost element holding a heading `<document_type>
-    (<n>)` and a table. None when not readable now; `one_document` says
+    `window`'s own `document_type` block as live lays it out (a page Joey
+    saved on 9 Dec 2026, issue 298): the Client, Certified and Internal
+    Documents blocks are siblings in one container, each a heading
+    `<document_type> (<n>)` in its bar, followed by its own table. A read
+    counts the headings like the pattern in `window` and those reading
+    exactly `(1)`; with exactly one such heading, the files are the texts
+    of the `<a>` elements with text in the first table after it, and only
+    if that table's nearest heading before it is this block's (never the
+    next block's table). None when not readable now; `one_document` says
     whether a read shows the PDF once."""
+    if "'" in document_type:
+        raise ValueError("a document type with a quote can't be located")
     pattern = re.compile(rf"^{re.escape(document_type)} \(\d+\)$")
-    block = _section(
-        window, page.get_by_role("heading", name=pattern), page.locator("table")
+    headings = window.get_by_role("heading", name=pattern)
+    ones = window.get_by_role("heading", name=f"{document_type} (1)", exact=True)
+    table = window.locator("table").and_(
+        headings.locator(
+            f"xpath=following::table[1][preceding::{_ANY_HEADING}[1]"
+            f"[starts-with(normalize-space(.), '{document_type} (')]]"
+        )
     )
-    one = page.get_by_role("heading", name=f"{document_type} (1)", exact=True)
+    files = table.locator("a").filter(has_text=_NAMED)
 
     def read() -> DocumentsRead | None:
         """Both heading counts by accessible name, so a CSS text-transform
         changes nothing."""
         try:
-            headings = block.get_by_role("heading", name=pattern).count()
-            ones = block.locator(one).count()
-            links = _texts(block.get_by_role("link", name=_NAMED))
+            count = headings.count()
+            texts = _texts(files) if count == 1 else ()
+            return count, ones.count(), texts
         except PlaywrightError:
             return None
-        return headings, ones, links
 
     return read
 
 
 def one_document(value: DocumentsRead, names: Sequence[str]) -> bool:
     """Exactly one heading like the pattern, reading `(1)`, and exactly one
-    named link, starting with one of `names`. Never "at least one"."""
+    file, its text starting with one of `names`. Never "at least one"."""
     headings, ones, links = value
     return (
         headings == ones == 1 and len(links) == 1 and links[0].startswith(tuple(names))
