@@ -127,6 +127,7 @@ def fake_project(
     owner_after: str | None = None,
     arrow: str | None = None,
     late_detail: bool = False,
+    link_extra: str = "",
 ) -> str:
     """The project window, New Variation (hidden until the task's Variation)
     and, after its Submit, `new_rows` Variation sub-rows 300 ms later.
@@ -138,14 +139,19 @@ def fake_project(
     (the file in PO Documents too), no_charge (ticked), task_name (filled),
     po_contact (someone chosen). A sub-row's Lodged By is `lodged_by`, its
     Task Creator `row_creator`. The detail shows what was submitted unless
-    `detail` names another po_number, notes or files. The dialog's options
+    `detail` names another po_number, notes, files (Client Documents) or
+    certified (Certified Documents). The dialog's options
     are `stage_options`; its Submit makes the owner the chosen name, or
     `owner_after`; before it the Active Stage owner reads `owner_before`,
     by default live's "Completed Layout" (V.4, 3 Dec 2026).
     `arrow`: every sub-row's arrow is this text, as live's "↳" (screen-map
     row 35, read-only look 3 Dec 2026), not an icon. `late_detail`: the
     detail shows its PO Number, Notes and Client Documents empty first and
-    fills them 300 ms later."""
+    fills them 300 ms later. Client Documents is laid out as live's
+    (screen-map rows 19 and 37; issue 296): an upload widget, then the
+    heading "Client Documents (<n>)" over a table whose rows hold a date, a
+    download link with no accessible name, the file's link (its text the
+    file name, then `link_extra`) and Remove."""
     arrow_html = (
         f"<span>{html.escape(arrow)}</span>"
         if arrow is not None
@@ -165,6 +171,7 @@ def fake_project(
             "binding": STAGE_OWNER_BINDING,
             "arrow": arrow_html,
             "lateDetail": late_detail,
+            "linkExtra": link_extra,
         }
     )
     creators = "".join(
@@ -250,13 +257,21 @@ function submitVariation() {{
 }}
 function openDetail(task) {{
   document.body.dataset.opened = task;
-  const d = Object.assign({{}}, submitted, FAKE.detail);
+  const d = Object.assign({{ certified: [] }}, submitted, FAKE.detail);
   if (FAKE.lateDetail) {{
-    renderDetail(task, {{ po_number: '', notes: '', files: [] }});
+    renderDetail(task, {{ po_number: '', notes: '', files: [], certified: [] }});
     setTimeout(() => renderDetail(task, d), 300);
   }} else {{
     renderDetail(task, d);
   }}
+}}
+function documents(type, files) {{
+  return '<div><button>Download All</button><span>Upload</span><input type="file"></div>'
+    + '<div><h4>' + type + ' (' + files.length + ')</h4><table><tbody>'
+    + '<tr><td>Date</td><td>Document</td><td>Remove</td></tr>'
+    + files.map((f) => '<tr><td>09 Dec 2026 12:15</td><td><a href="#"><i></i></a> <a href="#">' + f + FAKE.linkExtra
+      + '</a></td><td><span aria-label="close">Remove</span></td></tr>').join('')
+    + '</tbody></table></div>';
 }}
 function renderDetail(task, d) {{
   byId('heading').textContent = 'TSK_' + task.slice(4) + ' PLN_{PLN[4:]} Summit Homes Group 1 Fake Street';
@@ -276,9 +291,8 @@ function renderDetail(task, d) {{
     + '<li><strong>PO Contact:</strong> <a href="#">Fake Creator</a></li>'
     + '<li><strong>PO Number:</strong> <span>' + d.po_number + '</span></li></ul>'
     + '<div><hr><strong>Notes</strong><span id="notes"></span></div></div></div>'
-    + '<div><div>Certify Form</div><div><strong>Client Documents (' + d.files.length + ')</strong><table><tbody>'
-    + d.files.map((f) => '<tr><td><a href="#">' + f + '</a></td><td>Remove ×</td></tr>').join('')
-    + '</tbody></table><button>Save</button></div></div>';
+    + '<div><div>Certify Form</div><button>Save</button>'
+    + documents('Client Documents', d.files) + documents('Certified Documents', d.certified) + '</div>';
   byId('stage_line').appendChild(owner);
   byId('stage_line').insertAdjacentHTML('beforeend', ' <button>Complete</button>');
   byId('notes').textContent = d.notes;
@@ -518,6 +532,7 @@ def test_v2_opens_the_variations_detail_and_reads_it_back(page, guard):
         ({"files": []}, "documents"),
         ({"files": ["FAKE_999999_020_01.pdf"]}, "documents"),
         ({"files": [FILED[1], FILED[1]]}, "documents"),
+        ({"files": [], "certified": [FILED[1]]}, "documents"),  # not Client Documents
     ],
 )
 def test_a_detail_value_not_as_booked_is_an_accuracy_breach(detail, field, page, guard):
@@ -529,6 +544,21 @@ def test_a_detail_value_not_as_booked_is_an_accuracy_breach(detail, field, page,
         variation.check_variation_detail(window, row.task_no, PO, BODY, FILED)
 
     assert stopped.value.field == field
+
+
+def test_v2_reads_live_s_client_documents_block_as_w2_s_fallback_does(page, guard):
+    # Issue 296 (V.4, 9 Dec 2026): a right Variation stopped as
+    # ACCURACY_BREACH field=documents. Live's block holds a download link
+    # with no accessible name and the file's link; the file's link is read
+    # as W2's fallback reads it (issue 268): it starts with one of the
+    # filed names, here filed with "_" for "-" and more text after it.
+    project = project_of(page, link_extra=" (52 KB)")
+    row = submitted(guard, page, project)
+    window = variation.open_variation_detail(guard, page, project, row.task_no, CREATOR)
+
+    variation.check_variation_detail(window, row.task_no, PO, BODY, FILED)
+
+    assert actions(guard)[-1] == "open_variation_detail"
 
 
 def test_a_detail_that_fills_in_after_it_shows_is_read_once_settled(page, guard):
