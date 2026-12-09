@@ -253,3 +253,14 @@ def test_live_s_block_without_the_pdf_once_is_not_shown(
     page, client, certified, heading
 ):
     assert not shown(page, live_detail(client, certified=certified, heading=heading))
+
+
+def test_live_s_next_block_table_is_never_read_as_client_documents(page):
+    # Heading "Client Documents (1)" with no table of its own: the first
+    # table after it is Certified Documents', holding the PDF. Its nearest
+    # heading is not Client Documents', so it is not read (PR 299 review).
+    html = live_detail((), certified=(FILE,), heading=f"{TYPE} (1)")
+    first_table = html.index("<table>")
+    html = html[:first_table] + html[html.index("</table>") + len("</table>") :]
+
+    assert not shown(page, html)
