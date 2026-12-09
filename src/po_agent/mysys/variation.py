@@ -151,6 +151,8 @@ def _note_b_known(proceed: JobProceed, names: Sequence[str], user: str) -> bool:
     case_c = tuple(names) == (SITE_CLASSIFICATION,)
     if proceed.solve_request_note != case_c:
         return False
+    # Case c never reads `request_assignee` (V5 assigns nothing), so it is
+    # not checked; wire it back into case c and this check must change.
     return case_c or proceed.request_assignee == user
 
 
