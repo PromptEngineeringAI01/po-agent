@@ -627,7 +627,9 @@ def test_case_c_s_note_b_a_person_takes_before_v5_is_never_linked_or_solved(
     code, lines = run_cli(capsys, BOOK)
 
     assert code == 1
-    assert alert_of(lines)[0] == "PARTIAL_WRITE"
+    kind, alert = alert_of(lines)
+    assert (kind, alert.get("step")) == ("PARTIAL_WRITE", "V5")
+    assert f"gone {NOTE_A}" in fake.calls  # V4 finished: Note A Solved
     assert fake.notes[NOTE_B].assignee == PERSON
     on_b = [c.split()[0] for c in fake.calls if c.endswith(f" {NOTE_B}")]
     assert not {"link", "solved", "assign_to", "return"} & set(on_b)
