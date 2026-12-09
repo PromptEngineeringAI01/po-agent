@@ -163,7 +163,6 @@ class FakeMySys:
     stage_owners: list = field(default_factory=list)
     stage_kept: list = field(default_factory=list)  # V3 kept: owners read
     assigned_users: list = field(default_factory=list)
-    assigned_pools: list = field(default_factory=list)  # V5 to a pool
     variation_tasks: dict = field(default_factory=dict)  # task number -> task
 
     def _acted(self, guard: ActionGuard, *actions: str) -> None:
@@ -740,21 +739,6 @@ class FakeMySys:
         self.assigned_users.append(user)
         note.assignee = user
 
-    def assign_to_pool(self, guard, window, agent, pool, log, note_id, step):
-        # V5 of case c with a pool Owner: one Assign with --Select User--
-        # and the pool; "Assignee:" reads the pool (decisions, 9 Dec 2026).
-        _, note = self._note(window)
-        self._call("assign_to_pool", note_id)
-        self._acted(
-            guard,
-            "untick_send_email_notification",
-            "select_note_user",
-            "select_note_pool",
-            "assign_note",
-        )
-        self.assigned_pools.append(pool)
-        note.assignee = pool
-
 
 def _unticked(log, note_id, step):
     # The real check's event for a box read back unticked; at W4 and W5 a
@@ -798,7 +782,6 @@ VARIATION_DRIVER_NAMES = (
     "find_listed_note",
     "reopen_variation_project",
     "assign_to_user",
-    "assign_to_pool",
 )
 # Agent 3's Variation booker's MySys steps (task 10.10).
 VARIATION_NAMES = (
