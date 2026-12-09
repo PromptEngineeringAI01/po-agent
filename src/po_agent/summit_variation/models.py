@@ -63,7 +63,8 @@ class VariationProceed(Frozen):
     takes only a `Proceed`)."""
 
     note_id: str = Field(min_length=1)  # Note A, the PO: Linked and Solved
-    request_note_id: str = Field(min_length=1)  # Note B: assigned (V5)
+    # Note B: assigned (V5); case c, Linked and Solved as Note A.
+    request_note_id: str = Field(min_length=1)
     case: Case
     pln: str = Field(pattern=r"^pln_[0-9]+$")
     internal_no: str = Field(pattern=r"^[0-9]{6}$")  # the client ref
@@ -74,13 +75,16 @@ class VariationProceed(Frozen):
     pdf_file_name: str = Field(pattern=r"^.+\.(?i:pdf)$")
     pdf_bytes: bytes = Field(min_length=1, repr=False)
     targets: tuple[VariationTarget, ...]  # in write order
-    # V5: who Note B goes to. Cases a and b: the client file's
-    # `request_note_assignee`, a user. Case c: its Site Classification
-    # task's Owner as peeked (Joey, 9 Dec 2026: "depend on previous owner of
-    # the Site Classification & Footing Details"); a pool Owner, that pool
-    # in the Pool list (Joey: "same as that").
+    # V5: the client file's `request_note_assignee`, the user Note B goes
+    # to in cases a and b (case c's Note B is Solved, never assigned).
     request_assignee: str = Field(min_length=1)
-    request_assignee_is_pool: bool = False
+
+    @property
+    def solve_request_note(self) -> bool:
+        """V5 Links and Solves Note B as V4 does Note A, and leaves it with
+        the agent: case c only (Joey, 9 Dec 2026: "admin told me to solve
+        this. no need to leave it because it's site report")."""
+        return self.case is Case.C
 
     @property
     def document_names(self) -> tuple[str, ...]:
@@ -101,12 +105,4 @@ class VariationProceed(Frozen):
             raise ValueError("one task twice")
         if self.request_assignee.strip() != self.request_assignee:
             raise ValueError("Note B's assignee has spaces around it")
-        if self.case is Case.C:
-            (site,) = self.targets
-            if self.request_assignee != site.task.owner:
-                raise ValueError("case c's Note B is not to the task's Owner")
-            if self.request_assignee_is_pool != site.keep_stage_owner:
-                raise ValueError("case c's Note B pool is not the kept owner's")
-        elif self.request_assignee_is_pool:
-            raise ValueError("cases a and b give Note B to a user")
         return self

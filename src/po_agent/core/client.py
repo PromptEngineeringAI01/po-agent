@@ -213,7 +213,7 @@ class JobProceed(Protocol):
     def request_assignee(self) -> str: ...  # V5: who Note B goes to
 
     @property
-    def request_assignee_is_pool(self) -> bool: ...  # V5: a pool, not a user
+    def solve_request_note(self) -> bool: ...  # V5: Note B Linked and Solved
 
 
 @runtime_checkable

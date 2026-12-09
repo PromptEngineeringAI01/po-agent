@@ -1140,36 +1140,6 @@ def assign_to_user(
     log.flush(note_id=note_id, step=step)
 
 
-def assign_to_pool(
-    guard: ActionGuard,
-    window: Locator,
-    agent: str,
-    pool: str,
-    log: RunLog,
-    note_id: str,
-    step: str,
-) -> None:
-    """Agent 3's V5 for case c with a pool Owner (decisions, 9 Dec 2026):
-    the Note, held by `agent`, to `pool` with one Assign, as B1's return.
-    `pool` must be exactly one option of the pool list and no option of the
-    user list, matched exactly, case-sensitive, before anything is pressed
-    (else UnexpectedScreen, nothing pressed); then Send Email unticked,
-    --Select User-- and the pool, Send Email read back right before Assign,
-    "Assignee:" and the new log line to the pool read back (`_assign`)."""
-    try:
-        pools = _list(window, SELECT_POOL).locator("option").all_text_contents()
-    except PlaywrightError:
-        raise UnexpectedScreen("Note window list not readable") from None
-    users = _option_names(_list(window, SELECT_USER), SELECT_USER)
-    if pools.count(pool) != 1 or pool in users or pool.strip() != pool or not pool:
-        raise UnexpectedScreen("pool not one option", note_id=note_id, step=step)
-    untick_send_email(guard, window)
-    guard.act("select_note_user", window, _list(window, SELECT_USER), SELECT_USER)
-    guard.act("select_note_pool", window, _list(window, SELECT_POOL), pool)
-    _assign(guard, window, log, note_id, step, was=agent, now=pool, to_pool=True)
-    log.flush(note_id=note_id, step=step)
-
-
 def _unlink_user(window: Locator) -> Locator:
     # Row 30: the Assignee block's Unlink while a user is assigned.
     return window.locator(f'button[data-bind="{UNLINK_USER_BINDING}"]')

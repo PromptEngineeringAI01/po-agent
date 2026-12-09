@@ -1182,7 +1182,7 @@ def _book_job(
         if state.submitted:
             progress.submitted = error
         raise
-    progress.held = {}  # booked: Note A Solved, Note B with its user
+    progress.held = {}  # booked: Note A Solved, Note B with its user (case c: Solved)
     return output.Note(
         note_id=note.note_id,
         outcome="booked",
