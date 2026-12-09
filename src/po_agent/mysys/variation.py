@@ -5,7 +5,8 @@ take and the writes, Stops; docs/screen-map.md rows 35-39, 02-04).
 shared `Proceed`), once the run loop holds both Notes. Every page action goes
 through the guard; everything else here only reads. Per target task, in the
 PROCEED's order (case a: Site Classification & Footing Details, then
-Residential Analysis), `variation()`:
+Residential Analysis; case b: Residential Analysis; case c: Site
+Classification & Footing Details), `variation()`:
 
 V1: `before_variation(V1)` (the kill switch) -> the project reopened by its
 pln and its Tasks read settled on the target tasks -> the target task as the

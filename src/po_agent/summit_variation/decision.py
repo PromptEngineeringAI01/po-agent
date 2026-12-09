@@ -9,7 +9,8 @@ re-certification costs no project search: both Notes' link; Note B's body
 Note B's client ref (as paired and as its list title reads); the title's and
 the PDF's company in Summit's table; then the one project lookup:
 Summit's project rule and Client Internal No., the three companies on one
-row, the target tasks, their Variation buttons and case a's stage owner.
+row, the target tasks, their Variation buttons and the Site Classification
+task's stage owner (cases a and c).
 The first failing check decides; anything uncertain is a skip. No
 duplicate check against MySys (SPEC: one PO can carry several Variation
 requests). Summit's title parts, project match and company table are

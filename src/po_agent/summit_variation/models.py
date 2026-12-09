@@ -14,10 +14,12 @@ from po_agent.summit_variation.reader_rules import Case
 RESIDENTIAL_ANALYSIS = "Residential Analysis"
 SITE_CLASSIFICATION = "Site Classification & Footing Details"
 # Each case's target tasks in write order (Joey's: Site Classification
-# first, then Residential Analysis).
+# first, then Residential Analysis; case c, Joey, 9 Dec 2026: "create
+# variation under Site Classification & Footing Details").
 TARGETS_BY_CASE: dict[Case, tuple[str, ...]] = {
     Case.A: (SITE_CLASSIFICATION, RESIDENTIAL_ANALYSIS),
     Case.B: (RESIDENTIAL_ANALYSIS,),
+    Case.C: (SITE_CLASSIFICATION,),
 }
 
 
