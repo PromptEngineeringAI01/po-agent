@@ -560,34 +560,36 @@ In this order (cheap first, so a non-compaction PDF costs no project search):
 | Compaction | the PDF's Description holds `COMPACTION TEST`, on both readers' text | `NOT_COMPACTION` |
 | Readers agree | the company line, the `Purchase Order No:` value and the compaction finding are equal on both readers' text | `READERS_DISAGREE` |
 | PO number | the PDF's `Purchase Order No:` value equals the title's `PO:` value exactly (Joey, 23 Nov 2026). The attachment's file name is **not** compared | `PO_MISMATCH` |
-| Company known | the title company and the PDF's top-left company each name a row of the creator table, directly or by an alias. A project whose Company names no row is not a match (Project row below: `PROJECT_NOT_FOUND`; Joey, 25 Nov 2026: a Summit project under a company outside the table won't happen) | `COMPANY_UNKNOWN` (new) |
+| Company known | the title company and the PDF's top-left company each name a row of the creator table, directly or by an alias. A project whose Company names no row is not a match (Project row below: `PROJECT_NOT_FOUND`; Joey, 25 Nov 2026: a Summit project under a company outside the table won't happen) Kept when the names stopped being compared (safe side, Joey to confirm; decisions, 10 Dec 2026): a title or PDF company outside the table still skips | `COMPANY_UNKNOWN` (new) |
+| Site address | the PDF's site address, its `Delivery:` block (PDF patterns below), read on both readers' text before the project search: neither finds it -> `ADDRESS_UNVERIFIABLE`; they differ, or only one finds it -> `READERS_DISAGREE` (decisions, 10 Dec 2026) | as listed |
 | Project | Projects search by the Client Ref No. = the PO before its first `/`; a row whose Status cell reads exactly `Cancelled` (trimmed) is dropped first (Joey, 4 Dec 2026: a Cancelled duplicate project with the same Client Ref No. no longer makes the match ambiguous; Agent 3 still counts it); a row matches when Client Ref No. (trimmed, case-insensitive) equals it **and** its Company is one of the table's companies. Exactly one → its pln; none → `PROJECT_NOT_FOUND`; more, or a second page → `PROJECT_AMBIGUOUS`. The project window's **Client Internal No.** must equal it too, else `UNEXPECTED_SCREEN` (as B1) | as listed |
-| Company agrees | title and PDF map to the **same** table row (Joey, 23 Nov 2026), and the project Company maps to that row too, with three widenings (Joey, 4 and 10 Dec 2026): a **Summit New Homes** or a **Summit Homes Display** project also agrees when the title and the PDF each read one of its `also_agrees` names (New Gen and EasyStart, New Generation and EasyStart; Summit Homes Display: decisions, 10 Dec 2026, a display home order); a **Summit Projects** project agrees with any title and PDF row (`agrees_with_any_row`). Title and PDF on two different rows still mismatch on either (safe side, Joey to confirm; decisions, 4 Dec 2026). Agent 3 keeps the three names on one row | `COMPANY_MISMATCH` (new) |
+| Address | the project's Address (screen-map row 07, `Lot <lot> <street> <suburb> <postcode> <state>`) holds the PDF's lot, street name and suburb: equal after B1's normalisation (case, punctuation, B1's street types; a state and a trailing postcode dropped); the **street number is never compared** (Joey, 10 Dec 2026: "just check the Client Internal No and address suburb and street name, no need to check street number"); the lot is compared (safe side, Joey to confirm). A project Address without a leading Lot and two words after it, or with a non-ASCII letter -> `ADDRESS_UNVERIFIABLE`. Replaces Agent 2's company agreement (Joey, 10 Dec 2026: "name doesn't have to be the same in the future"): the title, the PDF and the project may each name a different table row; Agent 3 keeps the three names on one row (`COMPANY_MISMATCH`) | `ADDRESS_MISMATCH`, `ADDRESS_UNVERIFIABLE` |
 | Duplicate | any Compaction Test task on the project not Cancelled → skip, whatever its PO (Joey, 23 Nov 2026). A Cancelled one doesn't block a Summit booking (Joey, 25 Nov 2026; unlike B1 live, which counts it); its number is still recorded for W2 | `DUPLICATE_TASK` |
 | Creator | the project row's creator; for a "Project Creator" row, the project window's Project Creator (below) | `CREATOR_UNKNOWN` (new) |
 
-**No address check for Summit** (Joey, 23 Nov 2026; decisions, 23 Nov 2026, Client Internal No. check): `b1/address.py` and the Job Address agreement are not used. The identity link is instead: two readers agree on the PO, the PDF's PO equals the title's, exactly one project with that Client Ref No. and a Summit Company, its Client Internal No. equal again, and the company agreeing (one row, or one of the two widenings of 4 Dec 2026).
+**The identity link** (decisions, 23 Nov and 10 Dec 2026): two readers agree on the PO and the site address, the PDF's PO equals the title's, exactly one project with that Client Ref No. and a Summit Company, its Client Internal No. equal again, and its Address holding the PDF's lot, street name and suburb. From 23 Nov to 10 Dec 2026 Summit had no address check and compared company names instead (one row, or the 4 and 10 Dec 2026 widenings); B1's `Job Address:` rule (`b1/address.py` `verify_address`) is still not used, only its project-address parsing and normalisation (`summit/address.py`).
 
 **PDF patterns** (task 9.7, `summit/reader_rules.py`; pinned on Joey's 11 real Summit PDFs in `private/summit/pdfs/`, looked at as masked shapes; decisions, 25 Nov 2026, Summit PDF patterns), read the same way on both readers' text:
 - **Company line:** the first non-empty line, trimmed (the table lookup is the decision engine's).
 - **PO:** the `Purchase Order No:` value, three groups of digits joined by `/`; a later page may repeat the same value. No value, a malformed one, or two different ones is `PO_MISMATCH` (open question 3: Joey will resolve different ones by the site address, suburb + street name, one project only; after phase 1, decisions, 25 Nov 2026).
 - **Compaction:** `COMPACTION TEST` in capitals as the **item row's description only** (Joey, 25 Nov 2026), between the first line starting `DESCRIPTION` and the first totals line (`Total:` or `GST:`). An item row is a line that is exactly `COMPACTION TEST`, starts with it followed by the quantity (pdfplumber), or ends with a price and the unit glued onto it (pypdf, `99.00EACOMPACTION TEST`). The phrase inside any other line (a note such as "NO COMPACTION TEST REQUIRED", "RECOMPACTION TEST", "COMPACTION TESTING") never counts; an odd layout reads as not found. Neither reader finds it -> `NOT_COMPACTION`; one only -> `READERS_DISAGREE`.
+- **Site address** (decisions, 10 Dec 2026; `summit/address.py`): exactly one `Delivery:` label (any case). The rest of its line is `Lot [No] <lot> [St No <street number>]` (the lot one word of letters and digits holding a digit; pdfplumber's left-column text before the label is ignored); the next line is the street; the line after is the suburb followed by a state and a postcode (either order, one each), pdfplumber's `ABN: <digits and dashes>` from the left column dropped first. Any other shape, or a non-ASCII letter, finds no address.
 - A reader that reads no text is `PDF_UNREADABLE`.
 
 ### Creator table
 
-Company names, creators and aliases may be committed; they are in `config/clients/summit.toml` (shape below). Keyed by the project Company's row (the Company agrees check above):
+Company names, creators and aliases may be committed; they are in `config/clients/summit.toml` (shape below). Keyed by the project Company's row (the Project check above):
 
 | Company (row) | Aliases | Creator |
 |---|---|---|
 | Summit Easystart | New Gen and EasyStart; New Generation and EasyStart (older Note titles; Joey, 26 Nov 2026) | NH Sub Floor |
 | Summit Homes Group | - | Compactions |
-| Summit New Homes (also agrees with New Gen and EasyStart and New Generation and EasyStart on the title and PDF; Joey, 4 Dec 2026) | - | NH Sub Floor |
+| Summit New Homes | - | NH Sub Floor |
 | Summit SouthWest | Summit South West (MySys's spelling; Joey, 25 Nov 2026) | Compactions |
 | Summit Granny Flats | - | Alison Wells (Joey, 26 Nov 2026) |
-| Summit Projects (MySys's spelling; Joey, 26 Nov 2026; its project agrees with any title and PDF row, Joey, 4 Dec 2026) | Summit Developments (Joey, 24 Nov 2026); Summit Project (the row's old name) | Project Creator |
+| Summit Projects (MySys's spelling; Joey, 26 Nov 2026) | Summit Developments (Joey, 24 Nov 2026); Summit Project (the row's old name) | Project Creator |
 | Summit Renovations (was Summit Home Improvement) | - | Project Creator |
-| Summit Homes Display (also agrees with New Gen and EasyStart and New Generation and EasyStart on the title and PDF; Joey, 10 Dec 2026) | - | Project Creator (for a brand PO too: safe side, Joey to confirm; decisions, 10 Dec 2026) |
+| Summit Homes Display | - | Project Creator |
 
 Summit North West is an old name that won't appear again (Joey, 25 Nov 2026): no row, so a project under it is not a match (`PROJECT_NOT_FOUND`).
 
@@ -671,9 +673,7 @@ creator = "NH Sub Floor"
 name = "Summit Projects"
 aliases = ["Summit Developments", "Summit Project"]
 creator_rule = "project_creator"
-agrees_with_any_row = true        # (Joey, 4 Dec 2026)
 # ... one [[company]] per table row; exactly one of creator / creator_rule;
-# Summit New Homes and Summit Homes Display: also_agrees = ["New Gen and EasyStart", "New Generation and EasyStart"]
 ```
 
 ### Summit real data

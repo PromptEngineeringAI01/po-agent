@@ -97,6 +97,7 @@ def lookup_of(case: dict[str, Any]) -> MySysLookup:
         ),
         more_pages=case.get("more_pages", base["more_pages"]),
         project_internal_no=case.get("internal_no", base["internal_no"]),
+        address=case.get("address", base["address"]),
         project_tasks=tuple(
             ProjectTask(**task)
             for task in case.get("project_tasks", base["project_tasks"])
@@ -150,7 +151,10 @@ def test_the_lookup_runs_once_and_only_after_the_note_and_pdf_checks(
     case: dict[str, Any],
 ) -> None:
     _, lookup = run(case)
-    early = "expect_skip" in case and SkipReason(case["expect_skip"]) in BEFORE_LOOKUP
+    early = case.get(
+        "before_lookup",
+        "expect_skip" in case and SkipReason(case["expect_skip"]) in BEFORE_LOOKUP,
+    )
     assert lookup.calls == (0 if early else 1)
 
 
@@ -166,15 +170,20 @@ def test_proceed_carries_the_note_the_pdf_and_the_original_assignee() -> None:
 
 
 def test_summit_never_skips_for_a_b1_reason() -> None:
-    b1_only = {
-        SkipReason.NOT_B1,
-        SkipReason.ADDRESS_MISMATCH,
-        SkipReason.ADDRESS_UNVERIFIABLE,
-    }
+    # The address skips are Summit's too since 10 Dec 2026 (decisions).
+    b1_only = {SkipReason.NOT_B1}
     reasons = {
         result.reason for result, _ in map(run, CASES) if isinstance(result, Skip)
     }
     assert not reasons & b1_only
+
+
+def test_agent_2_never_skips_for_a_company_mismatch() -> None:
+    # Joey, 10 Dec 2026: the names need not agree; the address decides.
+    reasons = {
+        result.reason for result, _ in map(run, CASES) if isinstance(result, Skip)
+    }
+    assert SkipReason.COMPANY_MISMATCH not in reasons
 
 
 def test_no_false_proceed() -> None:
