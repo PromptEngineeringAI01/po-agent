@@ -203,17 +203,18 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/au.com.prompteng.po-agen
 launchctl print gui/$(id -u)/au.com.prompteng.po-agent | head -30    # state, last exit code
 ```
 
-**Changing the run minutes** (decisions, 10 Dec 2026, run minutes): launchd reads only the copies in `~/Library/LaunchAgents/`, never the repo, and `~/po-agent` holds whatever commit the last run checked out. So after a merge that changes a plist's `StartCalendarInterval`, Joey reloads the jobs by hand, as `poagent`, when no run is going (`pgrep -fl macmini-run.sh` prints nothing; on a weekday after about 18:15 is safest): unload them, copy the plists from `origin/main` (no tag move needed: the wrapper never reads a plist), check them, load them again, then change each Healthchecks.io check's cron to match the same evening. `bootout` stops a run that is going, so never during one; no job has `RunAtLoad`, so loading starts nothing.
+**Changing the run minutes** (decisions, 10 Dec 2026, run minutes): launchd reads only the copies in `~/Library/LaunchAgents/`, never the repo, and `~/po-agent` holds whatever commit the last run checked out. So after a merge that changes a plist's `StartCalendarInterval`, Joey reloads the jobs by hand, as `poagent`, when no run is going (`pgrep -fl macmini-run.sh` prints nothing; on a weekday after about 18:15 is safest): fetch, write the new plists to a temporary folder from `origin/main` and check them (no tag move needed: the wrapper never reads a plist), then unload each job, copy its plist in and load it again, then change each Healthchecks.io check's cron to match the same evening. `bootout` stops a run that is going, so never during one; no job has `RunAtLoad`, so loading starts nothing. A job you stopped on its own (sections 11, 13, 14): leave it out of the `for` lists. That day the status command (`docs/ops-runbook.md` 2a) reads the new minutes for the whole day, so run it with `--since` the time you reloaded.
 
 ```bash
 pgrep -fl macmini-run.sh
 git -C ~/po-agent fetch --force --prune --prune-tags origin
-for j in po-agent po-agent.summit po-agent.summit_variation; do launchctl bootout gui/$(id -u)/au.com.prompteng.$j; done
-for j in po-agent po-agent.summit po-agent.summit_variation; do git -C ~/po-agent show origin/main:scripts/au.com.prompteng.$j.plist > ~/Library/LaunchAgents/au.com.prompteng.$j.plist; done
-plutil -lint ~/Library/LaunchAgents/au.com.prompteng.po-agent*.plist
-for j in po-agent po-agent.summit po-agent.summit_variation; do launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/au.com.prompteng.$j.plist; done
+mkdir -p /tmp/po-agent-plists && for j in po-agent po-agent.summit po-agent.summit_variation; do git -C ~/po-agent show origin/main:scripts/au.com.prompteng.$j.plist > /tmp/po-agent-plists/au.com.prompteng.$j.plist; done
+plutil -lint /tmp/po-agent-plists/*.plist
+for j in po-agent po-agent.summit po-agent.summit_variation; do launchctl bootout gui/$(id -u)/au.com.prompteng.$j; cp /tmp/po-agent-plists/au.com.prompteng.$j.plist ~/Library/LaunchAgents/ && launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/au.com.prompteng.$j.plist; done
 for j in po-agent po-agent.summit po-agent.summit_variation; do echo $j; launchctl print gui/$(id -u)/au.com.prompteng.$j | grep -m1 'state = '; plutil -p ~/Library/LaunchAgents/au.com.prompteng.$j.plist | grep -m1 Minute; done
 ```
+
+Healthy: `plutil` says `OK` for all three; the last command prints each job's state and `"Minute" => 40`, `20` and `5`. Do the `plutil -lint` line before anything is unloaded: if it fails, stop there, nothing has changed.
 
 **Run now** (the scheduled `run` mode, immediately): `launchctl kickstart gui/$(id -u)/au.com.prompteng.po-agent`
 
@@ -280,7 +281,7 @@ After an `ALERT ACCURACY_BREACH`, do both; Joey decides the restart once the cau
 
 ## 13. Summit Home (client 2): go-live steps S.1-S.5
 
-Summit runs as its own run beside B1's (`SPEC.md` -> Client 2, The separate run): MySys account **Agent 2 (Summit Homes)**, its own Keychain items, kill switch (`enabled` in `config/clients/summit.toml`, with the site's), run lock, launchd job `au.com.prompteng.po-agent.summit` at **30 past** each hour (07:30-17:30 Monday-Friday Perth; Joey, 24 Nov 2026) and Healthchecks.io check. B1's job, schedule and checks don't change.
+Summit runs as its own run beside B1's (`SPEC.md` -> Client 2, The separate run): MySys account **Agent 2 (Summit Homes)**, its own Keychain items, kill switch (`enabled` in `config/clients/summit.toml`, with the site's), run lock, launchd job `au.com.prompteng.po-agent.summit` at **20 past** each hour (07:20-17:20 Monday-Friday Perth; Joey, 10 Dec 2026; 30 past from 24 Nov 2026) and Healthchecks.io check. B1's job, schedule and checks don't change.
 
 **Joey only, at the Mac as `poagent`** (zsh), in this order, each step with its own dated `docs/decisions.md` entry first; Claude never runs any of them (CLAUDE.md Must never #3). Before every run by hand: `pgrep -fl macmini-run.sh` prints nothing, and it is not within a few minutes of :05, :20 or :40. Until S.5 every Summit run logs `wrapper: healthchecks ping not configured`: expected.
 
@@ -357,7 +358,7 @@ Healthy: `date +%Z` prints `AWST` (anything else: fix the time zone first, secti
 
 ## 14. Agent 3, Summit variations: go-live steps V.1-V.5
 
-Agent 3 runs as its own run beside B1's and Summit's (`SPEC.md` -> Agent 3, The separate run), **live only**: MySys account **Agent 3 (Summit Variations)**, its own Keychain items, kill switch (`enabled` in `config/clients/summit_variation.toml`, with the site's), run lock (`state/run-live-summit_variation.lock`), launchd job `au.com.prompteng.po-agent.summit_variation` at **50 past** each hour (07:50-17:50 Monday-Friday Perth; Joey, 30 Nov 2026) and Healthchecks.io check. A job is two Notes (the PO Note and its amended report Note, titled `AMENDED ... REPORT ...`), at most `max_notes_per_run = 1` job per run. B1's and Summit's jobs, schedules and checks don't change.
+Agent 3 runs as its own run beside B1's and Summit's (`SPEC.md` -> Agent 3, The separate run), **live only**: MySys account **Agent 3 (Summit Variations)**, its own Keychain items, kill switch (`enabled` in `config/clients/summit_variation.toml`, with the site's), run lock (`state/run-live-summit_variation.lock`), launchd job `au.com.prompteng.po-agent.summit_variation` at **5 past** each hour (07:05-17:05 Monday-Friday Perth, the first run of each hour; Joey, 10 Dec 2026; 50 past from 30 Nov 2026) and Healthchecks.io check. A job is two Notes (the PO Note and its amended report Note, titled `AMENDED ... REPORT ...`), at most `max_notes_per_run = 1` job per run. B1's and Summit's jobs, schedules and checks don't change.
 
 **Where its wrapper run differs (section 8):** `summit_variation` as the third argument; `enabled` read from `config/live.toml` and `config/clients/summit_variation.toml` on `origin/main` (both must say `true`); `--client summit_variation`; its own Chromium in `~/Library/Caches/ms-playwright-summit_variation`, and only `ms-playwright-summit_variation/` is killed (B1's `ms-playwright/` and Summit's `ms-playwright-summit/` patterns never match it, nor it theirs); header line `=== <time> macmini-run.sh <mode> live summit_variation ===` in the shared `runs.log` and `launchd.log`; alert issues `po-agent alert summit_variation <run_id, or "no run_id">`; Healthchecks item `healthchecks_ping_url_summit_variation`, never another client's; no GitHub heartbeat (it keeps meaning "B1 ran").
 
@@ -406,7 +407,7 @@ grep '<run_id>' ~/Library/Logs/po-agent/trace/$(date +%F).jsonl
 
 Put the run's `run_id` from its `RUN_SUMMARY` in the `grep`. In MySys check each write: on the project, each new Variation under Residential Analysis (and Site Classification & Footing Details for a site report; only there for a site report without a re-certification): Lodged By Agent 3, PO Number, the Note, the PDF in its Client Documents, and its Active Stage owner (Residential Analysis: Benson Hui; Site Classification: the task's Owner); Note A linked to the project and Solved; Note B assigned to Benson Hui and linked to the project, not Solved (a site report alone: Note B linked to the project and Solved, still assigned to Agent 3). A stop after a Submit leaves both Notes with Agent 3 (except a stop in V5 after Note B's assign: Note B is on Benson Hui, only its link is left): finish the job by hand (`docs/ops-runbook.md` 3.5b) and tell Claude what the screen showed.
 
-**As it went (3-10 Dec 2026):** three watched V.4 runs each made a correct write and stopped on a false `ACCURACY_BREACH` at V2 (issues 258, 296, 298; fixed by PRs 261, 297, 299), and Joey finished each job by hand. With no bookable pair waiting, Joey waived a fourth watched run on the fixed code (d5674e4) and loaded the job at V.5 (decisions, 10 Dec 2026, Agent 3 go-live). The first booking on the fixed code comes on a scheduled :50 run, at `max_notes_per_run = 1`.
+**As it went (3-10 Dec 2026):** three watched V.4 runs each made a correct write and stopped on a false `ACCURACY_BREACH` at V2 (issues 258, 296, 298; fixed by PRs 261, 297, 299), and Joey finished each job by hand. With no bookable pair waiting, Joey waived a fourth watched run on the fixed code (d5674e4) and loaded the job at V.5 (decisions, 10 Dec 2026, Agent 3 go-live). The first booking on the fixed code comes on a scheduled run, at `max_notes_per_run = 1`.
 
 **V.5 - hourly.** In Healthchecks.io (as section 1): **Add Check** `po-agent summit_variation`, **Cron** `5 7-17 * * 1-5` (`50 7-17 * * 1-5` before the run minutes of 10 Dec 2026 (decisions)), time zone `Australia/Perth`, **grace time 40 minutes**, email to Joey on. Store its ping URL (it prompts twice; never paste it anywhere else) and check it is there:
 
