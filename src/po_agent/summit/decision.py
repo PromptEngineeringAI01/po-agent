@@ -5,11 +5,13 @@ Pure functions, no browser code, as `b1/decision.py`. `decide()` applies
 SPEC's table in its order, cheap first, so a non-compaction PDF costs no
 project search: the Note checks; the PDF checks on both readers' text
 (`reader_rules.check_pdf`, task 9.7); the PDF's PO against the Note
-title's; the title's and the PDF's company in the creator table; then the
-one project lookup: the project match and its Client Internal No., the
-companies agreeing (`company.agrees`), the duplicate check and the creator.
-The first failing check decides; anything uncertain is a skip. No address
-check for Summit (decisions, 23 Nov 2026): the identity link is the PO.
+title's; the title's and the PDF's company in the creator table; the PDF's
+site address on both readers (`address.read_site`); then the one project
+lookup: the project match and its Client Internal No., the project's
+Address against the site address (`address.project_matches`), the
+duplicate check and the creator. The first failing check decides; anything
+uncertain is a skip. Since 10 Dec 2026 no company names are compared: the
+identity link is the PO, the project and the address (decisions).
 """
 
 import re
@@ -28,8 +30,9 @@ from po_agent.core.models import (
     SkipReason,
 )
 from po_agent.mysys.tasks import CANCELLED
+from po_agent.summit import address
 from po_agent.summit import reader_rules as rules
-from po_agent.summit.company import agrees, fold, row_for
+from po_agent.summit.company import fold, row_for
 from po_agent.summit.models import PO_PATTERN, SummitProceed
 
 # The title shape <company> - <any text> - PO: <PO> - <any word>.
@@ -178,6 +181,9 @@ def decide(
     pdf_row = row_for(reading.company, companies)
     if title_row is None or pdf_row is None:
         return _skip(SkipReason.COMPANY_UNKNOWN)
+    site = address.read_site(texts)
+    if isinstance(site, Skip):
+        return site
 
     client_ref = reading.po_number.split("/")[0]
     found = lookup()
@@ -193,8 +199,10 @@ def decide(
     pln, project_row = matched
     if fold(found.project_internal_no) != fold(client_ref):
         return _skip(SkipReason.UNEXPECTED_SCREEN)
-    if not agrees(title_company, reading.company, project_row, companies):
-        return _skip(SkipReason.COMPANY_MISMATCH)
+    # The names need not agree: the address decides (decisions, 10 Dec 2026).
+    unmatched = address.project_matches(site, found.address)
+    if unmatched is not None:
+        return _skip(unmatched)
     if is_duplicate(found):
         return _skip(SkipReason.DUPLICATE_TASK)
 

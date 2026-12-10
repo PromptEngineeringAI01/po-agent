@@ -156,17 +156,14 @@ def _not_blank(value: str) -> str:
 class Company(_Section):
     """One creator-table row (SPEC.md -> Client 2, Creator table): the row's
     creator, or `project_creator` (the project window's Project Creator),
-    never both. `also_agrees`: other rows' names that, on both the title and
-    the PDF, agree with a project of this row; `agrees_with_any_row`: a
-    project of this row agrees with any title and PDF row (Agent 2 only;
-    decisions, 4 Dec 2026)."""
+    never both. Agent 2 compares no company names (decisions, 10 Dec
+    2026), so the 4 Dec 2026 widening keys are gone: unknown keys are
+    refused."""
 
     name: str
     aliases: tuple[str, ...] = ()
     creator: str | None = Field(None, min_length=1)
     creator_rule: Literal["project_creator"] | None = None
-    also_agrees: tuple[str, ...] = ()
-    agrees_with_any_row: StrictBool = False
 
     @field_validator("name", mode="after")
     @classmethod
@@ -178,7 +175,7 @@ class Company(_Section):
     def _creator_not_blank(cls, creator: str | None) -> str | None:
         return None if creator is None else _not_blank(creator)
 
-    @field_validator("aliases", "also_agrees", mode="after")
+    @field_validator("aliases", mode="after")
     @classmethod
     def _aliases_not_blank(cls, aliases: tuple[str, ...]) -> tuple[str, ...]:
         return tuple(_not_blank(alias) for alias in aliases)
@@ -229,15 +226,6 @@ class SummitProfile(ClientProfile):
                 if _fold(name) in seen:
                     raise ValueError("a company name or alias appears twice")
                 seen.add(_fold(name))
-        # Each also_agrees name names another row, once: a typo would only
-        # cost coverage, but is refused at load instead.
-        for company in companies:
-            own = {_fold(n) for n in (company.name, *company.aliases)}
-            also = [_fold(name) for name in company.also_agrees]
-            if len(set(also)) != len(also):
-                raise ValueError("an also_agrees name appears twice")
-            if any(name not in seen or name in own for name in also):
-                raise ValueError("an also_agrees name names no other row")
         return companies
 
 
