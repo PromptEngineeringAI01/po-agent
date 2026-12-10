@@ -4,15 +4,16 @@ Decision checks and skip reasons, Creator table).
 Pure functions, no browser code, as `b1/decision.py`. `decide()` applies
 SPEC's table in its order, cheap first, so a non-compaction PDF costs no
 project search: the Note checks; the PDF checks on both readers' text
-(`reader_rules.check_pdf`, task 9.7); the PDF's PO against the Note
-title's; the title's and the PDF's company in the creator table; the PDF's
-site address (`address.read_site`: both readers, readers that read different sites skip); then the one project
-lookup: the project match and its Client Internal No., the project's
-Address against the site address (`address.project_matches`), the
-duplicate check and the creator. The first failing check decides; anything
-uncertain is a skip. Since 10 Dec 2026 no company names are compared: the
-identity link is the PO and the project; the address is a lenient second
-check that skips only on another street name or suburb (decisions).
+(`reader_rules.check_pdf`, task 9.7); the PDF's PO against the Note title's;
+the title's and the PDF's company in the creator table; the PDF's site
+address (`address.read_site`: both readers; readers that read different
+sites skip); then the one project lookup: the project match and its Client
+Internal No., the project's Address against the site address
+(`address.project_matches`), the duplicate check and the creator. The first
+failing check decides; anything uncertain is a skip. Since 10 Dec 2026 no
+company names are compared: the identity link is the PO and the project; the
+address is a lenient second check that skips only on another street name or
+suburb (decisions).
 """
 
 import re
