@@ -223,10 +223,10 @@ def test_bad_values_are_refused(changes):
     refused(with_changes(**changes))
 
 
-# --- Joey's company widenings, 4 Dec 2026 ----------------------------------------
+# --- Joey's company widenings, 4 and 10 Dec 2026 ----------------------------------
 
 
-def test_the_committed_file_widens_only_new_homes_and_summit_projects():
+def test_the_committed_file_widens_only_new_homes_display_and_summit_projects():
     profile = load_client("summit", "live")
 
     widened = {
@@ -240,6 +240,11 @@ def test_the_committed_file_widens_only_new_homes_and_summit_projects():
             False,
         ),
         "Summit Projects": ((), True),
+        # Joey, 10 Dec 2026: a display home order under the brand.
+        "Summit Homes Display": (
+            ("New Gen and EasyStart", "New Generation and EasyStart"),
+            False,
+        ),
     }
 
 

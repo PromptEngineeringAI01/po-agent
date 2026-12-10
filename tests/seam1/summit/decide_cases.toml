@@ -532,6 +532,56 @@ pdf_replace = [["Summit Homes Group\nPurchase", "Summit New Homes\nPurchase"]]
 search_rows = [{ pln = "pln_20001", client_ref_no = "123456", company = "Summit Easystart" }]
 expect_skip = "COMPANY_MISMATCH"
 
+# --- Company agrees: the New Gen and EasyStart brand also agrees with a
+# Summit Homes Display project (Joey, 10 Dec 2026: a display home order);
+# the creator is the project row's, its Project Creator ---
+
+[[case]]
+id = "brand-on-a-homes-display-project"
+title = "New Gen and EasyStart - Lot 1 Fake Street Fakeville - PO: 123456/020/01 - READY"
+pdf_replace = [["Summit Homes Group\nPurchase", "New Gen and EasyStart\nPurchase"]]
+search_rows = [{ pln = "pln_20001", client_ref_no = "123456", company = "Summit Homes Display" }]
+project_creator = "Fake Project Creator"
+expect_pln = "pln_20001"
+expect_po = "123456/020/01"
+expect_creator = "Fake Project Creator"
+expect_project_creator = true
+
+[[case]]
+id = "older-brand-title-on-a-homes-display-project"
+title = "New Generation and EasyStart - Lot 1 Fake Street Fakeville - PO: 123456/020/01 - READY"
+pdf_replace = [["Summit Homes Group\nPurchase", "New Gen and EasyStart\nPurchase"]]
+search_rows = [{ pln = "pln_20001", client_ref_no = "123456", company = "SUMMIT HOMES DISPLAY" }]
+project_creator = "Fake Project Creator"
+expect_pln = "pln_20001"
+expect_po = "123456/020/01"
+expect_creator = "Fake Project Creator"
+expect_project_creator = true
+
+[[case]]
+id = "brand-on-a-homes-display-project-with-no-project-creator"
+title = "New Gen and EasyStart - Lot 1 Fake Street Fakeville - PO: 123456/020/01 - READY"
+pdf_replace = [["Summit Homes Group\nPurchase", "New Gen and EasyStart\nPurchase"]]
+search_rows = [{ pln = "pln_20001", client_ref_no = "123456", company = "Summit Homes Display" }]
+project_creator = " --- "
+expect_skip = "CREATOR_UNKNOWN"
+
+[[case]]
+id = "easystart-row-name-on-a-homes-display-project"
+title = "Summit Easystart - Lot 1 Fake Street Fakeville - PO: 123456/020/01 - READY"
+pdf_replace = [["Summit Homes Group\nPurchase", "Summit Easystart\nPurchase"]]
+search_rows = [{ pln = "pln_20001", client_ref_no = "123456", company = "Summit Homes Display" }]
+project_creator = "Fake Project Creator"
+expect_skip = "COMPANY_MISMATCH"
+
+[[case]]
+id = "new-homes-on-a-homes-display-project"
+title = "Summit New Homes - Lot 1 Fake Street Fakeville - PO: 123456/020/01 - READY"
+pdf_replace = [["Summit Homes Group\nPurchase", "Summit New Homes\nPurchase"]]
+search_rows = [{ pln = "pln_20001", client_ref_no = "123456", company = "Summit Homes Display" }]
+project_creator = "Fake Project Creator"
+expect_skip = "COMPANY_MISMATCH"
+
 # --- Company agrees: a Summit Projects project agrees with any title and
 # PDF company in the table (Joey, 4 Dec 2026); creator = its Project
 # Creator ---
