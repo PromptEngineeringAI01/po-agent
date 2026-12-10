@@ -225,7 +225,7 @@ def _lookup(raw: dict[str, Any], case_id: str) -> Callable[[], MySysLookup]:
                 "more_pages": lookup["more_pages"],
                 "project_internal_no": lookup["project_internal_no"],
                 # The project's Address (decisions, 10 Dec 2026); left out:
-                # "", so a PROCEED case skips ADDRESS_UNVERIFIABLE.
+                # "", so the address is not checked (lenient address check).
                 "address": lookup.get("address", ""),
                 "search_rows": tuple(lookup.get("search_rows", ())),
                 "project_tasks": tuple(lookup.get("project_tasks", ())),

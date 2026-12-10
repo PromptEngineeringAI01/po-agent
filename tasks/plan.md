@@ -983,7 +983,7 @@ As SPEC -> Summit testing and go-live, each with its own dated `docs/decisions.m
 |---|---|---|
 | The seam refactor changes B1's live behaviour | High | Behaviour-unchanged tests and mutants (9.1, 9.2, 9.4); B1 seam 2 after every `mysys/` task; tag moved only after S-A, first B1 hourly run watched |
 | The peek writes on live (never checked there) | High | Guard-history test for untouched and decide-only Notes (9.12); S.3 reads a peeked Note's log before any booking |
-| A wrong Summit booking with no address check | High | Two readers agree; title PO = PDF PO; one project by Client Ref No. and a Summit Company; Client Internal No. again; three-way company; real-PO `false PROCEED: 0`; decide-only read by Joey; watched one-PO runs |
+| A wrong Summit booking with no address check | High | Two readers agree; title PO = PDF PO; one project by Client Ref No. and a Summit Company; Client Internal No. again; a lenient address check, another street name or suburb skips (decisions, 10 Dec 2026; replaced the three-way company check); real-PO `false PROCEED: 0`; decide-only read by Joey; watched one-PO runs |
 | A person's Note taken and not returned | Med | Every check before the take; one-Assign return to the original assignee; ALERT and the stale-Note stop otherwise (9.13) |
 | Creator option or Documents name differs on Summit projects | Med | S.0 screenshots; W1 stops before Submit (`WRITE_NOT_STARTED`) |
 | Page 1 overflows or the peek runs long | Med | `MORE_PAGES`; `max_peeks_per_run` and `max_run_minutes` set from S.2-S.3 |
