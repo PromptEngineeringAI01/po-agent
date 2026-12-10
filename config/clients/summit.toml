@@ -58,4 +58,5 @@ creator_rule = "project_creator"
 
 [[company]]
 name = "Summit Homes Display"
+also_agrees = ["New Gen and EasyStart", "New Generation and EasyStart"]   # a display home order under the brand (Joey, 10 Dec 2026)
 creator_rule = "project_creator"
