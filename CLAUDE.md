@@ -10,7 +10,7 @@
 
 Books B1 Homes `/048` compaction POs in MySys (third-party, browser only): Note → Compaction Test task on the project, PO PDF attached, On Hold, Note linked and Solved. A deterministic Playwright script does every click through the action guard. Two code readers (pdfplumber, pypdf) must agree, and the PDF's address is checked against MySys. Anything uncertain → skip → Note back to the pool.
 
-Client 2, Summit Home (`src/po_agent/summit/`, `SPEC.md` → Client 2): the same shared guard and booker, its own MySys login (Agent 2) and run, live only. Its PDF must say COMPACTION TEST; the project's Client Internal No. is checked instead of the address; a skipped Note goes back to its original assignee.
+Client 2, Summit Home (`src/po_agent/summit/`, `SPEC.md` → Client 2): the same shared guard and booker, its own MySys login (Agent 2) and run, live only. Its PDF must say COMPACTION TEST; the project's Client Internal No. is checked, and the address only as a lenient second check (another street name or suburb skips; never the lot, street number or street type; decisions, 10 Dec 2026); a skipped Note goes back to its original assignee.
 
 Agent 3, Summit variations (`src/po_agent/summit_variation/`, `SPEC.md` → Agent 3): its own MySys login (Agent 3) and run, live only. A job is two Notes, the PO Note and an amended report Note (title `AMENDED ... REPORT ...`); it books a Variation on the project's Residential Analysis task (and on Site Classification & Footing Details for a site report; only there for a site report without a re-certification), sets each Variation's stage owner, then Links and Solves the PO Note and assigns the request Note to Benson Hui (a site report alone: Links and Solves the request Note too, left with Agent 3).
 
