@@ -54,15 +54,22 @@ Build tasks 10.1-10.11, one PR each; Joey's steps V.0-V.5. B1 and Summit behavio
   - Done 3 Dec 2026 on main 1961164: 10.9-10.11 and the Agent 3 guard PR (248) merged, `uv run scripts/check.py` and CI green, `config/clients/summit_variation.toml` `enabled = false`; Joey confirmed the "Safe side, Joey to confirm" items of 10.9, 10.10 and 10.11 as built ("Keep all"); SPEC v1.98, screen-map 1.17, workflow v5.28 (PR 246). Next: Joey's V.1.
 
 **V-D Live, Joey** (each with its decisions entry; plan -> Joey's live steps V.1-V.5)
-- [ ] **V.1** Agent 3's secrets, pre-flight, My Notes empty · by hand
-- [ ] **V.2** Kill-switch PR, tag move, the spike (A3-4: a Note A and a Note B listed) · by hand
+- [x] **V.1** Agent 3's secrets, pre-flight, My Notes empty · by hand
+  - Done 3 Dec 2026: `production` tag on aaed127, pre-flight passed (decisions, 3 Dec 2026, V.2).
+- [x] **V.2** Kill-switch PR, tag move, the spike (A3-4: a Note A and a Note B listed) · by hand
+  - Done 3 Dec 2026: PR 252, tag on 97818b0, spike exit 0 with 6 pairs eligible, so A3-4 is answered: Note B's Source is the bare address the rule expects, `request_sender` unchanged (decisions, 3 Dec 2026, Agent 3 live steps; 10 Dec 2026, Agent 3 go-live).
   - [x] Precondition (10.10 review, Important 1): Joey's guard PR spares `unassign` for `open_stage_owner` (screen-map rows 19, 38). Done 3 Dec 2026, on main (PR 248; reaches live with V.2's tag move): the guard spares an owner reading exactly "Unassigned" (decisions, 3 Dec 2026, Agent 3 guard: stage owner and sub-row arrow).
   - Joey confirms `max_peeks_per_run` (10.2's draft is 5 jobs, about 10 Notes; review nit 1).
-- [ ] **V.3** Decide-only, every NOTE line read · by hand
-- [ ] **V.4** Booking run, cap 1, watched, each write checked in MySys · by hand
+- [x] **V.3** Decide-only, every NOTE line read · by hand
+  - Done 3 Dec 2026 (decisions, 3 Dec 2026, Agent 3 live steps).
+- [x] **V.4** Booking run, cap 1, watched, each write checked in MySys · by hand
+  - Three watched attempts (3 Dec, 9 Dec 12:15 and 14:45 Perth) each made a correct write and stopped on a false `ACCURACY_BREACH` at V2 (issues 258, 296, 298; fixed by PRs 261, 297, 299); Joey finished each job by hand. **Waived by Joey on 10 Dec 2026:** no fourth watched rerun on d5674e4; the first full booking comes on a scheduled :50 run at cap 1 (decisions, 10 Dec 2026, Agent 3 go-live).
   - [x] Precondition: V.2's (the owner "Unassigned" guard spare) and the sub-row's text arrow, both done 3 Dec 2026, on main (PR 248; reaches live with V.2's tag move).
   - See on live: a new Variation's Active Stage owner reading exactly "Unassigned" (rows 19, 38; not yet seen live), the sub-row's arrow (V1 stops before Submit when an existing sub-row reads otherwise), live's Note control, the filed PDF name, and where the PDF link sits in the Variation detail.
-- [ ] **V.5** launchd job and Healthchecks check, first hourly run watched · by hand
+- [x] **V.5** launchd job and Healthchecks check, first hourly run watched · by hand
+  - Done 10 Dec 2026: job loaded at cap 1; the 09:50 run on d5674e4: 14 rows, 0 eligible, exit 0, no ALERT (decisions, 10 Dec 2026, Agent 3 go-live).
+  - [ ] Healthchecks check `po-agent summit_variation` and its Keychain item (Joey, later; until then `healthchecks ping not configured` and status ATTENTION).
+  - [ ] Joey checks the first scheduled booking in MySys; then the cap raise, its own PR.
 
 ## Phase S - Summit Home, client 2 (added 24 Nov 2026; plan -> Phase S, `SPEC.md` -> Client 2: Summit Home)
 
