@@ -30,7 +30,7 @@ Do this straight after each demo, so you're always ready for the next.
 |---|---|---|---|
 | **Watch it work** (laptop) | In the VS Code terminal: `uv run po-agent run --site test --headed --slow-mo 500` | A first demo: your boss sees the browser do each step, slowed down | 3–5 min |
 | **Unattended on the Mac Mini** | As `poagent`: `launchctl kickstart gui/$(id -u)/au.com.prompteng.po-agent`; then `tail -f ~/Library/Logs/po-agent/runs.log` | Showing that nobody's laptop is needed | 3–5 min |
-| **On the schedule** | Leave the launchd job loaded; show the last hourly run in `runs.log` (it runs at 7 minutes past each hour, 07:07–17:07 on weekdays) | The real day-to-day picture | — |
+| **On the schedule** | Leave the launchd job loaded; show the last hourly run in `runs.log` (B1 runs at 40 minutes past each hour, 07:40–17:40 on weekdays; decisions, 10 Dec 2026, run minutes) | The real day-to-day picture | — |
 
 Don't start a manual run while a scheduled run is in progress (two runs at once could both pick up a Note).
 
