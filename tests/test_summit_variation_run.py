@@ -60,6 +60,7 @@ from po_agent import cli
 from po_agent.core import controls, secrets
 from po_agent.core.client import EligibleNote, Job
 from po_agent.core.config import CONFIG_DIR
+from po_agent.core.errors import GuardRefusal, UnexpectedScreen
 from po_agent.summit_variation.client import VariationClient
 
 MONDAY_10_PERTH = datetime(2026, 11, 30, 2, 0, tzinfo=UTC)  # in the run window
@@ -667,20 +668,28 @@ def test_note_b_moved_after_the_assign_is_never_linked(env, capsys, tmp_path):
     assert not {"link", "solved", "return"} & set(on_b)
 
 
-def test_note_b_s_link_failing_after_the_assign_is_a_partial_write(
-    env, capsys, tmp_path
+@pytest.mark.parametrize(
+    ("fail_with", "expected"),
+    [
+        (UnexpectedScreen, "PARTIAL_WRITE"),  # no Choose Project, no read-back
+        (GuardRefusal, "GUARD_REFUSAL"),  # no Link to Project button
+    ],
+)
+def test_note_b_s_link_failing_after_the_assign_stops_at_v5(
+    fail_with, expected, env, capsys, tmp_path
 ):
     # Link to Project on a Note held by another user is not mapped
     # (screen-map row 20 maps it on the agent's Note): if it fails or does
-    # not read back, PARTIAL_WRITE at V5, Note B left with Benson Hui, never
-    # Solved, never returned.
-    fake = one_job(env, tmp_path, note_b=variation_note_b(fail_at="link"))
+    # not read back, the ALERT at V5 (a missing button is the guard's
+    # refusal), Note B left with Benson Hui, never Solved, never returned.
+    note_b = variation_note_b(fail_at="link", fail_with=fail_with)
+    fake = one_job(env, tmp_path, note_b=note_b)
 
     code, lines = run_cli(capsys, BOOK)
 
     assert code == 1
     kind, alert = alert_of(lines)
-    assert (kind, alert.get("step")) == ("PARTIAL_WRITE", "V5")
+    assert (kind, alert.get("step")) == (expected, "V5")
     assert fake.notes[NOTE_B].assignee == "Benson Hui"
     assert fake.agents.count(("solved", fake.taker)) == 1  # Note A only
     on_b = [c.split()[0] for c in fake.calls if c.endswith(f" {NOTE_B}")]
