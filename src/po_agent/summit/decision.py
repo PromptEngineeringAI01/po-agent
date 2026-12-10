@@ -11,7 +11,8 @@ lookup: the project match and its Client Internal No., the project's
 Address against the site address (`address.project_matches`), the
 duplicate check and the creator. The first failing check decides; anything
 uncertain is a skip. Since 10 Dec 2026 no company names are compared: the
-identity link is the PO, the project and the address (decisions).
+identity link is the PO and the project; the address is a lenient second
+check that skips only on another street name or suburb (decisions).
 """
 
 import re
@@ -199,7 +200,8 @@ def decide(
     pln, project_row = matched
     if fold(found.project_internal_no) != fold(client_ref):
         return _skip(SkipReason.UNEXPECTED_SCREEN)
-    # The names need not agree: the address decides (decisions, 10 Dec 2026).
+    # The names need not agree; the address skips only on another street
+    # name or suburb (decisions, 10 Dec 2026, lenient address check).
     unmatched = address.project_matches(site, found.address)
     if unmatched is not None:
         return _skip(unmatched)
