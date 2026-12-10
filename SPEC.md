@@ -562,7 +562,7 @@ In this order (cheap first, so a non-compaction PDF costs no project search):
 | PO number | the PDF's `Purchase Order No:` value equals the title's `PO:` value exactly (Joey, 23 Nov 2026). The attachment's file name is **not** compared | `PO_MISMATCH` |
 | Company known | the title company and the PDF's top-left company each name a row of the creator table, directly or by an alias. A project whose Company names no row is not a match (Project row below: `PROJECT_NOT_FOUND`; Joey, 25 Nov 2026: a Summit project under a company outside the table won't happen) | `COMPANY_UNKNOWN` (new) |
 | Project | Projects search by the Client Ref No. = the PO before its first `/`; a row whose Status cell reads exactly `Cancelled` (trimmed) is dropped first (Joey, 4 Dec 2026: a Cancelled duplicate project with the same Client Ref No. no longer makes the match ambiguous; Agent 3 still counts it); a row matches when Client Ref No. (trimmed, case-insensitive) equals it **and** its Company is one of the table's companies. Exactly one → its pln; none → `PROJECT_NOT_FOUND`; more, or a second page → `PROJECT_AMBIGUOUS`. The project window's **Client Internal No.** must equal it too, else `UNEXPECTED_SCREEN` (as B1) | as listed |
-| Company agrees | title and PDF map to the **same** table row (Joey, 23 Nov 2026), and the project Company maps to that row too, with two widenings (Joey, 4 Dec 2026): a **Summit New Homes** project also agrees when the title and the PDF each read one of its `also_agrees` names (New Gen and EasyStart, New Generation and EasyStart); a **Summit Projects** project agrees with any title and PDF row (`agrees_with_any_row`). Title and PDF on two different rows still mismatch on either (safe side, Joey to confirm; decisions, 4 Dec 2026). Agent 3 keeps the three names on one row | `COMPANY_MISMATCH` (new) |
+| Company agrees | title and PDF map to the **same** table row (Joey, 23 Nov 2026), and the project Company maps to that row too, with three widenings (Joey, 4 and 10 Dec 2026): a **Summit New Homes** or a **Summit Homes Display** project also agrees when the title and the PDF each read one of its `also_agrees` names (New Gen and EasyStart, New Generation and EasyStart; Summit Homes Display: decisions, 10 Dec 2026, a display home order); a **Summit Projects** project agrees with any title and PDF row (`agrees_with_any_row`). Title and PDF on two different rows still mismatch on either (safe side, Joey to confirm; decisions, 4 Dec 2026). Agent 3 keeps the three names on one row | `COMPANY_MISMATCH` (new) |
 | Duplicate | any Compaction Test task on the project not Cancelled → skip, whatever its PO (Joey, 23 Nov 2026). A Cancelled one doesn't block a Summit booking (Joey, 25 Nov 2026; unlike B1 live, which counts it); its number is still recorded for W2 | `DUPLICATE_TASK` |
 | Creator | the project row's creator; for a "Project Creator" row, the project window's Project Creator (below) | `CREATOR_UNKNOWN` (new) |
 
@@ -587,7 +587,7 @@ Company names, creators and aliases may be committed; they are in `config/client
 | Summit Granny Flats | - | Alison Wells (Joey, 26 Nov 2026) |
 | Summit Projects (MySys's spelling; Joey, 26 Nov 2026; its project agrees with any title and PDF row, Joey, 4 Dec 2026) | Summit Developments (Joey, 24 Nov 2026); Summit Project (the row's old name) | Project Creator |
 | Summit Renovations (was Summit Home Improvement) | - | Project Creator |
-| Summit Homes Display | - | Project Creator |
+| Summit Homes Display (also agrees with New Gen and EasyStart and New Generation and EasyStart on the title and PDF; Joey, 10 Dec 2026) | - | Project Creator (for a brand PO too: safe side, Joey to confirm; decisions, 10 Dec 2026) |
 
 Summit North West is an old name that won't appear again (Joey, 25 Nov 2026): no row, so a project under it is not a match (`PROJECT_NOT_FOUND`).
 
@@ -673,7 +673,7 @@ aliases = ["Summit Developments", "Summit Project"]
 creator_rule = "project_creator"
 agrees_with_any_row = true        # (Joey, 4 Dec 2026)
 # ... one [[company]] per table row; exactly one of creator / creator_rule;
-# Summit New Homes: also_agrees = ["New Gen and EasyStart", "New Generation and EasyStart"]
+# Summit New Homes and Summit Homes Display: also_agrees = ["New Gen and EasyStart", "New Generation and EasyStart"]
 ```
 
 ### Summit real data
