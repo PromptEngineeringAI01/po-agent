@@ -68,7 +68,7 @@ Build tasks 10.1-10.11, one PR each; Joey's steps V.0-V.5. B1 and Summit behavio
   - See on live: a new Variation's Active Stage owner reading exactly "Unassigned" (rows 19, 38; not yet seen live), the sub-row's arrow (V1 stops before Submit when an existing sub-row reads otherwise), live's Note control, the filed PDF name, and where the PDF link sits in the Variation detail.
 - [x] **V.5** launchd job and Healthchecks check, first hourly run watched · by hand
   - Done 10 Dec 2026: job loaded at cap 1; the 09:50 run on d5674e4: 14 rows, 0 eligible, exit 0, no ALERT (decisions, 10 Dec 2026, Agent 3 go-live).
-  - [ ] Healthchecks check `po-agent summit_variation` and its Keychain item (Joey, later; until then `healthchecks ping not configured` and status ATTENTION).
+  - [x] Healthchecks check `po-agent summit_variation` and its Keychain item. Done 10 Dec 2026, about 14:30 (Joey): check created (Australia/Perth, grace 40 minutes, email on), Keychain item `healthchecks_ping_url_summit_variation` stored as `poagent`; its cron becomes `5 7-17 * * 1-5` with the run minutes.
   - [ ] Joey checks the first scheduled booking in MySys; then the cap raise, its own PR.
 - [ ] **Run minutes** Agent 3 at :05, Summit at :20, B1 at :40 (Joey, 10 Dec 2026; decisions, 10 Dec 2026, run minutes): once the PR is merged, reload the three launchd jobs from `origin/main` when no run is going (`docs/macmini-setup.md` section 8, "Changing the run minutes"; no tag move needed) and set the three Healthchecks crons to `5`, `20` and `40 7-17 * * 1-5` the same evening · by hand
 
