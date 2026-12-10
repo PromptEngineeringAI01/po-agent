@@ -19,9 +19,9 @@ project_document_type = "Client Documents"         # W2 Type, to confirm (S4)
 # The creator table: one [[company]] per row; exactly one of creator /
 # creator_rule. Names and aliases are compared trimmed and case-insensitive,
 # whole name only; a name not here is COMPANY_UNKNOWN. creator_rule =
-# "project_creator": the project window's Project Creator. also_agrees and
-# agrees_with_any_row widen which title/PDF row agrees with a project of
-# the row (Joey, 4 Dec 2026; SPEC.md -> Client 2, Company agrees).
+# "project_creator": the project window's Project Creator. The title's, the
+# PDF's and the project's names need not name one row: the site address
+# decides (Joey, 10 Dec 2026; SPEC.md -> Client 2, Decision checks).
 
 [[company]]
 name = "Summit Easystart"
@@ -34,7 +34,6 @@ creator = "Compactions"
 
 [[company]]
 name = "Summit New Homes"
-also_agrees = ["New Gen and EasyStart", "New Generation and EasyStart"]   # the brand also agrees with a New Homes project (Joey, 4 Dec 2026)
 creator = "NH Sub Floor"
 
 [[company]]
@@ -50,7 +49,6 @@ creator = "Alison Wells"             # one L, as MySys spells her (Joey, 26 Nov 
 name = "Summit Projects"            # MySys's spelling (Joey, 26 Nov 2026)
 aliases = ["Summit Developments", "Summit Project"]   # Summit Project: the row's old name
 creator_rule = "project_creator"  # (Joey, 4 Dec 2026; was previous_task)
-agrees_with_any_row = true         # any title/PDF row agrees with its project (Joey, 4 Dec 2026)
 
 [[company]]
 name = "Summit Renovations"         # the company's new name (Joey, 24 Nov 2026)
@@ -58,5 +56,4 @@ creator_rule = "project_creator"
 
 [[company]]
 name = "Summit Homes Display"
-also_agrees = ["New Gen and EasyStart", "New Generation and EasyStart"]   # a display home order under the brand (Joey, 10 Dec 2026)
 creator_rule = "project_creator"
