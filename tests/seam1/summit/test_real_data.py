@@ -57,6 +57,10 @@ def fake_pdf(po: str, item: str = "COMPACTION TEST") -> bytes:
         [
             "Summit Homes Group",
             f"Purchase Order No: {po}",
+            # The site address (decisions, 10 Dec 2026): LOOKUP's Address.
+            "Delivery:Lot No 1 St No 2",
+            "FAKE STREET",
+            "FAKEVILLE WA 6999",
             "DESCRIPTION Supplier Code Quantity Unit Unit Price Total",
             f"{item} 1.000 EA 99.00 99.00",
             "Sub Total: $99.00",
@@ -97,6 +101,7 @@ LOOKUP = """
 [case.lookup]
 more_pages = false
 project_internal_no = "123456"
+address = "Lot 1 Fake Street Fakeville 6999 WA"
 [[case.lookup.search_rows]]
 pln = "pln_20001"
 client_ref_no = "123456"

@@ -12,10 +12,13 @@
 # - title, attachments, linked replace the Note's;
 # - pdf_replace / plumber_replace / pypdf_replace / empty change the PDF
 #   text as in reader_cases.toml;
-# - search_rows, more_pages, internal_no, project_tasks replace the lookup's
-#   (a search row's status: its Status cell, "" when left out);
+# - search_rows, more_pages, internal_no, address, project_tasks replace
+#   the lookup's (a search row's status: its Status cell, "" when left out);
 # - project_creator is the project window's Project Creator (left out: not
 #   read, the lookup's empty default).
+#
+# before_lookup: the skip comes before the lookup (default: its reason is
+# one only the Note and PDF checks give).
 #
 # expect_skip is decide()'s skip reason. Without it, the case PROCEEDs with
 # expect_pln, expect_po, expect_creator, expect_project_creator (true on a Project Creator row:
@@ -31,6 +34,9 @@ linked = false
 [lookup]
 more_pages = false
 internal_no = "123456"
+# The project's Address (screen-map row 07): lot, street, suburb, postcode,
+# state, as live shows a Summit project; never a street number here.
+address = "Lot 1 Fake Street Fakeville 6999 WA"
 search_rows = [{ pln = "pln_20001", client_ref_no = "123456", company = "Summit Homes Group" }]
 project_tasks = [
   { task_no = "tsk_300001", name = "Site Start", status = "Complete", task_creator = "Fake Staff One" },
@@ -294,27 +300,109 @@ id = "client-internal-no-empty"
 internal_no = ""
 expect_skip = "UNEXPECTED_SCREEN"
 
-# --- Company agrees: each of the three names the odd one out ---
+# --- Company names not compared (Joey, 10 Dec 2026): the title, the PDF
+# and the project may each name another table row; the creator is the
+# project row's ---
 
 [[case]]
 id = "company-title-differs"
 title = "Summit New Homes - Lot 1 Fake Street Fakeville - PO: 123456/020/01 - READY"
-expect_skip = "COMPANY_MISMATCH"
+# Names not compared (decisions, 10 Dec 2026).
+expect_pln = "pln_20001"
+expect_po = "123456/020/01"
+expect_creator = "Compactions"
 
 [[case]]
 id = "company-pdf-differs"
 pdf_replace = [["Summit Homes Group\nPurchase", "Summit New Homes\nPurchase"]]
-expect_skip = "COMPANY_MISMATCH"
+# Names not compared (decisions, 10 Dec 2026).
+expect_pln = "pln_20001"
+expect_po = "123456/020/01"
+expect_creator = "Compactions"
 
 [[case]]
 id = "company-project-differs"
 search_rows = [{ pln = "pln_20001", client_ref_no = "123456", company = "Summit New Homes" }]
-expect_skip = "COMPANY_MISMATCH"
+# Names not compared (decisions, 10 Dec 2026).
+expect_pln = "pln_20001"
+expect_po = "123456/020/01"
+expect_creator = "NH Sub Floor"
 
 [[case]]
 id = "company-alias-of-another-row"
 title = "Summit Developments - Lot 1 Fake Street Fakeville - PO: 123456/020/01 - READY"
-expect_skip = "COMPANY_MISMATCH"
+# Names not compared (decisions, 10 Dec 2026).
+expect_pln = "pln_20001"
+expect_po = "123456/020/01"
+expect_creator = "Compactions"
+
+# --- Address (Joey, 10 Dec 2026): the PDF's Delivery block against the
+# project's Address: lot (safe side, Joey to confirm), street name and
+# suburb; never the street number. Both readers ---
+
+[[case]]
+id = "address-another-street-number"
+pdf_replace = [["Delivery:Lot No 1 St No 2", "Delivery:Lot No 1 St No 77"]]
+address = "Lot 1 (#5) Fake Street Fakeville 6999 WA"
+expect_pln = "pln_20001"
+expect_po = "123456/020/01"
+expect_creator = "Compactions"
+
+[[case]]
+id = "address-street-type-abbreviated"
+address = "LOT 1 FAKE ST FAKEVILLE WA 6999"
+expect_pln = "pln_20001"
+expect_po = "123456/020/01"
+expect_creator = "Compactions"
+
+[[case]]
+id = "address-another-street"
+address = "Lot 1 Other Street Fakeville 6999 WA"
+expect_skip = "ADDRESS_MISMATCH"
+
+[[case]]
+id = "address-another-suburb"
+address = "Lot 1 Fake Street Otherville 6999 WA"
+expect_skip = "ADDRESS_MISMATCH"
+
+[[case]]
+id = "address-another-lot"
+address = "Lot 9 Fake Street Fakeville 6999 WA"
+# Safe side, Joey to confirm (decisions, 10 Dec 2026): the lot is compared.
+expect_skip = "ADDRESS_MISMATCH"
+
+[[case]]
+id = "address-project-address-empty"
+address = ""
+expect_skip = "ADDRESS_UNVERIFIABLE"
+
+[[case]]
+id = "address-no-delivery-block"
+pdf_replace = [["Delivery:", "Deliver to:"]]
+before_lookup = true  # the PDF's block is read before the lookup
+expect_skip = "ADDRESS_UNVERIFIABLE"
+
+[[case]]
+id = "address-readers-disagree"
+pypdf_replace = [["FAKEVILLE WA 6999", "OTHERVILLE WA 6999"]]
+expect_skip = "READERS_DISAGREE"
+
+[[case]]
+id = "address-names-differ-but-address-matches"
+title = "New Gen and EasyStart - Lot 1 Fake Street Fakeville - PO: 123456/020/01 - READY"
+pdf_replace = [["Summit Homes Group\nPurchase", "Summit Granny Flats\nPurchase"]]
+search_rows = [{ pln = "pln_20001", client_ref_no = "123456", company = "Summit SouthWest" }]
+expect_pln = "pln_20001"
+expect_po = "123456/020/01"
+expect_creator = "Compactions"
+
+[[case]]
+id = "address-names-differ-and-address-differs"
+title = "New Gen and EasyStart - Lot 1 Fake Street Fakeville - PO: 123456/020/01 - READY"
+pdf_replace = [["Summit Homes Group\nPurchase", "Summit Granny Flats\nPurchase"]]
+search_rows = [{ pln = "pln_20001", client_ref_no = "123456", company = "Summit SouthWest" }]
+address = "Lot 1 Other Street Fakeville 6999 WA"
+expect_skip = "ADDRESS_MISMATCH"
 
 # --- Duplicate: a Compaction Test task not Cancelled, whatever its PO
 # (Joey, 25 Nov 2026: a Cancelled one doesn't block a Summit booking) ---
@@ -473,9 +561,9 @@ search_rows = [
 ]
 expect_skip = "PROJECT_AMBIGUOUS"
 
-# --- Company agrees: the New Gen and EasyStart brand also agrees with a
-# Summit New Homes project (Joey, 4 Dec 2026); the creator is the project
-# row's ---
+# --- The New Gen and EasyStart brand on a Summit New Homes project (Joey,
+# 4 Dec 2026); since 10 Dec 2026 no names are compared; the creator is the
+# project row's ---
 
 [[case]]
 id = "brand-on-a-new-homes-project"
@@ -500,41 +588,54 @@ id = "brand-title-new-homes-pdf-on-a-new-homes-project"
 title = "New Gen and EasyStart - Lot 1 Fake Street Fakeville - PO: 123456/020/01 - READY"
 pdf_replace = [["Summit Homes Group\nPurchase", "Summit New Homes\nPurchase"]]
 search_rows = [{ pln = "pln_20001", client_ref_no = "123456", company = "Summit New Homes" }]
-# Safe side, Joey to confirm (decisions, 4 Dec 2026): title and PDF still
-# name one row (here Summit Easystart and Summit New Homes).
-expect_skip = "COMPANY_MISMATCH"
+# Names not compared (decisions, 10 Dec 2026).
+expect_pln = "pln_20001"
+expect_po = "123456/020/01"
+expect_creator = "NH Sub Floor"
 
 [[case]]
 id = "easystart-row-name-on-a-new-homes-project"
 title = "Summit Easystart - Lot 1 Fake Street Fakeville - PO: 123456/020/01 - READY"
 pdf_replace = [["Summit Homes Group\nPurchase", "Summit Easystart\nPurchase"]]
 search_rows = [{ pln = "pln_20001", client_ref_no = "123456", company = "Summit New Homes" }]
-expect_skip = "COMPANY_MISMATCH"
+# Names not compared (decisions, 10 Dec 2026).
+expect_pln = "pln_20001"
+expect_po = "123456/020/01"
+expect_creator = "NH Sub Floor"
 
 [[case]]
 id = "brand-title-easystart-pdf-on-a-new-homes-project"
 title = "New Gen and EasyStart - Lot 1 Fake Street Fakeville - PO: 123456/020/01 - READY"
 pdf_replace = [["Summit Homes Group\nPurchase", "Summit Easystart\nPurchase"]]
 search_rows = [{ pln = "pln_20001", client_ref_no = "123456", company = "Summit New Homes" }]
-expect_skip = "COMPANY_MISMATCH"
+# Names not compared (decisions, 10 Dec 2026).
+expect_pln = "pln_20001"
+expect_po = "123456/020/01"
+expect_creator = "NH Sub Floor"
 
 [[case]]
 id = "brand-on-a-homes-group-project"
 title = "New Gen and EasyStart - Lot 1 Fake Street Fakeville - PO: 123456/020/01 - READY"
 pdf_replace = [["Summit Homes Group\nPurchase", "New Gen and EasyStart\nPurchase"]]
 search_rows = [{ pln = "pln_20001", client_ref_no = "123456", company = "Summit Homes Group" }]
-expect_skip = "COMPANY_MISMATCH"
+# Names not compared (decisions, 10 Dec 2026).
+expect_pln = "pln_20001"
+expect_po = "123456/020/01"
+expect_creator = "Compactions"
 
 [[case]]
 id = "new-homes-on-an-easystart-project"
 title = "Summit New Homes - Lot 1 Fake Street Fakeville - PO: 123456/020/01 - READY"
 pdf_replace = [["Summit Homes Group\nPurchase", "Summit New Homes\nPurchase"]]
 search_rows = [{ pln = "pln_20001", client_ref_no = "123456", company = "Summit Easystart" }]
-expect_skip = "COMPANY_MISMATCH"
+# Names not compared (decisions, 10 Dec 2026).
+expect_pln = "pln_20001"
+expect_po = "123456/020/01"
+expect_creator = "NH Sub Floor"
 
-# --- Company agrees: the New Gen and EasyStart brand also agrees with a
-# Summit Homes Display project (Joey, 10 Dec 2026: a display home order);
-# the creator is the project row's, its Project Creator ---
+# --- The New Gen and EasyStart brand on a Summit Homes Display project
+# (Joey, 10 Dec 2026: a display home order); the creator is the project
+# row's, its Project Creator ---
 
 [[case]]
 id = "brand-on-a-homes-display-project"
@@ -572,7 +673,11 @@ title = "Summit Easystart - Lot 1 Fake Street Fakeville - PO: 123456/020/01 - RE
 pdf_replace = [["Summit Homes Group\nPurchase", "Summit Easystart\nPurchase"]]
 search_rows = [{ pln = "pln_20001", client_ref_no = "123456", company = "Summit Homes Display" }]
 project_creator = "Fake Project Creator"
-expect_skip = "COMPANY_MISMATCH"
+# Names not compared (decisions, 10 Dec 2026).
+expect_pln = "pln_20001"
+expect_po = "123456/020/01"
+expect_creator = "Fake Project Creator"
+expect_project_creator = true
 
 [[case]]
 id = "new-homes-on-a-homes-display-project"
@@ -580,11 +685,14 @@ title = "Summit New Homes - Lot 1 Fake Street Fakeville - PO: 123456/020/01 - RE
 pdf_replace = [["Summit Homes Group\nPurchase", "Summit New Homes\nPurchase"]]
 search_rows = [{ pln = "pln_20001", client_ref_no = "123456", company = "Summit Homes Display" }]
 project_creator = "Fake Project Creator"
-expect_skip = "COMPANY_MISMATCH"
+# Names not compared (decisions, 10 Dec 2026).
+expect_pln = "pln_20001"
+expect_po = "123456/020/01"
+expect_creator = "Fake Project Creator"
+expect_project_creator = true
 
-# --- Company agrees: a Summit Projects project agrees with any title and
-# PDF company in the table (Joey, 4 Dec 2026); creator = its Project
-# Creator ---
+# --- A Summit Projects project with any title and PDF company in the
+# table (Joey, 4 Dec 2026); creator = its Project Creator ---
 
 [[case]]
 id = "granny-flats-on-a-summit-projects-project"
@@ -602,9 +710,11 @@ id = "summit-projects-title-and-pdf-on-two-other-rows"
 pdf_replace = [["Summit Homes Group\nPurchase", "Summit Granny Flats\nPurchase"]]
 search_rows = [{ pln = "pln_20001", client_ref_no = "123456", company = "Summit Projects" }]
 project_creator = "Fake Project Creator"
-# Safe side, Joey to confirm (decisions, 4 Dec 2026): title and PDF still
-# name one row (here Summit Homes Group and Summit Granny Flats).
-expect_skip = "COMPANY_MISMATCH"
+# Names not compared (decisions, 10 Dec 2026).
+expect_pln = "pln_20001"
+expect_po = "123456/020/01"
+expect_creator = "Fake Project Creator"
+expect_project_creator = true
 
 [[case]]
 id = "summit-projects-title-and-pdf-on-one-other-row"
@@ -628,7 +738,10 @@ id = "summit-projects-names-on-a-granny-flats-project"
 title = "Summit Developments - Lot 1 Fake Street Fakeville - PO: 123456/020/01 - READY"
 pdf_replace = [["Summit Homes Group\nPurchase", "Summit Projects\nPurchase"]]
 search_rows = [{ pln = "pln_20001", client_ref_no = "123456", company = "Summit Granny Flats" }]
-expect_skip = "COMPANY_MISMATCH"
+# Names not compared (decisions, 10 Dec 2026).
+expect_pln = "pln_20001"
+expect_po = "123456/020/01"
+expect_creator = "Alison Wells"
 
 [[case]]
 id = "granny-flats-on-a-renovations-project"
@@ -636,7 +749,11 @@ title = "Summit Granny Flats - Lot 1 Fake Street Fakeville - PO: 123456/020/01 -
 pdf_replace = [["Summit Homes Group\nPurchase", "Summit Granny Flats\nPurchase"]]
 search_rows = [{ pln = "pln_20001", client_ref_no = "123456", company = "Summit Renovations" }]
 project_creator = "Fake Project Creator"
-expect_skip = "COMPANY_MISMATCH"
+# Names not compared (decisions, 10 Dec 2026).
+expect_pln = "pln_20001"
+expect_po = "123456/020/01"
+expect_creator = "Fake Project Creator"
+expect_project_creator = true
 
 # --- Creator: the Project Creator (project window, Client block) for
 # Summit Projects, Summit Renovations and Summit Homes Display (Joey, 4 Dec

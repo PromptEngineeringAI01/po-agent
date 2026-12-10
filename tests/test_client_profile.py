@@ -223,54 +223,17 @@ def test_bad_values_are_refused(changes):
     refused(with_changes(**changes))
 
 
-# --- Joey's company widenings, 4 and 10 Dec 2026 ----------------------------------
-
-
-def test_the_committed_file_widens_only_new_homes_display_and_summit_projects():
-    profile = load_client("summit", "live")
-
-    widened = {
-        company.name: (company.also_agrees, company.agrees_with_any_row)
-        for company in profile.company
-        if company.also_agrees or company.agrees_with_any_row
-    }
-    assert widened == {
-        "Summit New Homes": (
-            ("New Gen and EasyStart", "New Generation and EasyStart"),
-            False,
-        ),
-        "Summit Projects": ((), True),
-        # Joey, 10 Dec 2026: a display home order under the brand.
-        "Summit Homes Display": (
-            ("New Gen and EasyStart", "New Generation and EasyStart"),
-            False,
-        ),
-    }
+# --- No company widenings (decisions, 10 Dec 2026) -------------------------------
+# Agent 2 no longer compares company names, so the 4 Dec 2026 keys that
+# widened the comparison are gone: a file that still has one is refused.
 
 
 @pytest.mark.parametrize(
-    "also",
-    [
-        ["Fake Builders"],  # names no row
-        ["summit new homes"],  # its own row's name
-        ["New Gen and EasyStart", "new gen and easystart "],  # twice
-    ],
-    ids=["no-row", "own-row", "twice"],
+    "key, value",
+    [("also_agrees", ["New Gen and EasyStart"]), ("agrees_with_any_row", True)],
 )
-def test_also_agrees_must_name_another_row_once(also):
-    error = refused(with_company(2, also_agrees=also))
-
-    assert "company" in str(error)
-
-
-@pytest.mark.parametrize("value", ["", "   "])
-def test_a_blank_also_agrees_name_is_refused(value):
-    refused(with_company(2, also_agrees=[value]))
-
-
-@pytest.mark.parametrize("value", ["true", 1])
-def test_agrees_with_any_row_must_be_a_bool(value):
-    refused(with_company(5, agrees_with_any_row=value))
+def test_a_company_widening_key_is_refused(key, value):
+    refused(with_company(2, **{key: value}))
 
 
 # --- loading -----------------------------------------------------------------

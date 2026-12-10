@@ -893,6 +893,10 @@ def summit_pdf(
             company,
             f"Purchase Order No: {po}",
             "Fake Supplier Order To",
+            # The site address (decisions, 10 Dec 2026): SUMMIT_ADDRESS's.
+            "Delivery:Lot No 1 St No 2",
+            "FAKE STREET",
+            "FAKEVILLE WA 6999",
             "DESCRIPTION Quantity Unit Price Total",
             item,
             "Sub Total: $99.00",
@@ -908,19 +912,27 @@ def summit_file(po: str = SUMMIT_PO) -> str:
     return f"Fake Order {po.replace('/', '_')}.pdf"
 
 
+# The project's Address as live shows a Summit project (screen-map row 07):
+# the street and suburb of summit_pdf's Delivery block (decisions, 10 Dec
+# 2026).
+SUMMIT_ADDRESS = "Lot 1 Fake Street Fakeville 6999 WA"
+
+
 def summit_lookup(
     client_ref: str = "123456",
     *,
     company: str = SUMMIT_COMPANY,
     pln: str = "pln_20001",
     internal_no: str | None = None,
+    address: str = SUMMIT_ADDRESS,
 ) -> MySysLookup:
     # One project by Client Ref No. under a table company, its Client
-    # Internal No. and its tasks (screen-map rows 06, 07, 10).
+    # Internal No., Address and tasks (screen-map rows 06, 07, 10).
     return MySysLookup(
         search_rows=(SearchRow(pln=pln, client_ref_no=client_ref, company=company),),
         more_pages=False,
         project_internal_no=client_ref if internal_no is None else internal_no,
+        address=address,
         project_tasks=(
             ProjectTask(
                 task_no="tsk_300001",

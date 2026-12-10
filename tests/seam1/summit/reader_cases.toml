@@ -6,7 +6,9 @@
 # [po] is one fake Summit PO as each reader reads it. The layouts follow the
 # 11 real Summit PDFs, looked at as masked shapes only: the company line on
 # top, "Purchase Order No: <PO>" under it, a DESCRIPTION header over the
-# items and the totals under them. pdfplumber keeps the rows together;
+# items and the totals under them, and the site address's Delivery block
+# (decisions, 10 Dec 2026): pdfplumber glues the left column on, before the
+# label and our ABN before the suburb. pdfplumber keeps the rows together;
 # pypdf reads the columns apart, so the item row ends "EACOMPACTION TEST"
 # and GST comes before the Total lines.
 #
@@ -32,6 +34,9 @@ Fake Compaction Pty Ltd
 Phone 00-000-000-000 Fake Road Fakeville 6999
 Lot 1 Fake Street Fakeville 6999 Job 100000
 SAMPLE NEW HOMES
+Fakeville DC WA 6000 Delivery:Lot No 1 St No 2
+FAKE STREET
+ABN: 00-000-000-000 FAKEVILLE WA 6999
 DESCRIPTION Supplier Code Quantity Unit Unit Price Total
 ITEM DESCRIPTION
 COMPACTION TEST 1.000 EA 99.00 99.00
@@ -57,6 +62,9 @@ PO Date 01/01/2026
 Job 100000
 Phone 00-000-000-000
 Fake Road Fakeville 6999
+  Delivery:Lot No 1 St No 2
+FAKE STREET
+FAKEVILLE WA 6999
 DESCRIPTION Quantity Unit Price Total Supplier Code
 ITEM DESCRIPTION
 1.000 99.00 99.00EACOMPACTION TEST

@@ -309,9 +309,11 @@ def test_the_guard_history_of_a_decide_only_run_holds_only_read_only_actions(
     notes = {
         "462003": summit_note("100003/020/01"),  # would be booked
         "462002": summit_note("100002/020/01", names=()),  # NO_PDF
-        "462001": summit_note(  # COMPANY_MISMATCH, after the lookup
+        "462001": summit_note(  # ADDRESS_MISMATCH, after the lookup
             "100001/020/01",
-            lookup=summit_lookup("100001", company="Summit New Homes"),
+            lookup=summit_lookup(
+                "100001", address="Lot 1 Other Street Fakeville 6999 WA"
+            ),
         ),
     }
     fake = fake_mysys(env, tmp_path, notes)
@@ -322,7 +324,7 @@ def test_the_guard_history_of_a_decide_only_run_holds_only_read_only_actions(
     assert [n["reason"] for n in notes_of(lines)] == [
         "DECIDE_ONLY",
         "NO_PDF",
-        "COMPANY_MISMATCH",
+        "ADDRESS_MISMATCH",
     ]
     actions = {action for action, _ in fake.guard.history}
     assert actions <= READ_ONLY

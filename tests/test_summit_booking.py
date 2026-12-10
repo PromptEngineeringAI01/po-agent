@@ -40,6 +40,7 @@ import keyring
 import pytest
 from fakes.config import switched
 from fakes.mysys import (
+    SUMMIT_ADDRESS,
     SUMMIT_AGENT,
     SUMMIT_MAILBOX,
     SUMMIT_SENDER,
@@ -454,6 +455,7 @@ def lookup_of(company: str, tasks, project_creator: str | None = None) -> MySysL
         search_rows=(SearchRow(pln=PLN, client_ref_no=CLIENT_REF, company=company),),
         more_pages=False,
         project_internal_no=CLIENT_REF,
+        address=SUMMIT_ADDRESS,  # summit_pdf's site address (10 Dec 2026)
         project_tasks=tuple(
             ProjectTask(task_no=n, name=name, task_creator=c, status=s)
             for n, name, c, s in tasks
