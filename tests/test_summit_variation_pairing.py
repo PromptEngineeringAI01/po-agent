@@ -7,8 +7,8 @@ List level, no click. A job is two rows of page 1:
 - Note A (the PO): Source equals Note A's `sender` exactly; Summit
   compaction's title shape `<company> - <any text> - PO: <PO> - <any word>`.
 - Note B (the request): Source an address ending with the request domain
-  (an `@` then the domain); title starting `AMENDED REPORT` holding exactly
-  one run of exactly 6 digits, the client ref.
+  (an `@` then the domain); title holding the word `AMENDED` anywhere and
+  exactly one run of exactly 6 digits, the client ref.
 - Both: Project `---` and Assignee `---`, no first-run exception.
 - Paired when Note B's client ref equals Note A's PO before its first `/`.
 - Repeats: the latest sent (the list's Date, the received time) is the
@@ -166,52 +166,46 @@ def test_note_b_from_a_sender_outside_the_domain_is_not_a_job(source):
     assert ids([note_a(), note_b(source=source)]) == []
 
 
+# Joey, 10 Dec 2026: "make it keyword search, as long as there is AMENDED, it
+# should book": Note B's title holds the word AMENDED anywhere (capitals, a
+# whole word); REPORT is no longer asked for (decisions, 10 Dec 2026).
 @pytest.mark.parametrize(
     "title",
     [
+        "123456 - AMENDED REPORT - Lot 12 No. 3 Sample Street SAMPLEVILLE WA 6000",
         "RE: AMENDED REPORT - 123456 - Lot 12 No. 3 Sample Street",
-        "Amended Report - 123456 - Lot 12 No. 3 Sample Street",
         " AMENDED REPORT - 123456 - Lot 12 No. 3 Sample Street",
         "REPORT AMENDED - 123456 - Lot 12 No. 3 Sample Street",
-    ],
-)
-def test_note_b_not_starting_amended_report_is_not_a_job(title):
-    assert ids([note_a(), note_b(title=title)]) == []
-
-
-# Joey, 9 Dec 2026: "好，改成 AMENDED 開頭含 REPORT": Note B's title starts
-# with the word AMENDED and holds the word REPORT, capitals, whole words.
-@pytest.mark.parametrize(
-    "title",
-    [
+        "SITE REPORT AMENDED - 123456 - Lot 12 No. 3 Sample Street",
+        "RE: AMENDED SITE REPORT - 123456 - Lot 12 No. 3 Sample Street",
         "AMENDED SITE REPORT - Lot 12 No. 3 Sample Street - 123456",
         "AMENDED SITE REPORT - 123456 - Lot 12 No. 3 Sample Street",
-        "AMENDED - 123456 - Lot 12 No. 3 Sample Street - REPORT",
         "AMENDED-REPORT - 123456 - Lot 12 No. 3 Sample Street",
+        "AMENDED - 123456 - Lot 12 No. 3 Sample Street",
+        "AMENDED SITE CLASSIFICATION - 123456 - Lot 12 No. 3 Sample Street",
+        "AMENDED SITE REPORTS - 123456 - Lot 12 No. 3 Sample Street",
+        "AMENDED Site Report - 123456 - Lot 12 No. 3 Sample Street",
+        "123456 - AMENDED",
     ],
 )
-def test_note_b_starting_amended_and_holding_report_is_a_job(title):
+def test_note_b_holding_the_word_amended_is_a_job(title):
     assert ids([note_a(), note_b(title=title)]) == [("500002", "500001")]
 
 
 @pytest.mark.parametrize(
     "title",
     [
-        "AMENDED SITE CLASSIFICATION - 123456 - Lot 12 No. 3 Sample Street",
-        "AMENDED - 123456 - Lot 12 No. 3 Sample Street",
+        "Amended Report - 123456 - Lot 12 No. 3 Sample Street",
+        "amended site report - 123456 - Lot 12 No. 3 Sample Street",
         "AMENDEDREPORT - 123456 - Lot 12 No. 3 Sample Street",
-        "AMENDEDSITE REPORT - 123456 - Lot 12 No. 3 Sample Street",
-        "AMENDED SITE REPORTS - 123456 - Lot 12 No. 3 Sample Street",
-        "AMENDED SITE-REPORTING - 123456 - Lot 12 No. 3 Sample Street",
-        "AMENDED SITE_REPORT - 123456 - Lot 12 No. 3 Sample Street",
-        "AMENDED Site Report - 123456 - Lot 12 No. 3 Sample Street",
-        "AMENDED site report - 123456 - Lot 12 No. 3 Sample Street",
-        "Amended Site REPORT - 123456 - Lot 12 No. 3 Sample Street",
-        "SITE REPORT AMENDED - 123456 - Lot 12 No. 3 Sample Street",
-        "RE: AMENDED SITE REPORT - 123456 - Lot 12 No. 3 Sample Street",
+        "UNAMENDED REPORT - 123456 - Lot 12 No. 3 Sample Street",
+        "AMENDED_REPORT - 123456 - Lot 12 No. 3 Sample Street",
+        "AMENDEDS REPORT - 123456 - Lot 12 No. 3 Sample Street",
+        "REVISED REPORT - 123456 - Lot 12 No. 3 Sample Street",
+        "SITE REPORT - 123456 - Lot 12 No. 3 Sample Street",
     ],
 )
-def test_note_b_not_amended_first_with_the_word_report_is_not_a_job(title):
+def test_note_b_without_the_capital_word_amended_is_not_a_job(title):
     assert ids([note_a(), note_b(title=title)]) == []
 
 
@@ -227,6 +221,40 @@ def test_note_b_not_amended_first_with_the_word_report_is_not_a_job(title):
 )
 def test_note_b_without_exactly_one_six_digit_run_is_not_a_job(title):
     assert ids([note_a(), note_b(title=title)]) == []
+
+
+def test_a_later_reply_holding_amended_is_the_latest_note_b_over_the_original():
+    # Joey, 10 Dec 2026: any title holding AMENDED counts, so a later `RE:`
+    # copy of the same client ref is the latest Note B (the existing
+    # latest-copy rule); the older copy stays untouched.
+    rows = [
+        note_a("500002", "1 Dec 2026 09:00"),
+        note_b("500005", "1 Dec 2026 09:10"),
+        note_b("500006", "1 Dec 2026 09:40", title=f"RE: {TITLE_B}"),
+    ]
+
+    assert ids(rows) == [("500002", "500006")]
+
+
+def test_a_later_reply_held_by_a_person_leaves_the_job_untouched():
+    rows = [
+        note_a("500002", "1 Dec 2026 09:00"),
+        note_b("500005", "1 Dec 2026 09:10"),
+        note_b("500006", "1 Dec 2026 09:40", title=f"RE: {TITLE_B}", assignee="Jane"),
+    ]
+
+    assert ids(rows) == []
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        "RE:AMENDED REPORT - 123456 - Lot 12 No. 3 Sample Street",
+        "Lot 12 No. 3 Sample Street\nAMENDED REPORT - 123456",
+    ],
+)
+def test_amended_after_a_colon_or_on_another_line_of_the_cell_still_counts(title):
+    assert ids([note_a(), note_b(title=title)]) == [("500002", "500001")]
 
 
 # --- both rows: Project and Assignee ------------------------------------------

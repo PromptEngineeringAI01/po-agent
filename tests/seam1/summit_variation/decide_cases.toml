@@ -315,8 +315,8 @@ expect_po = "123456/020/03"
 expect_targets = [{ task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Benson Hui" }]
 
 [[case]]
-# Note B's title starts with AMENDED and holds REPORT as a word (Joey, 9 Dec
-# 2026: "好，改成 AMENDED 開頭含 REPORT"): AMENDED SITE REPORT pairs too.
+# Note B's title holds the word AMENDED anywhere (Joey, 10 Dec 2026: "as long
+# as there is AMENDED, it should book"), REPORT or not.
 id = "note-b-title-amended-site-report"
 request_title = "AMENDED SITE REPORT - Lot 1 Fake Street Fakeville - 123456"
 expect_case = "b"
@@ -325,13 +325,37 @@ expect_po = "123456/020/03"
 expect_targets = [{ task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Benson Hui" }]
 
 [[case]]
+id = "note-b-title-ref-before-amended"
+request_title = "123456 - AMENDED REPORT - Lot 1 Fake Street Fakeville"
+expect_case = "b"
+expect_pln = "pln_30001"
+expect_po = "123456/020/03"
+expect_targets = [{ task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Benson Hui" }]
+
+[[case]]
 id = "note-b-title-amended-without-report"
 request_title = "AMENDED SITE CLASSIFICATION - Lot 1 Fake Street Fakeville - 123456"
+expect_case = "b"
+expect_pln = "pln_30001"
+expect_po = "123456/020/03"
+expect_targets = [{ task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Benson Hui" }]
+
+[[case]]
+id = "note-b-title-amended-a-later-word"
+request_title = "RE: SITE REPORT AMENDED - Lot 1 Fake Street Fakeville - 123456"
+expect_case = "b"
+expect_pln = "pln_30001"
+expect_po = "123456/020/03"
+expect_targets = [{ task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Benson Hui" }]
+
+[[case]]
+id = "note-b-title-amended-not-a-whole-word"
+request_title = "AMENDEDREPORT - Lot 1 Fake Street Fakeville - 123456"
 expect_skip = "PO_MISMATCH"
 
 [[case]]
-id = "note-b-title-report-not-a-whole-word"
-request_title = "AMENDED SITE REPORTS - Lot 1 Fake Street Fakeville - 123456"
+id = "note-b-title-amended-not-in-capitals"
+request_title = "Amended Report - Lot 1 Fake Street Fakeville - 123456"
 expect_skip = "PO_MISMATCH"
 
 [[case]]
