@@ -188,7 +188,7 @@ It sets its own `PATH` (`~/.local/bin`, `/opt/homebrew/bin`, then the system fol
 **The job** is a LaunchAgent in `poagent`'s own session (not a LaunchDaemon: keyring needs the login Keychain, which is only unlocked while `poagent` is logged in). Label `au.com.prompteng.po-agent`; the plist is in the repo as `scripts/au.com.prompteng.po-agent.plist`:
 
 - `ProgramArguments`: `/Users/poagent/po-agent/scripts/macmini-run.sh`, `run`, `live` (after go-live the Mac Mini runs only live; decisions, 10 Nov 2026). Load it only at G.8 (hourly live runs); the watched live runs before that are started by hand (below). **At G.8, copy the plist again** with the `cp` line below before `launchctl bootstrap`: the copy in `~/Library/LaunchAgents/` from the test-site trial still runs `run` with no site, which the wrapper now refuses (usage message, exit 2), so every scheduled run would do nothing.
-- `StartCalendarInterval`: one entry per weekday and hour, **Weekday 1–5 × Hour 7–17, Minute 40** (55 entries) → 07:40, 08:40 … 17:40 Monday–Friday, Perth time (the Mac's clock, section 4). Each hour runs Agent 3 at :05, Summit at :20, then B1 at :40 (Joey: Agent 3 first, as it will have the most Notes and bookings; B1 ran at :07 before the run minutes of 10 Dec 2026 (decisions)).
+- `StartCalendarInterval`: one entry per weekday and hour, **Weekday 1-5 × Hour 7-17, Minute 40** (55 entries) → 07:40, 08:40 … 17:40 Monday-Friday, Perth time (the Mac's clock, section 4). Each hour runs Agent 3 at :05, Summit at :20, then B1 at :40 (Joey: Agent 3 first, as it will have the most Notes and bookings; B1 ran at :07 before the run minutes of 10 Dec 2026 (decisions)).
 - `StandardOutPath` / `StandardErrorPath`: `/Users/poagent/Library/Logs/po-agent/launchd.log` (the wrapper's own errors; launchd doesn't expand `~`).
 - No `RunAtLoad`, no `KeepAlive`.
 
@@ -203,7 +203,7 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/au.com.prompteng.po-agen
 launchctl print gui/$(id -u)/au.com.prompteng.po-agent | head -30    # state, last exit code
 ```
 
-**Changing the run minutes** (decisions, 10 Dec 2026, run minutes): launchd reads only the copies in `~/Library/LaunchAgents/`, never the repo, and `~/po-agent` holds whatever commit the last run checked out. So after a merge that changes a plist's `StartCalendarInterval`, Joey reloads the jobs by hand, as `poagent`, when no run is going (`pgrep -fl macmini-run.sh` prints nothing; on a weekday after about 18:15 is safest): fetch, write the new plists to a temporary folder from `origin/main` and check them (no tag move needed: the wrapper never reads a plist), then unload each job, copy its plist in and load it again, then change each Healthchecks.io check's cron to match the same evening. `bootout` stops a run that is going, so never during one; no job has `RunAtLoad`, so loading starts nothing. A job you stopped on its own (sections 11, 13, 14): leave it out of the `for` lists. That day the status command (`docs/ops-runbook.md` 2a) reads the new minutes for the whole day, so run it with `--since` the time you reloaded.
+**Changing the run minutes** (decisions, 10 Dec 2026, run minutes): launchd reads only the copies in `~/Library/LaunchAgents/`, never the repo, and `~/po-agent` holds whatever commit the last run checked out. So after a merge that changes a plist's `StartCalendarInterval`, Joey reloads the jobs by hand, as `poagent`, when no run is going (`pgrep -fl macmini-run.sh` prints nothing; on a weekday after about 18:15 is safest): fetch, write the new plists to a temporary folder from `origin/main` and check them (no tag move needed: the wrapper never reads a plist), then unload each job, copy its plist in and load it again, then change each Healthchecks.io check's cron to match the same evening. `bootout` stops a run that is going, so never during one; no job has `RunAtLoad`, so loading starts nothing. A job you stopped on its own (sections 11, 13, 14): leave it out of the `for` lists. That day the status command (`docs/ops-runbook.md` 2a) reads the new minutes for the whole day, so run it with `--since` the time you reloaded (the command below takes that time from the copied B1 plist).
 
 ```bash
 pgrep -fl macmini-run.sh
@@ -215,6 +215,12 @@ for j in po-agent po-agent.summit po-agent.summit_variation; do echo $j; launchc
 ```
 
 Healthy: `plutil` says `OK` for all three; the last command prints each job's state and `"Minute" => 40`, `20` and `5`. Do the `plutil -lint` line before anything is unloaded: if it fails, stop there, nothing has changed.
+
+The status command on the day of the reload, counting only the slots after it:
+
+```bash
+cd ~/po-agent && uv run --no-sync scripts/macmini_status.py --since $(date -r ~/Library/LaunchAgents/au.com.prompteng.po-agent.plist +%H:%M); echo "exit $?"
+```
 
 **Run now** (the scheduled `run` mode, immediately): `launchctl kickstart gui/$(id -u)/au.com.prompteng.po-agent`
 
