@@ -61,7 +61,10 @@ _STREET_TYPES = frozenset(
     }
 )  # fmt: skip
 # Words before the street name: a lot or a street number, never compared.
+# A number word is digits and at most one letter ("12", "12a"); an ordinal
+# ("2nd", "21st") is part of the name.
 _NUMBER_WORDS = frozenset({"lot", "no"})
+_NUMBER = re.compile(r"[0-9]+[a-z]?")
 
 
 class SiteAddress(NamedTuple):
@@ -76,14 +79,15 @@ def _words(text: str) -> list[str]:
 
 def _street_name(words: list[str]) -> tuple[str, ...]:
     """The words without a leading lot or street number and without one
-    trailing listed street type (a name word must be left for it to go)."""
+    trailing listed street type (a name word other than "the" must be left
+    for it to go: "The Esplanade" keeps its type)."""
     start = 0
     while start < len(words) and (
-        words[start] in _NUMBER_WORDS or any(char.isdigit() for char in words[start])
+        words[start] in _NUMBER_WORDS or _NUMBER.fullmatch(words[start])
     ):
         start += 1
     name = words[start:]
-    if len(name) > 1 and name[-1] in _STREET_TYPES:
+    if len(name) > 1 and name[-1] in _STREET_TYPES and name[:-1] != ["the"]:
         name = name[:-1]
     return tuple(name)
 
