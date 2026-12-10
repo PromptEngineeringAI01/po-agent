@@ -29,11 +29,12 @@ def perth(day: int, hour: int, minute: int = 0) -> datetime:
     return datetime(2026, 11, day, hour, minute, tzinfo=PERTH)
 
 
-LAST_FRIDAY = datetime(2026, 10, 30, 17, 25, tzinfo=PERTH)  # the 17:07 run's ping
+LAST_FRIDAY = datetime(2026, 10, 30, 17, 58, tzinfo=PERTH)  # the 17:40 run's ping
 
 
-# Each case counts the schedule time (today, Perth, 07:07-17:30: the 17:07
-# run's ping comes by 17:30) since the last ping; more than 2 hours alerts.
+# Each case counts the schedule time (today, Perth, 07:40-18:03: the 17:40
+# run's ping comes by 18:03) since the last ping; more than 2 hours alerts.
+# B1 runs at :40 since Joey's decision of 10 Dec 2026 (it was :07).
 @pytest.mark.parametrize(
     ("now", "last_ping", "missed"),
     (
@@ -41,17 +42,17 @@ LAST_FRIDAY = datetime(2026, 10, 30, 17, 25, tzinfo=PERTH)  # the 17:07 run's pi
         (perth(3, 10, 0), perth(3, 8, 30), False),
         (perth(3, 10, 31), perth(3, 8, 30), True),
         (perth(3, 10, 30), perth(3, 8, 30), False),
-        # 16:07 and 17:07 missed: caught by any evening firing, however late.
-        (perth(3, 19, 30), perth(3, 15, 25), True),
-        (perth(3, 21, 0), perth(3, 15, 25), True),
-        # Only 17:07 missed: 65 minutes of schedule time, no alert.
-        (perth(3, 19, 37), perth(3, 16, 25), False),
+        # 16:40 and 17:40 missed: caught by any evening firing, however late.
+        (perth(3, 19, 30), perth(3, 15, 58), True),
+        (perth(3, 21, 0), perth(3, 15, 58), True),
+        # Only 17:40 missed: 65 minutes of schedule time, no alert.
+        (perth(3, 19, 37), perth(3, 16, 58), False),
         # A normal end of day, checked by a late firing.
-        (perth(3, 19, 45), perth(3, 17, 25), False),
-        # Monday morning: only today's schedule counts, so 09:07 is 2 hours ...
-        (perth(2, 9, 7), LAST_FRIDAY, False),
-        # ... and no 07:07 or 08:07 ping by 09:08 alerts.
-        (perth(2, 9, 8), LAST_FRIDAY, True),
+        (perth(3, 19, 45), perth(3, 17, 58), False),
+        # Monday morning: only today's schedule counts, so 09:40 is 2 hours ...
+        (perth(2, 9, 40), LAST_FRIDAY, False),
+        # ... and no 07:40 or 08:40 ping by 09:41 alerts.
+        (perth(2, 9, 41), LAST_FRIDAY, True),
         # Yesterday's gap doesn't carry into the first 2 hours of a day.
         (perth(3, 6, 0), perth(2, 15, 0), False),
         (perth(3, 9, 0), perth(2, 15, 0), False),

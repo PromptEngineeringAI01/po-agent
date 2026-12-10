@@ -803,8 +803,9 @@ def test_plist_schedules_55_weekday_runs():
     entries = plist["StartCalendarInterval"]
     assert len(entries) == 55
     assert all(set(entry) == {"Weekday", "Hour", "Minute"} for entry in entries)
+    # 07:40-17:40 since Joey's decision of 10 Dec 2026 (it was :07).
     assert {(e["Weekday"], e["Hour"], e["Minute"]) for e in entries} == set(
-        itertools.product(range(1, 6), range(7, 18), (7,))
+        itertools.product(range(1, 6), range(7, 18), (40,))
     )
     for key in ("StandardOutPath", "StandardErrorPath"):
         assert plist[key].startswith("/Users/poagent/Library/Logs/po-agent/")
@@ -1056,8 +1057,8 @@ def test_summit_uses_and_kills_only_its_own_playwright_browsers(box):
     assert args[args.index("-f") + 1] == "ms-playwright-summit/"
 
 
-def test_summit_plist_runs_at_half_past_on_weekdays():
-    # Joey, 24 Nov 2026: 07:30-17:30 Monday-Friday Perth; B1 stays at :07.
+def test_summit_plist_runs_at_twenty_past_on_weekdays():
+    # Joey, 10 Dec 2026: 07:20-17:20 Monday-Friday Perth (24 Nov: :30).
     with SUMMIT_PLIST.open("rb") as file:
         plist = plistlib.load(file)
 
@@ -1072,7 +1073,7 @@ def test_summit_plist_runs_at_half_past_on_weekdays():
     assert len(entries) == 55
     assert all(set(entry) == {"Weekday", "Hour", "Minute"} for entry in entries)
     assert {(e["Weekday"], e["Hour"], e["Minute"]) for e in entries} == set(
-        itertools.product(range(1, 6), range(7, 18), (30,))
+        itertools.product(range(1, 6), range(7, 18), (20,))
     )
     for key in ("StandardOutPath", "StandardErrorPath"):
         assert plist[key].startswith("/Users/poagent/Library/Logs/po-agent/")
@@ -1083,7 +1084,7 @@ def test_summit_plist_runs_at_half_past_on_weekdays():
 # Agent 3's run on the Mac Mini (task 10.11; SPEC.md -> Agent 3, The separate
 # run): `macmini-run.sh <mode> live summit_variation`, its own kill switch
 # (config/clients/summit_variation.toml beside the site's), alert title,
-# Healthchecks check, Playwright browsers and plist at :50; no GitHub
+# Healthchecks check, Playwright browsers and plist at :05; no GitHub
 # heartbeat (it keeps meaning "B1 ran").
 
 HC_URL_VARIATION = "https://hc-ping.example/22222222-fake-uuid-variation-check"
@@ -1384,9 +1385,9 @@ def test_no_clients_kill_pattern_matches_another_clients_browsers(tmp_path):
             assert (match.returncode == 0) == (name == other), (name, other)
 
 
-def test_agent3_plist_runs_at_ten_to_the_hour_on_weekdays():
-    # Joey (decisions, Agent 3's schedule): 07:50-17:50 Monday-Friday Perth;
-    # B1 stays at :07 and Summit at :30. Loaded only at go-live step V.5.
+def test_agent3_plist_runs_at_five_past_on_weekdays():
+    # Joey, 10 Dec 2026: 07:05-17:05 Monday-Friday Perth, the first run of
+    # each hour (it was :50); Summit at :20, B1 at :40.
     with VARIATION_PLIST.open("rb") as file:
         plist = plistlib.load(file)
 
@@ -1401,7 +1402,7 @@ def test_agent3_plist_runs_at_ten_to_the_hour_on_weekdays():
     assert len(entries) == 55
     assert all(set(entry) == {"Weekday", "Hour", "Minute"} for entry in entries)
     assert {(e["Weekday"], e["Hour"], e["Minute"]) for e in entries} == set(
-        itertools.product(range(1, 6), range(7, 18), (50,))
+        itertools.product(range(1, 6), range(7, 18), (5,))
     )
     for key in ("StandardOutPath", "StandardErrorPath"):
         assert plist[key].startswith("/Users/poagent/Library/Logs/po-agent/")

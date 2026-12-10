@@ -15,7 +15,7 @@ SPEC.md -> Agent 3: Summit variations, The separate run; docs/decisions.md,
 - From 10.9 a summit_variation run past its kill switch starts its mode
   with Agent 3's own client: it never runs as another client.
 - Summit's agent accounts gain Agent 3: even the day's first Summit run
-  (07:30) never takes a Note assigned to Agent 3.
+  (07:20) never takes a Note assigned to Agent 3.
 
 Nothing here reads a real secret or contacts MySys: secrets are fake env
 values or an in-memory keyring. Expected values are written out from
@@ -48,8 +48,9 @@ VARIATION_PAIR = (
 )
 AGENT_3 = "Agent 3 (Summit Variations)"
 MONDAY_10_PERTH = datetime(2026, 11, 2, 2, 0, tzinfo=UTC)
-# Wednesday 25 Nov 2026, 07:30 Perth (UTC+8): Summit's first run of the day.
-AT_0730_PERTH = datetime(2026, 11, 24, 23, 30, tzinfo=UTC)
+# Wednesday 25 Nov 2026, 07:20 Perth (UTC+8): Summit's first run of the day
+# (:20 since Joey's decision of 10 Dec 2026).
+AT_0720_PERTH = datetime(2026, 11, 24, 23, 20, tzinfo=UTC)
 RUN_ID = "20261102T020000Z-abcd"
 FAKE_VALUE = "fake-value-5b19d4"
 VARIATION = ["--site", "live", "--client", "summit_variation"]
@@ -587,8 +588,8 @@ def summit_at(started: datetime) -> SummitClient:
 
 
 def test_summit_s_first_run_takes_a_person_s_note():
-    # The rule this pins against: 07:30 is the day's first Summit run.
-    found = summit_at(AT_0730_PERTH).eligible([summit_row("462001", assignee="Fake")])
+    # The rule this pins against: 07:20 is the day's first Summit run.
+    found = summit_at(AT_0720_PERTH).eligible([summit_row("462001", assignee="Fake")])
 
     assert [note.note_id for note in found] == ["462001"]
 
@@ -597,7 +598,7 @@ def test_summit_s_first_run_takes_a_person_s_note():
 def test_summit_s_first_run_never_takes_an_agent_3_note(assignee):
     rows = [summit_row("462001", assignee=assignee)]
 
-    assert summit_at(AT_0730_PERTH).eligible(rows) == ()
+    assert summit_at(AT_0720_PERTH).eligible(rows) == ()
 
 
 def test_summit_never_takes_the_agent_named_in_agent_3_s_file():
@@ -606,7 +607,7 @@ def test_summit_never_takes_the_agent_named_in_agent_3_s_file():
 
     rows = [summit_row("462001", assignee=agent)]
 
-    assert summit_at(AT_0730_PERTH).eligible(rows) == ()
+    assert summit_at(AT_0720_PERTH).eligible(rows) == ()
 
 
 # --- the Site Classification pool owner (decisions, 8 Dec 2026) -------------------

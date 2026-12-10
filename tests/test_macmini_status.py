@@ -115,21 +115,24 @@ def run(when: datetime, client: str, *, body=(), **summary_fields) -> list[str]:
 
 
 def good_monday(
-    b1_hours=(7, 8, 9, 10), summit_hours=(7, 8, 9, 10), variation_hours=(7, 8, 9)
+    b1_hours=(7, 8, 9, 10), summit_hours=(7, 8, 9, 10), variation_hours=(7, 8, 9, 10)
 ) -> list[str]:
-    """B1, Summit and Agent 3 runs at these hours on Monday, each ended exit
-    0. B1's skip reason differs between runs, so no reason repeats in every
-    run. Agent 3's :50 runs stop at 09:50, so the log still ends with
-    Summit's 10:30 run, before the tests' usual 10:45."""
+    """Agent 3, Summit and B1 runs at these hours on Monday, each ended exit
+    0, at the plists' minutes (Joey, 10 Dec 2026): Agent 3 at :05, Summit at
+    :20, B1 at :40. B1's skip reason differs between runs, so no reason
+    repeats in every run. The log ends with B1's 10:40 run, before the tests'
+    usual 10:55 (every 10:xx slot due)."""
     lines: list[str] = []
     for hour in range(7, 18):
+        if hour in variation_hours:
+            lines += run(at(hour, 5), "summit_variation", booked=0, skipped=0)
+        if hour in summit_hours:
+            lines += run(at(hour, 20), "summit", booked=0, skipped=2)
         if hour in b1_hours:
             skip = skip_line("ADDRESS_MISMATCH" if hour == 7 else "NOT_B1")
-            lines += run(at(hour, 7), "b1", body=[NOTE_LINE, skip], booked=1, skipped=1)
-        if hour in summit_hours:
-            lines += run(at(hour, 30), "summit", booked=0, skipped=2)
-        if hour in variation_hours:
-            lines += run(at(hour, 50), "summit_variation", booked=0, skipped=0)
+            lines += run(
+                at(hour, 40), "b1", body=[NOTE_LINE, skip], booked=1, skipped=1
+            )
     return lines
 
 
@@ -169,10 +172,13 @@ def section(out: str, client: str) -> str:
 
 
 def test_schedule_from_the_committed_plists(st):
+    # Joey, 10 Dec 2026: Agent 3 at :05, Summit at :20, B1 at :40.
     b1 = st.slots_on(ROOT / "scripts" / f"{B1_LABEL}.plist", MONDAY)
     summit = st.slots_on(ROOT / "scripts" / f"{SUMMIT_LABEL}.plist", MONDAY)
-    assert b1 == [time(h, 7) for h in range(7, 18)]
-    assert summit == [time(h, 30) for h in range(7, 18)]
+    agent3 = st.slots_on(ROOT / "scripts" / f"{VARIATION_LABEL}.plist", MONDAY)
+    assert b1 == [time(h, 40) for h in range(7, 18)]
+    assert summit == [time(h, 20) for h in range(7, 18)]
+    assert agent3 == [time(h, 5) for h in range(7, 18)]
     assert st.slots_on(ROOT / "scripts" / f"{B1_LABEL}.plist", SATURDAY) == []
 
 
@@ -180,30 +186,30 @@ def test_schedule_from_the_committed_plists(st):
 
 
 def test_good_day_is_ok_exit_0(st, tmp_path, capsys):
-    code = status(st, tmp_path, good_monday(), at(10, 45, 0))
+    code = status(st, tmp_path, good_monday(), at(10, 55, 0))
     out = capsys.readouterr().out
     assert code == 0
     assert out.splitlines()[-1].startswith("overall: OK")
     b1 = section(out, "b1")
-    assert "last run:     2026-11-30 10:07, exit 0, booked 1, skipped 1" in b1
+    assert "last run:     2026-11-30 10:40, exit 0, booked 1, skipped 1" in b1
     assert "slots today:  4 of 4 due ran" in b1
     assert "missed:       none" in b1
     assert "alerts today: none" in b1
     assert "launchd job:  loaded" in b1
     summit = section(out, "summit")
-    assert "last run:     2026-11-30 10:30, exit 0, booked 0, skipped 2" in summit
+    assert "last run:     2026-11-30 10:20, exit 0, booked 0, skipped 2" in summit
     assert "slots today:  4 of 4 due ran" in summit
 
 
 def test_slot_not_yet_due_and_a_run_going_on_are_not_attention(st, tmp_path, capsys):
-    # 10:12: the 10:07 run started and has no summary yet; 10:30 isn't due.
-    lines = good_monday(b1_hours=(7, 8, 9), summit_hours=(7, 8, 9))
-    lines += [header(at(10, 7), None), "wrapper: running production 0123456789ab"]
-    code = status(st, tmp_path, lines, at(10, 12, 0))
+    # 10:45: the 10:40 run started and has no summary yet; its slot isn't due.
+    lines = good_monday(b1_hours=(7, 8, 9))
+    lines += [header(at(10, 40), None), "wrapper: running production 0123456789ab"]
+    code = status(st, tmp_path, lines, at(10, 45, 0))
     out = capsys.readouterr().out
     assert code == 0, out
-    assert "running since 2026-11-30 10:07" in section(out, "b1")
-    assert "3 of 3 due ran" in section(out, "summit")
+    assert "running since 2026-11-30 10:40" in section(out, "b1")
+    assert "3 of 3 due ran" in section(out, "b1")
 
 
 # --- what makes ATTENTION -----------------------------------------------------
@@ -211,12 +217,12 @@ def test_slot_not_yet_due_and_a_run_going_on_are_not_attention(st, tmp_path, cap
 
 def test_missed_slot_is_attention_exit_1(st, tmp_path, capsys):
     lines = good_monday(summit_hours=(7, 8, 10))
-    code = status(st, tmp_path, lines, at(10, 45, 0))
+    code = status(st, tmp_path, lines, at(10, 55, 0))
     out = capsys.readouterr().out
     assert code == 1
     summit = section(out, "summit")
     assert "slots today:  3 of 4 due ran" in summit
-    assert "missed:       09:30" in summit
+    assert "missed:       09:20" in summit
     assert "missed:       none" in section(out, "b1")
     assert out.splitlines()[-1].startswith("overall: ATTENTION")
     assert "summit" in out.splitlines()[-1]
@@ -225,14 +231,14 @@ def test_missed_slot_is_attention_exit_1(st, tmp_path, capsys):
 def test_alert_kinds_and_non_zero_exit_are_attention(st, tmp_path, capsys):
     lines = good_monday()
     lines += run(
-        at(11, 7),
+        at(11, 40),
         "b1",
         body=[NOTE_LINE, alert("HOLD_LOST"), alert("PARTIAL_WRITE")],
         exit_code=1,
         booked=1,
         partial=1,
     )
-    code = status(st, tmp_path, lines, at(11, 15, 0))
+    code = status(st, tmp_path, lines, at(11, 45, 0))
     out = capsys.readouterr().out
     assert code == 1
     b1 = section(out, "b1")
@@ -246,7 +252,7 @@ def test_job_not_loaded_is_attention(st, tmp_path, capsys):
     def summit_unloaded(label: str) -> bool | None:
         return label != SUMMIT_LABEL
 
-    code = status(st, tmp_path, good_monday(), at(10, 45, 0), loaded=summit_unloaded)
+    code = status(st, tmp_path, good_monday(), at(10, 55, 0), loaded=summit_unloaded)
     out = capsys.readouterr().out
     assert code == 1
     assert "launchd job:  NOT loaded" in section(out, "summit")
@@ -254,7 +260,7 @@ def test_job_not_loaded_is_attention(st, tmp_path, capsys):
 
 
 def test_job_state_unknown_is_attention(st, tmp_path, capsys):
-    code = status(st, tmp_path, good_monday(), at(10, 45, 0), loaded=lambda label: None)
+    code = status(st, tmp_path, good_monday(), at(10, 55, 0), loaded=lambda label: None)
     out = capsys.readouterr().out
     assert code == 1
     assert "launchd job:  unknown" in section(out, "b1")
@@ -275,7 +281,7 @@ def test_a_job_not_loaded_has_no_slots_due_or_missed(st, tmp_path, capsys):
         return label == B1_LABEL
 
     lines = good_monday(summit_hours=(7,), variation_hours=())
-    code = status(st, tmp_path, lines, at(10, 45, 0), loaded=b1_only, plists=plists)
+    code = status(st, tmp_path, lines, at(10, 55, 0), loaded=b1_only, plists=plists)
     out = capsys.readouterr().out
     assert code == 1
     for client in ("summit", "summit_variation"):
@@ -295,28 +301,28 @@ def status_since(st, tmp_path, lines, now, since: str) -> int:
 
 
 def test_since_leaves_out_slots_before_the_job_was_reloaded(st, tmp_path, capsys):
-    # 7 Dec 2026: Summit unloaded, then loaded again at about 09:30; its
-    # 07:30 and 08:30 slots showed as missed.
-    lines = good_monday(summit_hours=(10,), variation_hours=(9, 10))
-    code = status_since(st, tmp_path, lines, at(11, 5, 0), "09:31")
+    # 7 Dec 2026: Summit unloaded, then loaded again just after its 09:xx
+    # slot; its earlier slots showed as missed.
+    lines = good_monday(summit_hours=(10,), variation_hours=(10,))
+    code = status_since(st, tmp_path, lines, at(10, 55, 0), "09:21")
     out = capsys.readouterr().out
     assert code == 0, out
     summit = section(out, "summit")
-    assert "slots today:  1 of 1 due ran (11 today: 07:30 to 17:30, " in summit
-    assert "counted from 09:31 (--since)" in summit
+    assert "slots today:  1 of 1 due ran (11 today: 07:20 to 17:20, " in summit
+    assert "counted from 09:21 (--since)" in summit
     assert "missed:       none" in summit
-    assert "slots today:  1 of 1 due ran" in section(out, "b1")  # 10:07 only
+    assert "slots today:  2 of 2 due ran" in section(out, "b1")  # 09:40, 10:40
     assert out.splitlines()[-1] == "overall: OK"
 
 
 def test_since_counts_a_slot_at_that_minute(st, tmp_path, capsys):
-    lines = good_monday(summit_hours=(10,), variation_hours=(9, 10))
-    code = status_since(st, tmp_path, lines, at(11, 5, 0), "09:30")
+    lines = good_monday(summit_hours=(10,), variation_hours=(10,))
+    code = status_since(st, tmp_path, lines, at(10, 55, 0), "09:20")
     out = capsys.readouterr().out
     assert code == 1
     summit = section(out, "summit")
     assert "slots today:  1 of 2 due ran" in summit
-    assert "missed:       09:30" in summit
+    assert "missed:       09:20" in summit
 
 
 @pytest.mark.parametrize("bad", ["9.30", "24:00", "09:60", "930", "", "09:30:00"])
@@ -328,45 +334,47 @@ def test_since_refuses_a_time_that_is_not_hh_mm(st, tmp_path, capsys, bad):
 
 def test_wrapper_failures_set_the_last_run(st, tmp_path, capsys):
     lines = good_monday()
-    # B1 11:07: setup failed; Summit 11:30: killed at the limit after an alert.
+    # Summit 11:20: killed at the limit after an alert; B1 11:40: setup failed.
     lines += [
-        header(at(11, 7), None),
-        "wrapper: setup failed (git fetch), agent not run",
-    ]
-    lines += [
-        header(at(11, 30), "summit"),
+        header(at(11, 20), "summit"),
         "wrapper: running production 0123456789ab",
         alert("UNEXPECTED_SCREEN"),
         "wrapper: agent killed at the 1200s limit",
     ]
+    lines += [
+        header(at(11, 40), None),
+        "wrapper: setup failed (git fetch), agent not run",
+    ]
     code = status(st, tmp_path, lines, at(11, 55, 0))
     out = capsys.readouterr().out
     assert code == 1
-    assert "2026-11-30 11:07, exit 2, setup failed (git fetch)" in section(out, "b1")
+    assert "2026-11-30 11:40, exit 2, setup failed (git fetch)" in section(out, "b1")
     summit = section(out, "summit")
-    assert "2026-11-30 11:30, exit 1, killed at the time limit" in summit
+    assert "2026-11-30 11:20, exit 1, killed at the time limit" in summit
     assert "alerts today: UNEXPECTED_SCREEN x1" in summit
 
 
 def test_wrapper_warnings_today_are_attention(st, tmp_path, capsys):
     lines = good_monday() + ["wrapper: alert issue not opened"]
-    code = status(st, tmp_path, lines, at(10, 45, 0))
+    code = status(st, tmp_path, lines, at(10, 55, 0))
     out = capsys.readouterr().out
     assert code == 1
-    assert "wrapper:      alert issue not opened x1" in section(out, "summit")
-    assert "wrapper:      none" in section(out, "b1")
+    assert "wrapper:      alert issue not opened x1" in section(out, "b1")
+    assert "wrapper:      none" in section(out, "summit")
 
 
 def test_enabled_false_counts_as_a_run_and_is_ok(st, tmp_path, capsys):
-    lines = good_monday(summit_hours=(7, 8, 9))
+    lines = good_monday(summit_hours=(7, 8, 9), b1_hours=(7, 8, 9))
     lines += [
-        header(at(10, 30), "summit"),
+        header(at(10, 20), "summit"),
         "wrapper: enabled = false on main, agent not run",
     ]
-    code = status(st, tmp_path, lines, at(10, 45, 0))
+    skip = skip_line("NOT_B1")
+    lines += run(at(10, 40), "b1", body=[NOTE_LINE, skip], booked=1, skipped=1)
+    code = status(st, tmp_path, lines, at(10, 55, 0))
     out = capsys.readouterr().out
     assert code == 0, out
-    assert "2026-11-30 10:30, exit 0, not run (enabled = false on main)" in section(
+    assert "2026-11-30 10:20, exit 0, not run (enabled = false on main)" in section(
         out, "summit"
     )
 
@@ -374,7 +382,7 @@ def test_enabled_false_counts_as_a_run_and_is_ok(st, tmp_path, capsys):
 def test_missing_runs_log_is_attention(st, tmp_path, capsys):
     code = st.main(
         ["--log", str(tmp_path / "none.log"), "--plist-dir", str(ROOT / "scripts")],
-        now=at(10, 45, 0),
+        now=at(10, 55, 0),
         job_loaded=all_loaded,
     )
     out = capsys.readouterr().out
@@ -387,62 +395,62 @@ def test_missing_runs_log_is_attention(st, tmp_path, capsys):
 
 
 def test_interleaved_runs_go_to_their_own_client(st, tmp_path, capsys):
-    # A late B1 run's output lands after Summit's header (both wrappers append).
+    # A late Summit run's output lands after B1's header (both wrappers append).
     lines = good_monday(b1_hours=(7, 8, 9), summit_hours=(7, 8, 9))
     lines += [
-        header(at(10, 7), None),
+        header(at(10, 20), "summit"),
         "wrapper: running production 0123456789ab",
-        header(at(10, 30), "summit"),
+        header(at(10, 40), None),
         "wrapper: running production 0123456789ab",
         alert("HOLD_LOST"),
-        summary("b1", booked=3),
-        summary("summit", skipped=4),
+        summary("summit", booked=3),
+        summary("b1", skipped=4),
     ]
-    status(st, tmp_path, lines, at(10, 45, 0))
+    status(st, tmp_path, lines, at(10, 55, 0))
     out = capsys.readouterr().out
-    b1 = section(out, "b1")
-    assert "2026-11-30 10:07, exit 0, booked 3, skipped 0" in b1
-    assert "alerts today: HOLD_LOST x1" in b1
     summit = section(out, "summit")
-    assert "2026-11-30 10:30, exit 0, booked 0, skipped 4" in summit
-    assert "alerts today: none" in summit
+    assert "2026-11-30 10:20, exit 0, booked 3, skipped 0" in summit
+    assert "alerts today: HOLD_LOST x1" in summit
+    b1 = section(out, "b1")
+    assert "2026-11-30 10:40, exit 0, booked 0, skipped 4" in b1
+    assert "alerts today: none" in b1
 
 
 def test_wrapper_lines_after_a_late_block_go_to_their_run(st, tmp_path, capsys):
     # As the wrapper appends: B1's whole output, its kill line and its
-    # heartbeat warning land after Summit's header (B1 ran into :30).
-    lines = good_monday(b1_hours=(7, 8, 9), summit_hours=(7, 8, 9))
+    # heartbeat warning land after Agent 3's header (B1 ran into :05).
+    lines = good_monday(b1_hours=(7, 8, 9))
     lines += [
-        header(at(10, 7), None),
+        header(at(10, 40), None),
         "wrapper: running production 0123456789ab",
-        header(at(10, 30), "summit"),
+        header(at(11, 5), "summit_variation"),
         "wrapper: running production 0123456789ab",
         alert("HOLD_LOST"),
         "wrapper: agent killed at the 1200s limit",
         "wrapper: heartbeat not sent",
         "INFO  logged in",
-        summary("summit"),
+        summary("summit_variation"),
         "wrapper: healthchecks ping not sent",
     ]
-    status(st, tmp_path, lines, at(10, 50, 0))
+    status(st, tmp_path, lines, at(11, 10, 0))
     out = capsys.readouterr().out
     b1 = section(out, "b1")
-    assert "2026-11-30 10:07, exit 1, killed at the time limit" in b1
+    assert "2026-11-30 10:40, exit 1, killed at the time limit" in b1
     assert "alerts today: HOLD_LOST x1" in b1
     assert "wrapper:      heartbeat not sent x1" in b1
-    summit = section(out, "summit")
-    assert "2026-11-30 10:30, exit 0, booked 0, skipped 0" in summit
-    assert "alerts today: none" in summit
-    assert "wrapper:      healthchecks ping not sent x1" in summit
+    agent3 = section(out, "summit_variation")
+    assert "2026-11-30 11:05, exit 0, booked 0, skipped 0" in agent3
+    assert "alerts today: none" in agent3
+    assert "wrapper:      healthchecks ping not sent x1" in agent3
 
 
 def test_an_earlier_run_without_summary_stays_attention(st, tmp_path, capsys):
-    # 08:07 died without a RUN_SUMMARY (the wrapper alerted); later runs are fine.
+    # 08:40 died without a RUN_SUMMARY (the wrapper alerted); later runs are fine.
     lines = good_monday(b1_hours=(7,))
-    lines += [header(at(8, 7), None), "wrapper: running production 0123456789ab"]
+    lines += [header(at(8, 40), None), "wrapper: running production 0123456789ab"]
     for hour in (9, 10):
-        lines += run(at(hour, 7), "b1", booked=1)
-    code = status(st, tmp_path, lines, at(10, 45, 0))
+        lines += run(at(hour, 40), "b1", booked=1)
+    code = status(st, tmp_path, lines, at(10, 55, 0))
     out = capsys.readouterr().out
     assert code == 1
     b1 = section(out, "b1")
@@ -451,13 +459,13 @@ def test_an_earlier_run_without_summary_stays_attention(st, tmp_path, capsys):
 
 
 def test_only_a_run_live_fills_a_slot(st, tmp_path, capsys):
-    # A run by hand on the test site at 10:08; launchd's 10:07 never started.
+    # A run by hand on the test site at 10:41; launchd's 10:40 never started.
     lines = good_monday(b1_hours=(7, 8, 9))
-    lines += [header(at(10, 8), None, site="test"), summary("b1")]
-    code = status(st, tmp_path, lines, at(10, 45, 0))
+    lines += [header(at(10, 41), None, site="test"), summary("b1")]
+    code = status(st, tmp_path, lines, at(10, 55, 0))
     out = capsys.readouterr().out
     assert code == 1
-    assert "missed:       10:07" in section(out, "b1")
+    assert "missed:       10:40" in section(out, "b1")
 
 
 # --- clients come from one table ----------------------------------------------
@@ -495,15 +503,15 @@ def test_the_live_table_is_b1_summit_and_agent3(st):
     ]
 
 
-def test_agent3_run_at_ten_to_fills_its_own_slot(st, tmp_path, capsys):
-    # Agent 3's 10:50 run is told from Summit's 10:30 by its header word.
+def test_agent3_run_at_five_past_fills_its_own_slot(st, tmp_path, capsys):
+    # Agent 3's 10:05 run is told from Summit's 10:20 by its header word.
     lines = good_monday(variation_hours=(7, 8, 9))
-    code = status(st, tmp_path, lines, at(11, 5, 0))
+    code = status(st, tmp_path, lines, at(10, 55, 0))
     out = capsys.readouterr().out
     assert code == 1
     agent3 = section(out, "summit_variation")
-    assert "last run:     2026-11-30 09:50, exit 0, booked 0, skipped 0" in agent3
-    assert "missed:       10:50" in agent3
+    assert "last run:     2026-11-30 09:05, exit 0, booked 0, skipped 0" in agent3
+    assert "missed:       10:05" in agent3
     assert "missed:       none" in section(out, "summit")
     assert out.splitlines()[-1] == "overall: ATTENTION (summit_variation)"
 
@@ -526,8 +534,8 @@ def test_note_outcomes_today_are_counted_by_outcome_and_reason(st, tmp_path, cap
         (9, [NOTE_LINE]),
         (10, []),
     ):
-        lines += run(at(hour, 30), "summit", body=body, booked=body.count(NOTE_LINE))
-    code = status(st, tmp_path, lines, at(10, 45, 0))
+        lines += run(at(hour, 20), "summit", body=body, booked=body.count(NOTE_LINE))
+    code = status(st, tmp_path, lines, at(10, 55, 0))
     out = capsys.readouterr().out
     assert code == 0, out
     assert (
@@ -548,9 +556,9 @@ def test_a_skip_in_every_run_today_needs_a_person(st, tmp_path, capsys):
     lines: list[str] = []
     for hour in (7, 8, 9, 10):
         body = [SKIP_LINE, skip_line("NOT_B1")] if hour == 8 else [SKIP_LINE]
-        lines += run(at(hour, 7), "b1", body=body, skipped=len(body))
-        lines += run(at(hour, 30), "summit")
-    code = status(st, tmp_path, lines, at(10, 45, 0))
+        lines += run(at(hour, 20), "summit")
+        lines += run(at(hour, 40), "b1", body=body, skipped=len(body))
+    code = status(st, tmp_path, lines, at(10, 55, 0))
     out = capsys.readouterr().out
     assert code == 1
     b1 = section(out, "b1")
@@ -560,14 +568,14 @@ def test_a_skip_in_every_run_today_needs_a_person(st, tmp_path, capsys):
 
 
 def test_one_run_today_is_not_a_repeat(st, tmp_path, capsys):
-    # Agent 3's last run was on Friday; its 07:50 slot isn't due yet.
-    lines = run(at(17, 50, day=MONDAY - timedelta(days=3)), "summit_variation")
-    lines += run(at(7, 7), "b1", body=[SKIP_LINE], skipped=1)
-    lines += run(at(7, 30), "summit")
+    # B1's last run was on Friday; its 07:40 slot isn't due yet.
+    lines = run(at(17, 40, day=MONDAY - timedelta(days=3)), "b1")
+    lines += run(at(7, 5), "summit_variation", body=[SKIP_LINE], skipped=1)
+    lines += run(at(7, 20), "summit")
     code = status(st, tmp_path, lines, at(7, 45, 0))
     out = capsys.readouterr().out
     assert code == 0, out
-    assert "repeated:     none" in section(out, "b1")
+    assert "repeated:     none" in section(out, "summit_variation")
 
 
 # --- never prints PO data (Must never 6; the repo is public) ------------------
@@ -575,8 +583,9 @@ def test_one_run_today_is_not_a_repeat(st, tmp_path, capsys):
 
 def test_never_prints_note_ids_po_numbers_or_page_text(st, tmp_path, capsys):
     lines = good_monday()
+    lines += [header(at(11, 20), "summit"), f"wrapper: {SECRET_DETAIL} {SECRET_PO}"]
     lines += run(
-        at(11, 7),
+        at(11, 40),
         "b1",
         body=[
             NOTE_LINE,
@@ -587,7 +596,6 @@ def test_never_prints_note_ids_po_numbers_or_page_text(st, tmp_path, capsys):
         ],
         exit_code=3,
     )
-    lines += [header(at(11, 30), "summit"), f"wrapper: {SECRET_DETAIL} {SECRET_PO}"]
     lines += [f"=== {SECRET_ADDRESS} macmini-run.sh run live ==="]
     status(st, tmp_path, lines, at(11, 55, 0))
     out = capsys.readouterr().out
