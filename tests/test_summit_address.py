@@ -104,6 +104,20 @@ def test_a_different_street_name_or_suburb_is_a_mismatch(project):
     assert verify_address(PLUMBER, project) == SkipReason.ADDRESS_MISMATCH
 
 
+@pytest.mark.parametrize(
+    ("street", "project"),
+    [
+        ("2ND AVENUE", "Lot 12 3rd Avenue Sampleville 6999 WA"),  # an ordinal name
+        ("THE ESPLANADE", "Lot 12 The Promenade Sampleville 6999 WA"),  # article
+    ],
+)
+def test_a_name_with_an_ordinal_or_an_article_is_still_compared(street, project):
+    text = PYPDF.replace("FAKE STREET", street)
+    assert verify_address(text, project) == SkipReason.ADDRESS_MISMATCH
+    same = project.replace("3rd", "2nd").replace("Promenade", "Esplanade")
+    assert verify_address(text, same) is None
+
+
 def test_an_unlisted_type_left_out_is_a_mismatch():
     # Safe side, Joey to confirm (decisions, 10 Dec 2026): only listed types.
     text = PYPDF.replace("FAKE STREET", "FAKE VIEW")
