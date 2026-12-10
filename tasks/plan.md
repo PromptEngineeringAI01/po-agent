@@ -988,7 +988,7 @@ As SPEC -> Summit testing and go-live, each with its own dated `docs/decisions.m
 | Creator option or Documents name differs on Summit projects | Med | S.0 screenshots; W1 stops before Submit (`WRITE_NOT_STARTED`) |
 | Page 1 overflows or the peek runs long | Med | `MORE_PAGES`; `max_peeks_per_run` and `max_run_minutes` set from S.2-S.3 |
 | A second compaction PO for one job never books (strict duplicate rule) | Low | Known and out of scope (SPEC); decide-only shows how often; booked by hand |
-| B1 and Summit runs overlap on the Mac Mini | Low | Different accounts and locks; B1 at :07, Summit at :30; `max_run_minutes` each |
+| B1 and Summit runs overlap on the Mac Mini | Low | Different accounts and locks; Summit at :20, B1 at :40 (:30 and :07 before the run minutes of 10 Dec 2026); `max_run_minutes` each |
 
 ### Open questions for the advisor's decision batch (one at a time, with the recommendation)
 
@@ -1143,7 +1143,7 @@ As SPEC -> Agent 3 testing and go-live, each with its own dated decisions entry 
 | A wrong task, owner or PO | High | Exact task names, one each; Owner from two names only; two readers agree; PO = title PO = client ref; Summit's project rule; every field read back before Submit |
 | The Active Stage's Complete or a task's Cancel pressed | High | Guard pins and the `complete` denylist word (10.1); Joey merges |
 | Screens differ between test site and live | Med | V.0 confirms with Joey's live screenshots; W-steps stop before Submit on any unexpected field |
-| Agent 2 and Agent 3 touch the same Note A | Low | Agent 2 never books it (`NOT_COMPACTION`) and never takes an agent's Note; runs at :30 and :50 |
+| Agent 2 and Agent 3 touch the same Note A | Low | Agent 2 never books it (`NOT_COMPACTION`) and never takes an agent's Note; runs at :20 and :05 (:30 and :50 before the run minutes of 10 Dec 2026) |
 | Repeated older Note As pile up in the pool | Low | Left for a person (Joey); Agent 2 peeks each one per run until removed |
 
 ## Risks and mitigations

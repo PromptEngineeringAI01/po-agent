@@ -47,5 +47,5 @@ Hand-off pack for the engineer building the PO Agent (B1 Homes `/048` compaction
 | **Partial write** | The task was created but a later step (Hold, Link, Solved) failed. It can't be undone by the agent. |
 | **Decision seam / run seam** | The two test boundaries: decision (offline) and a full run on the test site. |
 | **MVP** | The thin first build in `SPEC.md` that proves the agent works end to end on the test site. |
-| **Mac Mini job** | The launchd job on the office Mac Mini that runs `scripts/macmini-run.sh` at 7 minutes past each hour, 07:07–17:07 on weekdays, as the standard user `poagent`. |
+| **Mac Mini job** | The launchd job on the office Mac Mini that runs `scripts/macmini-run.sh` at 40 minutes past each hour, 07:40-17:40 on weekdays, as the standard user `poagent` (B1's job; Agent 3's runs at :05 and Summit's at :20; decisions, 10 Dec 2026, run minutes). |
 | **Run output** | The short `INFO`/`NOTE`/`ALERT`/`RUN_SUMMARY` lines a run prints (no PDF text or addresses). In the MVP the agent keeps no state between runs; the Mac Mini appends this output to `runs.log` as the record. |

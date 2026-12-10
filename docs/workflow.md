@@ -54,7 +54,7 @@
 | **A** | **Milestone A:** decide-only on the Mac Mini, demo to the CEO | **Not done as planned:** the 28 Oct CEO demo was the supervised booking demo instead (decisions, 27 Oct 2026); decide-only runs come back in P (3.4) |
 | 7 | MVP demo | **Shown, 28 Oct 2026:** `po-agent demo` booked 2609017B from the laptop and the Mac Mini; "page blocked" fixed (PR #29), 10 of 10 hands-off runs without it |
 | **P** | **Production** (decisions, 29 Oct 2026) | **Done for B1:** live hourly since 12 Nov 2026 (G.8). Was: In order: docs catch-up (this version); decide 2.1-2.6; run controls 3.1-3.6 and decide-only runs; real booker 4.1-4.5; unattended on the test site (1.9, 1.10, 4.6, 5.1, 5.2); go live after the gates in `SPEC.md` -> Production |
-| **S** | **Client 2, Summit Home** (decisions, 23 Nov 2026) | **Live** hourly at :30 since 27 Nov 2026 (S.0-S.5 done) |
+| **S** | **Client 2, Summit Home** (decisions, 23 Nov 2026) | **Live** hourly since 27 Nov 2026, at :20 since the run minutes of 10 Dec 2026 (S.0-S.5 done) |
 | **V** | **Agent 3, Summit variations** (decisions, 30 Nov 2026) | **In progress:** Claude builds and tests offline; Joey runs the live steps V.1-V.5 (`tasks/plan.md` -> Phase V; status in `tasks/todo.md`) |
 | 6 | Verify on the test site and the Mac Mini | Part of P (unattended on test) |
 | 8 | After the MVP | Folded into P |

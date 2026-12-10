@@ -7,12 +7,13 @@ first line is `last run: <UTC time>`. This script reads that time from the
 body, never `updatedAt`, so a comment, label or cross-reference from anyone
 can't pass for a ping (only repo writers can edit the body).
 
-The schedule is Monday-Friday, runs at 07:07-17:07 Australia/Perth (UTC+8, no
-DST); the 17:07 run's ping comes by 17:30, after its 20-minute limit. The
-check counts only today's schedule time (07:07-17:30 Perth) since the last
-ping, and more than 2 hours of it is a miss. So nothing alerts at night, at
-the weekend or in a day's first 2 hours, a late or skipped cron firing only
-delays the alert, and a normal end of day never alerts. A firing that comes
+The schedule is Monday-Friday, B1's runs at 07:40-17:40 Australia/Perth (UTC+8,
+no DST; :07 until Joey's run minutes of 10 Dec 2026); the 17:40 run's ping
+comes by 18:03, after its 20-minute limit. The check counts only today's
+schedule time (07:40-18:03 Perth) since the last ping, and more than 2 hours
+of it is a miss. So nothing alerts at night, at the weekend or in a day's
+first 2 hours, a late or skipped cron firing only delays the alert, and a
+normal end of day never alerts. A firing that comes
 after Perth midnight sees the new day's schedule and checks nothing; GitHub
 delivers about one firing each weekday afternoon (decisions, 18 Nov 2026).
 
@@ -29,8 +30,8 @@ import sys
 from datetime import UTC, datetime, time, timedelta, timezone
 
 PERTH = timezone(timedelta(hours=8))
-DAY_START = time(7, 7)  # the first run
-DAY_END = time(17, 30)  # the 17:07 run's ping, after its 20-minute limit
+DAY_START = time(7, 40)  # the first run
+DAY_END = time(18, 3)  # the 17:40 run's ping, after its 20-minute limit
 MAX_AGE = timedelta(hours=2)
 HEARTBEAT_LABEL = "po-agent-heartbeat"
 ALERT_LABEL = "po-agent-alert"
@@ -108,7 +109,7 @@ def main(now: datetime | None = None) -> int:
     last = ping.strftime("%Y-%m-%dT%H:%M:%SZ") if ping else "none found"
     body = (
         "No po-agent heartbeat for over 2 hours inside the schedule "
-        "(Monday-Friday, 07:07-17:07 Perth).\n"
+        "(Monday-Friday, 07:40-17:40 Perth).\n"
         f"last ping: {last}\n"
         "Close this issue once runs are back."
     )
