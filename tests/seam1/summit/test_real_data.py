@@ -217,6 +217,26 @@ def test_a_skip_the_case_doesnt_expect_is_reported_not_judged(tmp_path) -> None:
     assert "false PROCEED: 0" in lines
 
 
+def test_a_project_creator_row_proceeds_with_the_lookups_project_creator(
+    tmp_path,
+) -> None:
+    """SPEC (Real-PO seam): the lookup carries the Project Creator for a
+    Project Creator row (Summit Projects: decisions, 4 Dec 2026)."""
+    project_creator_row = (
+        CLEAN.replace('company = "Summit Homes Group"', 'company = "Summit Projects"')
+        .replace('expect_creator = "Compactions"', 'expect_creator = "Fake Staff Two"')
+        .replace(
+            'project_internal_no = "123456"',
+            'project_internal_no = "123456"\nproject_creator = "Fake Staff Two"',
+        )
+    )
+    run = evaluate_cases(fake_private(tmp_path, project_creator_row, (NAME_1,)))
+    result = run.cases[0].result
+    assert isinstance(result, SummitProceed)
+    assert result.creator == "Fake Staff Two"
+    assert "false PROCEED: 0" in seam_report_lines(run)
+
+
 def test_two_cases_expecting_proceed_on_one_project_is_an_error(tmp_path) -> None:
     """SPEC: the second PO of a project skips DUPLICATE_TASK once the first
     is booked, so expected results can't book one project twice."""
