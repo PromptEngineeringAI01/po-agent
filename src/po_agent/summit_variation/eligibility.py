@@ -9,9 +9,8 @@ rows of page 1:
   compaction's title shape (`summit.eligibility.title_po`, reused).
 - Note B (the request): Source an address ending with the request domain
   (`request_sender`, the one rule open question A3-4 may correct), title
-  starting with the word `AMENDED` and holding the word `REPORT`
-  (capitals, whole words; Joey, 9 Dec 2026), with exactly one run of
-  exactly 6 digits: the client ref.
+  holding the word `AMENDED` anywhere (capitals, a whole word; Joey, 10 Dec
+  2026), with exactly one run of exactly 6 digits: the client ref.
 - Paired when Note B's client ref equals Note A's PO before its first `/`
   and their Dates are at most 2 hours apart, either order (Joey, 1 Dec
   2026); further apart, both untouched, as unpaired.
@@ -36,11 +35,12 @@ from po_agent.core.client import EligibleNote
 from po_agent.core.models import NotePoolRow
 from po_agent.summit.eligibility import UNASSIGNED, title_po
 
-# Note B's title: the word AMENDED first, then the word REPORT anywhere on
-# its line, capitals, whole words (Joey, 9 Dec 2026: "好，改成 AMENDED 開頭含
-# REPORT"; whole words and AMENDED first are the safe side, decisions, 9 Dec
-# 2026). `AMENDED REPORT - ...` and `AMENDED SITE REPORT - ...` both match.
-REQUEST_TITLE = re.compile(r"AMENDED\b.*\bREPORT\b")
+# Note B's title: the word AMENDED anywhere, capitals, a whole word (Joey, 10
+# Dec 2026: "make it keyword search, as long as there is AMENDED, it should
+# book"; a whole word in capitals is the safe side, decisions, 10 Dec 2026).
+# `AMENDED REPORT - ...`, `123456 - AMENDED REPORT - ...` and `RE: AMENDED
+# ...` all match; REPORT is no longer asked for.
+REQUEST_TITLE = re.compile(r"\bAMENDED\b")
 # Note A and Note B pair only when their Dates are at most this far apart,
 # either order, 2:00 exactly included (Joey, 1 Dec 2026: "within 2 hours").
 PAIR_WINDOW = timedelta(hours=2)
@@ -96,9 +96,8 @@ def request_sender(source: str | None, domain: str) -> bool:
 
 def client_ref(cell: str) -> str | None:
     """Note B's client ref: the one run of exactly 6 digits in a title
-    starting with the word `AMENDED` and holding the word `REPORT`, else
-    None."""
-    if REQUEST_TITLE.match(cell) is None:
+    holding the word `AMENDED` anywhere, else None."""
+    if REQUEST_TITLE.search(cell) is None:
         return None
     runs = _SIX_DIGITS.findall(cell)
     return runs[0] if len(runs) == 1 else None
