@@ -29,9 +29,10 @@ placeholder, Submit -> the owner read back.
 
 Then V4, Note A: found again, "Assignee:" still the agent, Linked to the pln
 and Solved with B1's W4/W5 read-backs. V5, Note B: found again, "Assignee:"
-still the agent, assigned to the request user (`driver.assign_to_user`);
-case c, Linked and Solved as Note A at V4 and left with the agent
-(decisions, 9 Dec 2026).
+still the agent, assigned to the request user (`driver.assign_to_user`),
+then found again, "Assignee:" that user, and Linked to the pln, never
+Solved (decisions, 10 Dec 2026); case c, Linked and Solved as Note A at V4
+and left with the agent (decisions, 9 Dec 2026).
 
 Stops: before the first Submit, the browser context is closed (the form is
 abandoned: nothing saved) and the error is WriteNotStarted step V1 (a
@@ -702,9 +703,13 @@ def _note_b(
     log: RunLog,
 ) -> None:
     """V5: Note B found again and still the agent's, assigned to the
-    PROCEED's `request_assignee`, a user; case c, Linked and Solved as V4
-    does Note A, never assigned (Joey, 9 Dec 2026: "admin told me to solve
-    this. no need to leave it because it's site report")."""
+    PROCEED's `request_assignee`, a user; then found again in a fresh
+    window, "Assignee:" that user, and Linked to the pln with V4's link
+    read-backs; never Solved (Joey, 10 Dec 2026: "I need to link to the
+    project after I assign to Benson for the residential analysis
+    variation"). Case c, Linked and Solved as V4 does Note A, never assigned
+    (Joey, 9 Dec 2026: "admin told me to solve this. no need to leave it
+    because it's site report")."""
     note_id = proceed.request_note_id
     if proceed.solve_request_note:
         _solve_note(note_id, proceed, guard, page, login, controls, agent, log, "V5")
@@ -714,6 +719,11 @@ def _note_b(
         controls.before_variation(note_id, "V5", submitted=True)
         window = _still_held(guard, page, login, agent, note_id)
         driver.assign_to_user(guard, window, agent, to, log, note_id, "V5")
+        window = _still_held(guard, page, login, to, note_id)
+        booking.link_project(
+            guard, page, window, proceed.pln, log=log, note_id=note_id, step="V5"
+        )
+        _flush(log, note_id, "V5")
     except BaseException as error:  # noqa: BLE001 - Ctrl+C too; this raises
         _stop(page, error, note_id, "V5", submitted=True)
 
@@ -722,14 +732,15 @@ def _still_held(
     guard: ActionGuard,
     page: Page,
     login: tuple[str, str, str],
-    agent: str,
+    holder: str,
     note_id: str,
 ) -> Locator:
     """The Note found again (a fresh window: an open one does not refresh,
-    row 23); "Assignee:" must read the agent, else nothing is written on it."""
+    row 23); "Assignee:" must read `holder` (the agent; V5's link, the user
+    Note B was just assigned to), else nothing is written on it."""
     window = driver.find_note_again(guard, page, *login, note_id)
-    if driver.read_assignee(window) != agent:
-        raise PartialWrite("Note no longer with the agent", reason="NOTE_TAKEN")
+    if driver.read_assignee(window) != holder:
+        raise PartialWrite("Note no longer with its holder", reason="NOTE_TAKEN")
     return window
 
 

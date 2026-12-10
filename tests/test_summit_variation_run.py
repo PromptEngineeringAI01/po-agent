@@ -60,6 +60,7 @@ from po_agent import cli
 from po_agent.core import controls, secrets
 from po_agent.core.client import EligibleNote, Job
 from po_agent.core.config import CONFIG_DIR
+from po_agent.core.errors import GuardRefusal, UnexpectedScreen
 from po_agent.summit_variation.client import VariationClient
 
 MONDAY_10_PERTH = datetime(2026, 11, 30, 2, 0, tzinfo=UTC)  # in the run window
@@ -312,9 +313,9 @@ ONE_VARIATION = [
     f"check_detail {NOTE_A}",
     f"stage_owner {NOTE_A}",
 ]
-# V4 and V5: Note A found again, still Agent 3's, Linked and Solved (B1's
-# W4 and W5 read-backs); Note B found again, still Agent 3's, assigned.
-NOTES_DONE = [
+# V4: Note A found again, still Agent 3's, Linked and Solved (B1's W4 and
+# W5 read-backs).
+NOTE_A_DONE = [
     f"find_again {NOTE_A}",
     f"assignee {NOTE_A}",
     f"link {NOTE_A}",
@@ -322,10 +323,20 @@ NOTES_DONE = [
     f"solved {NOTE_A}",
     f"solved_log {NOTE_A}",
     f"gone {NOTE_A}",
+]
+# Cases a and b's V5 (Joey, 10 Dec 2026: "I need to link to the project after
+# I assign to Benson for the residential analysis variation"): Note B found
+# again, still Agent 3's, assigned to Benson Hui; then found again in a
+# fresh window, "Assignee:" Benson Hui, Linked to the pln. Never Solved.
+NOTE_B_ASSIGNED = [
     f"find_again {NOTE_B}",
     f"assignee {NOTE_B}",
     f"assign_to {NOTE_B}",
+    f"find_again {NOTE_B}",
+    f"assignee {NOTE_B}",
+    f"link {NOTE_B}",
 ]
+NOTES_DONE = [*NOTE_A_DONE, *NOTE_B_ASSIGNED]
 # Case c's V5 (Joey, 9 Dec 2026: "admin told me to solve this. no need to
 # leave it because it's site report"): Note B found again, still Agent 3's,
 # Linked and Solved as V4's Note A; never assigned.
@@ -338,7 +349,7 @@ NOTE_B_SOLVED = [
     f"solved_log {NOTE_B}",
     f"gone {NOTE_B}",
 ]
-CASE_C_NOTES_DONE = [*NOTES_DONE[:-3], *NOTE_B_SOLVED]
+CASE_C_NOTES_DONE = [*NOTE_A_DONE, *NOTE_B_SOLVED]
 
 
 def test_the_run_books_a_case_b_job_v1_to_v5(env, capsys, tmp_path):
@@ -367,6 +378,8 @@ def test_the_run_books_a_case_b_job_v1_to_v5(env, capsys, tmp_path):
     assert fake.stage_owners == ["Benson Hui"]
     assert fake.assigned_users == ["Benson Hui"]
     assert fake.notes[NOTE_B].assignee == "Benson Hui"
+    # Note B Linked after the assign, never Solved: only Note A is.
+    assert fake.agents.count(("solved", fake.taker)) == 1
     assert not [c for c in fake.calls if c.startswith("return")]
     summary = json.loads(lines[-1].removeprefix("RUN_SUMMARY "))
     assert (summary["booked"], summary["partial"]) == (1, 0)
@@ -633,6 +646,54 @@ def test_case_c_s_note_b_a_person_takes_before_v5_is_never_linked_or_solved(
     assert fake.notes[NOTE_B].assignee == PERSON
     on_b = [c.split()[0] for c in fake.calls if c.endswith(f" {NOTE_B}")]
     assert not {"link", "solved", "assign_to", "return"} & set(on_b)
+
+
+def test_note_b_moved_after_the_assign_is_never_linked(env, capsys, tmp_path):
+    # Joey, 10 Dec 2026: Link to Project after the assign to Benson Hui. The
+    # link's fresh window reads "Assignee:" first: not Benson Hui -> nothing
+    # pressed on it, PARTIAL_WRITE at V5 (Note A already Solved at V4).
+    fake = one_job(
+        env, tmp_path, note_b=variation_note_b(person_takes_at="find_again#4")
+    )
+
+    code, lines = run_cli(capsys, BOOK)
+
+    assert code == 1
+    kind, alert = alert_of(lines)
+    assert (kind, alert.get("step")) == ("PARTIAL_WRITE", "V5")
+    assert f"gone {NOTE_A}" in fake.calls
+    assert fake.assigned_users == ["Benson Hui"]
+    assert fake.notes[NOTE_B].assignee == PERSON
+    on_b = [c.split()[0] for c in fake.calls if c.endswith(f" {NOTE_B}")]
+    assert not {"link", "solved", "return"} & set(on_b)
+
+
+@pytest.mark.parametrize(
+    ("fail_with", "expected"),
+    [
+        (UnexpectedScreen, "PARTIAL_WRITE"),  # no Choose Project, no read-back
+        (GuardRefusal, "GUARD_REFUSAL"),  # no Link to Project button
+    ],
+)
+def test_note_b_s_link_failing_after_the_assign_stops_at_v5(
+    fail_with, expected, env, capsys, tmp_path
+):
+    # Link to Project on a Note held by another user is not mapped
+    # (screen-map row 20 maps it on the agent's Note): if it fails or does
+    # not read back, the ALERT at V5 (a missing button is the guard's
+    # refusal), Note B left with Benson Hui, never Solved, never returned.
+    note_b = variation_note_b(fail_at="link", fail_with=fail_with)
+    fake = one_job(env, tmp_path, note_b=note_b)
+
+    code, lines = run_cli(capsys, BOOK)
+
+    assert code == 1
+    kind, alert = alert_of(lines)
+    assert (kind, alert.get("step")) == (expected, "V5")
+    assert fake.notes[NOTE_B].assignee == "Benson Hui"
+    assert fake.agents.count(("solved", fake.taker)) == 1  # Note A only
+    on_b = [c.split()[0] for c in fake.calls if c.endswith(f" {NOTE_B}")]
+    assert "return" not in on_b
 
 
 @pytest.mark.parametrize(
