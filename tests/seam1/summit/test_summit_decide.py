@@ -186,6 +186,14 @@ def test_agent_2_never_skips_for_a_company_mismatch() -> None:
     assert SkipReason.COMPANY_MISMATCH not in reasons
 
 
+def test_agent_2_never_skips_for_an_address_it_cannot_read() -> None:
+    # Joey, 10 Dec 2026: "address just a second check, don't be strict".
+    reasons = {
+        result.reason for result, _ in map(run, CASES) if isinstance(result, Skip)
+    }
+    assert SkipReason.ADDRESS_UNVERIFIABLE not in reasons
+
+
 def test_no_false_proceed() -> None:
     """PROCEEDs a case doesn't expect, or with values it doesn't expect."""
     count = 0

@@ -337,8 +337,10 @@ expect_po = "123456/020/01"
 expect_creator = "Compactions"
 
 # --- Address (Joey, 10 Dec 2026): the PDF's Delivery block against the
-# project's Address: lot (safe side, Joey to confirm), street name and
-# suburb; never the street number. Both readers ---
+# project's Address, a second check that is not strict ("as long as the
+# client number is same, it is fine"): only a street name or a suburb that
+# differs skips; never the lot, the street number or the street type, and
+# an address that can't be read doesn't stop the booking ---
 
 [[case]]
 id = "address-another-street-number"
@@ -356,6 +358,34 @@ expect_po = "123456/020/01"
 expect_creator = "Compactions"
 
 [[case]]
+id = "address-street-type-left-out"
+address = "Lot 1 Fake Fakeville 6999 WA"
+expect_pln = "pln_20001"
+expect_po = "123456/020/01"
+expect_creator = "Compactions"
+
+[[case]]
+id = "address-street-type-left-out-on-the-pdf"
+pdf_replace = [["FAKE STREET", "FAKE"]]
+expect_pln = "pln_20001"
+expect_po = "123456/020/01"
+expect_creator = "Compactions"
+
+[[case]]
+id = "address-another-street-type"
+address = "Lot 1 Fake Road Fakeville 6999 WA"
+expect_pln = "pln_20001"
+expect_po = "123456/020/01"
+expect_creator = "Compactions"
+
+[[case]]
+id = "address-project-without-a-lot"
+address = "2 Fake Street Fakeville 6999 WA"
+expect_pln = "pln_20001"
+expect_po = "123456/020/01"
+expect_creator = "Compactions"
+
+[[case]]
 id = "address-another-street"
 address = "Lot 1 Other Street Fakeville 6999 WA"
 expect_skip = "ADDRESS_MISMATCH"
@@ -368,19 +398,30 @@ expect_skip = "ADDRESS_MISMATCH"
 [[case]]
 id = "address-another-lot"
 address = "Lot 9 Fake Street Fakeville 6999 WA"
-# Safe side, Joey to confirm (decisions, 10 Dec 2026): the lot is compared.
-expect_skip = "ADDRESS_MISMATCH"
+expect_pln = "pln_20001"
+expect_po = "123456/020/01"
+expect_creator = "Compactions"
 
 [[case]]
 id = "address-project-address-empty"
 address = ""
-expect_skip = "ADDRESS_UNVERIFIABLE"
+expect_pln = "pln_20001"
+expect_po = "123456/020/01"
+expect_creator = "Compactions"
 
 [[case]]
 id = "address-no-delivery-block"
 pdf_replace = [["Delivery:", "Deliver to:"]]
-before_lookup = true  # the PDF's block is read before the lookup
-expect_skip = "ADDRESS_UNVERIFIABLE"
+address = "Lot 1 Other Street Otherville 6999 WA"  # nothing to compare it with
+expect_pln = "pln_20001"
+expect_po = "123456/020/01"
+expect_creator = "Compactions"
+
+[[case]]
+id = "address-one-reader-finds-no-block"
+pypdf_replace = [["Delivery:", "Deliver to:"]]
+address = "Lot 1 Other Street Fakeville 6999 WA"  # the one site read still counts
+expect_skip = "ADDRESS_MISMATCH"
 
 [[case]]
 id = "address-readers-disagree"
