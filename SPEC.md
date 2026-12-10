@@ -566,7 +566,7 @@ In this order (cheap first, so a non-compaction PDF costs no project search):
 | Duplicate | any Compaction Test task on the project not Cancelled → skip, whatever its PO (Joey, 23 Nov 2026). A Cancelled one doesn't block a Summit booking (Joey, 25 Nov 2026; unlike B1 live, which counts it); its number is still recorded for W2 | `DUPLICATE_TASK` |
 | Creator | the project row's creator; for a "Project Creator" row, the project window's Project Creator (below) | `CREATOR_UNKNOWN` (new) |
 
-**No address check for Summit** (Joey, 23 Nov 2026; decisions, 23 Nov 2026, Client Internal No. check): `b1/address.py` and the Job Address agreement are not used. The identity link is instead: two readers agree on the PO, the PDF's PO equals the title's, exactly one project with that Client Ref No. and a Summit Company, its Client Internal No. equal again, and the company agreeing (one row, or one of the two widenings of 4 Dec 2026).
+**No address check for Summit** (Joey, 23 Nov 2026; decisions, 23 Nov 2026, Client Internal No. check): `b1/address.py` and the Job Address agreement are not used. The identity link is instead: two readers agree on the PO, the PDF's PO equals the title's, exactly one project with that Client Ref No. and a Summit Company, its Client Internal No. equal again, and the company agreeing (one row, or one of the three widenings of 4 and 10 Dec 2026).
 
 **PDF patterns** (task 9.7, `summit/reader_rules.py`; pinned on Joey's 11 real Summit PDFs in `private/summit/pdfs/`, looked at as masked shapes; decisions, 25 Nov 2026, Summit PDF patterns), read the same way on both readers' text:
 - **Company line:** the first non-empty line, trimmed (the table lookup is the decision engine's).
@@ -808,7 +808,7 @@ In this order. Any failure leaves **both** Notes untouched and prints one NOTE l
 | Case | case a, b or c above, on both readers | `NOT_RECERTIFICATION` (new) when neither reader finds one; one reader only: `READERS_DISAGREE` |
 | Readers agree | company line, PO and case equal on both | `READERS_DISAGREE` |
 | PO number | PDF PO = Note A title's PO; its part before `/` = Note B's client ref | `PO_MISMATCH` |
-| Company | Summit's company table: PDF company and title company known, project Company the same row (Agent 2's widenings of 4 Dec 2026 don't apply: safe side, Joey to confirm) | `COMPANY_UNKNOWN`, `COMPANY_MISMATCH` |
+| Company | Summit's company table: PDF company and title company known, project Company the same row (Agent 2's widenings of 4 and 10 Dec 2026 don't apply: safe side, Joey to confirm) | `COMPANY_UNKNOWN`, `COMPANY_MISMATCH` |
 | Project | Summit's project rule (Client Ref No., Summit company, Client Internal No.); a Cancelled search row still counts (Agent 2 drops it since 4 Dec 2026; safe side, Joey to confirm) | `PROJECT_NOT_FOUND`, `PROJECT_AMBIGUOUS`; Client Internal No. differs: `UNEXPECTED_SCREEN` |
 | Target tasks | each task the case needs (case b `Residential Analysis`; case a also `Site Classification & Footing Details`; case c `Site Classification & Footing Details` alone, a missing Residential Analysis task doesn't matter) is exactly one top-level task of that exact name, not Cancelled | `TASK_NOT_FOUND` (new) |
 | Variation button | each target task's header shows a **Variation** button (Joey: a missing one "will not happen") | `NO_VARIATION_BUTTON` (new) |
