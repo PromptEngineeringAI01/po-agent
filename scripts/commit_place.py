@@ -23,7 +23,7 @@ REFUSED = (
 
 def subject(message: str) -> str:
     """The first line git keeps: comment lines and blank lines dropped."""
-    for line in message.splitlines():
+    for line in message.removeprefix("﻿").splitlines():
         if line.strip() and not line.startswith("#"):
             return line.strip()
     return ""
@@ -52,7 +52,9 @@ def place_problem() -> str | None:
 
 
 def main(argv: list[str]) -> int:
-    message = Path(argv[0]).read_text(encoding="utf-8")
+    # A file in another code page (PowerShell 5's -F file) must not crash the
+    # hook; the subject's type is ASCII either way.
+    message = Path(argv[0]).read_text(encoding="utf-8", errors="replace")
     if not FEATURE.match(subject(message)):
         return 0
     why = place_problem()
