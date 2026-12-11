@@ -607,7 +607,7 @@ def test_a_feat_pr_without_a_task_section_fails(tmp_path):
 @pytest.mark.parametrize("task", ["**7.2** Something to build", "V.4", "none: audit"])
 def test_a_fix_pr_naming_a_task_passes(tmp_path, task):
     repo = make_repo(tmp_path, {"tasks/todo.md": TODO})
-    commit(repo, "fix(b1): x", {"src/po_agent/x.py": "X = 1\n"})
+    commit(repo, "fix: x", {"src/po_agent/x.py": "X = 1\n"})
     code, lines = run(repo, body(task=task))
     assert fails(lines) == [], lines
 
