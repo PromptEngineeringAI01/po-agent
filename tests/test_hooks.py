@@ -252,6 +252,17 @@ BASH_BLOCKED = {
         'git commit -m "feat: x\n\nbody" && git add logs/run.jsonl'
     ),
     "git add logs with a quote never closed": 'git add logs/run.jsonl "oops',
+    # a quote inside a message shlex read whole opens no skip
+    "a quote inside a parsed message, then a path": (
+        'git commit -m "\'x" logs/run.jsonl'
+    ),
+    "a nested double quote, then a path": ("git commit -m '\"wip' logs/run.jsonl"),
+    "a split word closing its own quote, then a path": (
+        'git commit -m "x"y logs/run.jsonl -m "z'
+    ),
+    "a split message closing mid-word, then a path": (
+        'git commit -m "x y"z logs/run.jsonl -m "w'
+    ),
     # a quote opened in a comment or heredoc body hides no later line
     "a comment's apostrophe, then push to main": (
         "# don't push yet\ngit push origin main\n# that's it"
