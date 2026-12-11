@@ -108,8 +108,22 @@ SCENARIOS: dict[str, tuple[tuple[str, str], ...]] = {
 
 
 def pytest_args(nodes: list[str]) -> list[str]:
-    """Serial, quiet, the offline marker filter always on."""
-    return [*nodes, "-m", MARKERS, "-q", "-p", "no:cacheprovider"]
+    """Serial, quiet, the offline marker filter always on; paths and rootdir
+    from the repo, so the current folder doesn't matter."""
+    found = [
+        f"{(REPO / path).as_posix()}::{test}"
+        for path, _, test in (node.partition("::") for node in nodes)
+    ]
+    return [
+        *found,
+        "--rootdir",
+        str(REPO),
+        "-m",
+        MARKERS,
+        "-q",
+        "-p",
+        "no:cacheprovider",
+    ]
 
 
 def contract_lines(text: str) -> list[str]:
@@ -148,10 +162,12 @@ class Recorder:
             self.current = None
 
     def pytest_runtest_logreport(self, report: pytest.TestReport) -> None:
-        self.add(report.capstdout)
+        # `capstdout` repeats the earlier phases' text: this phase's only.
+        for _, text in report.get_sections(f"Captured stdout {report.when}"):
+            self.add(text)
         if report.failed:
             self.outcome[report.nodeid] = "failed"
-        elif report.skipped and report.when == "setup":
+        elif report.skipped:
             self.outcome[report.nodeid] = "skipped"
 
 
