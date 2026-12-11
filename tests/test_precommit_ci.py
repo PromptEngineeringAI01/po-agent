@@ -70,6 +70,18 @@ def test_precommit_runs_the_repo_data_rule(precommit_hooks):
     assert hook["always_run"] is True
 
 
+def test_precommit_keeps_feat_and_fix_commits_in_a_worktree(precommit_hooks):
+    # decisions, 11 Dec 2026, workflow gates: the commit layer
+    repo, hook = precommit_hooks["commit-place"]
+    assert repo["repo"] == "local"
+    assert hook["entry"].split()[-1] == "scripts/commit_place.py"
+    assert hook["stages"] == ["commit-msg"]
+    config = load_yaml(".pre-commit-config.yaml")
+    assert config["default_install_hook_types"] == ["pre-commit", "commit-msg"]
+    # The other hooks stay at pre-commit, not run a second time.
+    assert config["default_stages"] == ["pre-commit"]
+
+
 def test_precommit_runs_the_real_data_check_on_staged_lines(precommit_hooks):
     # Before a commit exists, so real client data never reaches the public
     # repo (decisions, 2 Dec 2026, process: real data checked).

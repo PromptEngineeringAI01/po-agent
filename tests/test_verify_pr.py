@@ -14,6 +14,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
+
 from po_agent.core.config import LIVE_HOST
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -23,9 +25,10 @@ EM_DASH = chr(0x2014)
 ACTIONS = ("click", "fill", "check", "set_input_files", "evaluate", "dispatch_event")
 
 
-def body(risk: str = "Medium") -> str:
+def body(risk: str = "Medium", task: str | None = "none: a test PR") -> str:
+    head = f"## Task\n\n{task}\n\n" if task is not None else ""
     return (
-        "## Intent\n\nTurn the mechanical checks into a script.\n\n"
+        head + "## Intent\n\nTurn the mechanical checks into a script.\n\n"
         "## What changed\n\nscripts/verify_pr.py and its tests.\n\n"
         f"## Risk\n\n**{risk}** (`uv run scripts/risk.py`). Safe: it only reads.\n\n"
         "## Testing\n\ncheck: all passed\n"
@@ -578,3 +581,55 @@ def test_only_the_stated_level_says_dormant(tmp_path):
         "FAIL: Risk says high, dormant, but scripts/verify_pr.py is never dormant"
         " (docs/workflow.md step 6)"
     ]
+
+
+# --- rule 7: a feat or fix PR names its task ---------------------------------
+# (decisions, 11 Dec 2026, workflow gates: the PR layer)
+
+TODO = "# tasks\n\n- [ ] **7.2** Something to build\n- [x] **V.4** Done one\n"
+NO_TASK = (
+    "FAIL: a feat or fix PR names no task: add a Task section with a task"
+    " from tasks/todo.md, or 'none: <why>'"
+)
+WRONG_TASK = (
+    "FAIL: the Task section names no task from tasks/todo.md (or 'none: <why>')"
+)
+
+
+def test_a_feat_pr_without_a_task_section_fails(tmp_path):
+    repo = make_repo(tmp_path, {"tasks/todo.md": TODO})
+    commit(repo, "feat: x", {"src/po_agent/x.py": "X = 1\n"})
+    code, lines = run(repo, body(task=None))
+    assert code == 1
+    assert fails(lines) == [NO_TASK]
+
+
+@pytest.mark.parametrize("task", ["**7.2** Something to build", "V.4", "none: audit"])
+def test_a_fix_pr_naming_a_task_passes(tmp_path, task):
+    repo = make_repo(tmp_path, {"tasks/todo.md": TODO})
+    commit(repo, "fix(b1): x", {"src/po_agent/x.py": "X = 1\n"})
+    code, lines = run(repo, body(task=task))
+    assert fails(lines) == [], lines
+
+
+@pytest.mark.parametrize("task", ["7.3", "17.2", "none", "none:", "task 7"])
+def test_a_task_not_in_todo_or_a_bare_none_fails(tmp_path, task):
+    repo = make_repo(tmp_path, {"tasks/todo.md": TODO})
+    commit(repo, "feat: x", {"src/po_agent/x.py": "X = 1\n"})
+    code, lines = run(repo, body(task=task))
+    assert fails(lines) == [WRONG_TASK]
+
+
+def test_a_task_added_by_the_pr_itself_counts(tmp_path):
+    repo = make_repo(tmp_path, {"tasks/todo.md": TODO})
+    commit(repo, "docs: add 7.3", {"tasks/todo.md": TODO + "- [ ] **7.3** New\n"})
+    commit(repo, "feat: x", {"src/po_agent/x.py": "X = 1\n"})
+    code, lines = run(repo, body(task="7.3"))
+    assert fails(lines) == [], lines
+
+
+def test_a_pr_with_no_feat_or_fix_needs_no_task(tmp_path):
+    repo = make_repo(tmp_path, {"tasks/todo.md": TODO})
+    commit(repo, "docs: x", {"docs/x.md": "x\n"})
+    commit(repo, "chore: y", {"README.md": "y\n"})
+    assert run(repo, body(task=None)) == (0, ["verify_pr: 0 fail, 0 warn"])
