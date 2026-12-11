@@ -59,7 +59,7 @@ ALERT PARTIAL_WRITE {"note_id": "<note_id>", "step": "W3", "detail": "task not h
 **First steps for any alert:**
 
 1. Read the issue body. Find each `ALERT` kind or `wrapper:` line in section 4.
-2. If you need more, on the Mac Mini as `poagent`, in Terminal: the status command (section 2a) for every client at a glance, then `tail -50 ~/Library/Logs/po-agent/runs.log`. Each run starts with a line `=== <time> macmini-run.sh <mode> <site> ===` and ends with `RUN_SUMMARY {...}`.
+2. If you need more, on the Mac Mini as `poagent`, in Terminal: the status command (section 2a) for every client at a glance, then `tail -50 ~/Library/Logs/po-agent/runs.log`. Each run starts with a line `=== <time> macmini-run.sh <mode> <site> ===` and ends with `RUN_SUMMARY {...}`. An Agent 3 run also has a `POOL {"note_ids": [...]}` line after `INFO  note pool read`: the MySys Note ids of the rows it saw, so a run with `seen` 1 says which Note it was (ids only; decisions, 11 Dec 2026).
 3. For the agent's steps in that run: `grep <run_id> ~/Library/Logs/po-agent/trace/<YYYY-MM-DD>.jsonl` (the Perth date of the run). It holds only Note IDs, steps, check names, outcomes and times.
 4. Do what the entry says. Leave the alert issue open for Joey's triage (plan task 7.6), and add a comment saying what you did, using only the run_id and steps (on the test site Note IDs and plns too). The one exception: close `po-agent heartbeat missed` yourself once runs are back.
 
