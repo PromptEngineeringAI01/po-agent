@@ -9,6 +9,7 @@ whole (CLAUDE.md Must never #3 and #5): the host comes from `LIVE_HOST`, the
 name is built from parts. The em dash is `chr(0x2014)`, never the character.
 """
 
+import importlib.util
 import os
 import subprocess
 import sys
@@ -221,10 +222,13 @@ def test_playwright_actions_in_guard_and_longer_names_pass(tmp_path):
         {
             "src/po_agent/mysys/guard.py": guard_lines,
             "scripts/x.py": "guard_check(paths)\nrun_checks(steps)\nbox.checked()\n",
+            "docs/decisions.md": "# Decisions\n\n## 11 Dec 2026, x\n",
         },
     )
     code, lines = run(repo, body("High"))
-    assert (code, fails(lines)) == (0, [])
+    # Only the rule-audit FAIL a guard PR always gets (decisions, 11 Dec 2026).
+    joey = "FAIL: Joey merges this PR (guard, hooks or CI): src/po_agent/mysys/guard.py"
+    assert (code, fails(lines)) == (1, [joey])
 
 
 def test_playwright_action_names_in_prose_files_pass(tmp_path):
@@ -333,10 +337,13 @@ def test_live_host_in_its_files_and_the_test_host_pass(tmp_path):
             "config/live.toml": f'base_url = "https://{LIVE_HOST}/"\n',
             ".claude/hooks/guard_bash.py": f"# {LIVE_HOST}\n",
             "src/po_agent/x.py": f'URL = "https://test-{LIVE_HOST}/"\n',
+            "docs/decisions.md": "# Decisions\n\n## 11 Dec 2026, x\n",
         },
     )
     code, lines = run(repo, body("High"))
-    assert (code, fails(lines)) == (0, [])
+    # Only the rule-audit FAIL a hook PR always gets (decisions, 11 Dec 2026).
+    joey = "FAIL: Joey merges this PR (guard, hooks or CI): .claude/hooks/guard_bash.py"
+    assert (code, fails(lines)) == (1, [joey])
 
 
 def test_anthropic_key_name_outside_its_test_fails(tmp_path):
@@ -376,6 +383,8 @@ def test_real_client_data_fails_commit_by_commit(tmp_path):
         repo, "test: pin", {"tests/test_x.py": f"T = 'Faketown WA {postcode}'\n"}
     )
     commit(repo, "test: fake value", {"tests/test_x.py": "T = 'Faketown WA 6999'\n"})
+    # The rewrite above needs its entry (decisions, 11 Dec 2026, rule audit).
+    commit(repo, "docs: x", {"docs/decisions.md": "## 11 Dec 2026, x\n"})
     code, lines = run(repo, body("Low"))
     assert code == 1
     assert fails(lines) == [
@@ -473,24 +482,24 @@ def test_safety_sensitive_files_are_flagged_for_review(tmp_path):
     others = ("docs/x.md", "scripts/risk_helper.py")
     commit(repo, "chore: x", {path: "x = 1\n" for path in (*safety, *others)})
     review = "REVIEW: safety-sensitive file changed:"
-    assert run(repo, body("High")) == (
-        0,
-        [
-            f"{review} .claude/skills/x/SKILL.md",
-            f"{review} .github/workflows/check.yml",
-            f"{review} config/test.toml",
-            f"{review} docs/macmini-setup.md",
-            f"{review} scripts/au.com.prompteng.po-agent.plist",
-            f"{review} scripts/check.py",
-            f"{review} scripts/guard_check.py",
-            f"{review} scripts/macmini-run.sh",
-            f"{review} scripts/risk.py",
-            f"{review} scripts/verify_pr.py",
-            f"{review} src/po_agent/b1/address.py",
-            f"{review} src/po_agent/mysys/guard.py",
-            "verify_pr: 0 fail, 0 warn",
-        ],
-    )
+    # The rule-audit FAILs on some of these are pinned below (decisions,
+    # 11 Dec 2026); here only the REVIEW lines.
+    code, lines = run(repo, body("High"))
+    assert [line for line in lines if line.startswith("REVIEW:")] == [
+        f"{review} .claude/skills/x/SKILL.md",
+        f"{review} .github/workflows/check.yml",
+        f"{review} config/test.toml",
+        f"{review} docs/macmini-setup.md",
+        f"{review} scripts/au.com.prompteng.po-agent.plist",
+        f"{review} scripts/check.py",
+        f"{review} scripts/guard_check.py",
+        f"{review} scripts/macmini-run.sh",
+        f"{review} scripts/risk.py",
+        f"{review} scripts/verify_pr.py",
+        f"{review} src/po_agent/b1/address.py",
+        f"{review} src/po_agent/mysys/guard.py",
+    ]
+    assert lines[-1].endswith(" fail, 0 warn")
 
 
 def test_the_real_data_check_is_flagged_for_review(tmp_path):
@@ -551,7 +560,9 @@ def test_a_dormant_pr_on_a_never_dormant_path_fails(tmp_path):
         "scripts/check.py",  # a script that grades a PR
     )
     repo = make_repo(tmp_path)
-    commit(repo, "feat: x", {path: "X = 1\n" for path in never})
+    # With its decisions entry, so only the dormant rule fails (rule audit).
+    decision = {"docs/decisions.md": "## 11 Dec 2026, x\n"}
+    commit(repo, "feat: x", {**{path: "X = 1\n" for path in never}, **decision})
     code, lines = run(repo, body("High, dormant"))
     assert code == 1
     assert fails(lines) == [
@@ -633,3 +644,230 @@ def test_a_pr_with_no_feat_or_fix_needs_no_task(tmp_path):
     commit(repo, "docs: x", {"docs/x.md": "x\n"})
     commit(repo, "chore: y", {"README.md": "y\n"})
     assert run(repo, body(task=None)) == (0, ["verify_pr: 0 fail, 0 warn"])
+
+
+# --- rule-audit conversions 1-4 (decisions, 11 Dec 2026) ----------------------
+# docs/rule-audit.md "Top conversions" 1-4: prose rules /verify-pr read by
+# hand, now FAILs. Paths are matched after resolving `..`, `\` and case, by
+# whole folder, so a look-alike name never matches and `config/../src/x.py`
+# is not under config/.
+
+GUARD = "src/po_agent/mysys/guard.py"
+JOEY = "FAIL: Joey merges this PR (guard, hooks or CI): {}"
+REWRITE = (
+    "FAIL: a test: commit changes existing lines under tests/, but the PR adds"
+    " no docs/decisions.md lines: {} {}"
+)
+SEAM = (
+    "FAIL: readers or address rules changed, but Testing shows no"
+    " 'false PROCEED: 0' (uv run pytest tests/seam1 -s): {}"
+)
+DECIDE = (
+    "FAIL: run output, guard or config changed, but the PR adds no"
+    " docs/decisions.md lines: {}"
+)
+DECISION = {"docs/decisions.md": "# Decisions\n\n## 11 Dec 2026, x\n"}
+
+
+def load_verify_pr():
+    """The script as a module, for path cases git can't put in a diff."""
+    scripts = str(ROOT / "scripts")
+    sys.path.insert(0, scripts)
+    try:
+        spec = importlib.util.spec_from_file_location("verify_pr_under_test", SCRIPT)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+    finally:
+        sys.path.remove(scripts)
+    return module
+
+
+def with_testing(text: str) -> str:
+    return body("High").replace("check: all passed", text)
+
+
+# 1. Joey merges guard, hook and CI PRs (Must never 9c).
+
+
+def test_a_guard_hook_or_ci_pr_fails_as_joeys_to_merge(tmp_path):
+    joeys = (
+        GUARD,
+        "scripts/guard_check.py",
+        ".claude/hooks/guard_bash.py",
+        ".claude/settings.json",
+        ".claude/settings.local.json",
+        ".github/workflows/check.yml",
+    )
+    # Look-alikes, and this PR's own script, stay the advisor's to merge.
+    others = (
+        "src/po_agent/mysys/guard.py.orig",
+        "scripts/guard_check_old.py",
+        "scripts/verify_pr.py",
+        ".claude/hooks.md",
+        ".claude/settings.json.bak",
+        ".claude/skills/x/SKILL.md",
+        ".github/workflows.md",
+        ".github/workflows-old/check.yml",
+    )
+    repo = make_repo(tmp_path)
+    files = {path: "x = 1\n" for path in (*joeys, *others)}
+    commit(repo, "chore: x", {**files, **DECISION})
+    code, lines = run(repo, body("High"))
+    assert code == 1
+    assert fails(lines) == [JOEY.format(path) for path in sorted(joeys)]
+
+
+# 2. A rewritten test needs its decisions entry (Must never 8).
+
+
+def test_a_test_commit_rewriting_or_deleting_test_lines_fails(tmp_path):
+    repo = make_repo(
+        tmp_path,
+        {
+            "tests/test_x.py": "A = 1\nB = 2\n",
+            "tests/test_y.py": "Y = 1\n",
+            "tests/fixtures/po.pdf": "%PDF\x00a\n",
+        },
+    )
+    (repo / "tests/test_x.py").write_bytes(b"A = 3\nB = 2\n")
+    (repo / "tests/fixtures/po.pdf").write_bytes(b"%PDF\x00b\n")
+    git(repo, "rm", "-q", "tests/test_y.py")
+    sha = commit(repo, "test: rewrite", {"tests/test_new.py": "N = 1\n"})
+    code, lines = run(repo, body("Low"))
+    assert code == 1
+    assert fails(lines) == [
+        REWRITE.format(sha, path)
+        for path in ("tests/fixtures/po.pdf", "tests/test_x.py", "tests/test_y.py")
+    ]
+
+
+def test_pure_additions_under_tests_need_no_decisions_entry(tmp_path):
+    repo = make_repo(tmp_path, {"tests/test_x.py": "A = 1\n"})
+    commit(
+        repo,
+        "test: more",
+        {"tests/test_x.py": "A = 1\nB = 2\n", "tests/test_z.py": "Z = 1\n"},
+    )
+    assert run(repo, body("Low")) == (0, ["verify_pr: 0 fail, 0 warn"])
+
+
+def test_a_rewritten_test_with_a_decisions_entry_passes(tmp_path):
+    repo = make_repo(tmp_path, {"tests/test_x.py": "A = 1\n"})
+    commit(repo, "test: change x", {"tests/test_x.py": "A = 2\n"})
+    commit(repo, "docs: decide x", DECISION)
+    assert run(repo, body("Low")) == (0, ["verify_pr: 0 fail, 0 warn"])
+
+
+# 3. Readers or address rules -> the seam-1 line in Testing (Done means 2).
+
+READERS = (
+    "src/po_agent/b1/address.py",
+    "src/po_agent/b1/reader_rules.py",
+    "src/po_agent/b1/readers.py",
+    "src/po_agent/summit/address.py",
+    "src/po_agent/summit/reader_rules.py",
+    "src/po_agent/summit_variation/reader_rules.py",
+)
+NOT_READERS = (
+    "src/po_agent/b1/readers.py.orig",
+    "src/po_agent/b1/readers_old.py",
+    "src/po_agent/summit/address_words.py",
+    "src/po_agent/summit_variation/readers.py",  # only B1's readers.py
+)
+
+
+def test_readers_or_address_rules_without_the_seam_line_fail(tmp_path):
+    repo = make_repo(tmp_path)
+    commit(repo, "feat: x", {path: "X = 1\n" for path in (*READERS, *NOT_READERS)})
+    seam = [SEAM.format(path) for path in READERS]
+    code, lines = run(repo, body("High"))
+    assert (code, fails(lines)) == (1, seam)
+    # Only the Testing section counts.
+    elsewhere = body("High").replace("its tests.", "its tests. false PROCEED: 0")
+    code, lines = run(repo, elsewhere)
+    assert (code, fails(lines)) == (1, seam)
+    # No body: nothing shows the line, so it fails closed.
+    code, lines = run(repo)
+    assert (code, fails(lines)) == (1, seam)
+
+
+def test_readers_with_the_seam_line_in_testing_pass(tmp_path):
+    repo = make_repo(tmp_path)
+    commit(repo, "feat: x", {path: "X = 1\n" for path in READERS})
+    pr_body = with_testing("check: all passed\n\nseam 1: false PROCEED: 0")
+    code, lines = run(repo, pr_body)
+    assert (code, fails(lines)) == (0, [])
+
+
+# 4. Run output, the guard or config/ -> a decisions entry (How we work).
+
+DECIDES = (
+    "config/clients/b1.toml",
+    "config/test.toml",
+    "scripts/guard_check.py",
+    "src/po_agent/core/output.py",
+    GUARD,
+)
+NOT_DECIDES = (
+    "config_old/x.toml",
+    "docs/config/x.md",
+    "src/config/x.toml",
+    "src/po_agent/core/output_helpers.py",
+)
+
+
+def test_output_guard_or_config_without_decisions_lines_fail(tmp_path):
+    repo = make_repo(tmp_path, {"docs/decisions.md": "# Decisions\n"})
+    # A blank line added is not an entry.
+    files = {path: "x = 1\n" for path in (*DECIDES, *NOT_DECIDES)}
+    commit(repo, "chore: x", {**files, "docs/decisions.md": "# Decisions\n\n"})
+    code, lines = run(repo, body("High"))
+    assert code == 1
+    assert fails(lines) == [
+        JOEY.format("scripts/guard_check.py"),
+        JOEY.format(GUARD),
+        *(DECIDE.format(path) for path in DECIDES),
+    ]
+
+
+def test_output_guard_or_config_with_decisions_lines_pass_this_rule(tmp_path):
+    repo = make_repo(tmp_path)
+    commit(repo, "chore: x", {**{path: "x = 1\n" for path in DECIDES}, **DECISION})
+    code, lines = run(repo, body("High"))
+    assert fails(lines) == [
+        JOEY.format("scripts/guard_check.py"),
+        JOEY.format(GUARD),
+    ]
+
+
+# Resolve, then match: git never puts `..`, `\` or `./` in a diff path, so
+# these go straight to the script's predicates.
+
+
+@pytest.mark.parametrize(
+    ("path", "joey", "seam", "decide"),
+    [
+        ("src/po_agent/b1/../mysys/guard.py", True, False, True),
+        ("./.github/workflows/x.yml", True, False, False),
+        ("config\\clients\\b1.toml", False, False, True),
+        ("src/po_agent/summit/../b1/readers.py", False, True, False),
+        # Case-insensitive disks (the Mac Mini's) fold these onto the real
+        # folders, so they match (safe side, decisions 11 Dec 2026).
+        ("SRC/PO_AGENT/MYSYS/GUARD.PY", True, False, True),
+        (".GitHub/Workflows/x.yml", True, False, False),
+        ("Config/live.toml", False, False, True),
+        # Escapes: the raw prefix matches, the resolved path doesn't.
+        ("config/../src/po_agent/x.py", False, False, False),
+        (".github/workflows/../x.yml", False, False, False),
+        (".claude/hooks/../skills/x.md", False, False, False),
+        ("src/po_agent/mysys/../guard.py", False, False, False),
+        ("src/po_agent/b1/readers.py/../x.py", False, False, False),
+    ],
+)
+def test_paths_are_resolved_then_matched_by_whole_folder(path, joey, seam, decide):
+    verify_pr = load_verify_pr()
+    assert (
+        verify_pr.joey_merges(path),
+        verify_pr.needs_seam(path),
+        verify_pr.needs_decisions(path),
+    ) == (joey, seam, decide)
