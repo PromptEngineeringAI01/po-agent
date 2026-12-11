@@ -45,7 +45,7 @@ Nothing to tear down: no process, browser or port is started, and each scenario'
 
 ## Helpers
 
-`scripts/verify_drive.py` (tests: `tests/test_verify_drive.py`; through `check.py` like every script). It refuses a scenario outside `tests/test_*.py` or under `tests/seam1|seam2`, and an evidence folder outside `logs/`.
+`scripts/verify_drive.py` (tests: `tests/test_verify_drive.py`; through `check.py` like every script). Every run passes the offline marker filter, so a site-marked test is deselected and its scenario FAILs as "not run"; its tests keep `SCENARIOS` to `tests/test_*.py` outside `tests/seam1|seam2`. It refuses an evidence folder outside `logs/`.
 
 ## Feature Map
 

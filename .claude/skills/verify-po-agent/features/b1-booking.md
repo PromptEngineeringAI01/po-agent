@@ -10,7 +10,7 @@
 
 ## How to get to it (user POV)
 
-An admin drops a B1 `/048` PO email into the pool. Within the hour (:40 past, Mon-Fri 07:00-18:00 Perth) the agent's run takes it.
+An admin drops a B1 `/048` PO email into the pool. Within the hour (B1's run minute: CLAUDE.md -> Now; Mon-Fri 07:00-18:00 Perth) the agent's run takes it.
 
 ## Driving it offline
 

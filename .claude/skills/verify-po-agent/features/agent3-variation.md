@@ -13,7 +13,7 @@
 
 ## How to get to it (user POV)
 
-Summit sends a PO and an amended report request for one project. At :05 past each hour the Agent 3 run pairs them (cap 1 per run for now).
+Summit sends a PO and an amended report request for one project. Each hour the Agent 3 run (its minute: CLAUDE.md -> Now) pairs them (cap 1 per run for now).
 
 ## Driving it offline
 

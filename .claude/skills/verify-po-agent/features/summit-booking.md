@@ -9,7 +9,7 @@
 
 ## How to get to it (user POV)
 
-A Summit PO email lands in the shared inbox's Note list, assigned to someone or to nobody (`---`). At :20 past each hour the Summit run looks at it.
+A Summit PO email lands in the shared inbox's Note list, assigned to someone or to nobody (`---`). Each hour the Summit run (its minute: CLAUDE.md -> Now) looks at it.
 
 ## Driving it offline
 
