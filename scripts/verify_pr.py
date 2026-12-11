@@ -24,7 +24,15 @@ finding:
   `scripts/` or `config/`, or any other high file, except Agent 3's
   `src/po_agent/summit_variation/`); a PR with a feat or fix commit whose
   body has no Task section naming a task from the branch's tasks/todo.md
-  (its `**<id>**`) or `none: <why>` (decisions, 11 Dec 2026, workflow gates).
+  (its `**<id>**`) or `none: <why>` (decisions, 11 Dec 2026, workflow gates);
+  and the rule audit's four (docs/rule-audit.md top 1-4; decisions, 11 Dec
+  2026): a PR touching the guard, `scripts/guard_check.py`, `.claude/hooks/`,
+  `.claude/settings*.json` or `.github/workflows/` (Joey merges it); a PR
+  that changes or deletes lines under `tests/` that are on main and adds no
+  `docs/decisions.md` lines; a PR touching a reader or address
+  rule with no `false PROCEED: 0` in its Testing section (or no body); a PR
+  touching `core/output.py`, the guard, `scripts/guard_check.py` or
+  `config/` that adds no `docs/decisions.md` lines.
 - WARN: `uv.lock` or `pyproject.toml` changed (the PR must say Joey approved
   the dependency); no PR body given.
 - REVIEW: a safety-sensitive file changed (the LLM reads its diff), or more
@@ -42,6 +50,7 @@ name is built from parts, so this file never holds it whole.
 
 import argparse
 import fnmatch
+import posixpath
 import re
 import subprocess
 import sys
@@ -189,6 +198,7 @@ def is_safety_sensitive(path: str) -> bool:
         path in SAFETY_FILES
         or path.startswith(SAFETY_PREFIXES)
         or any(fnmatch.fnmatchcase(name, glob) for glob in SAFETY_GLOBS)
+        or needs_seam(path)  # readers, address rules (rule audit item 3)
     )
 
 
@@ -312,6 +322,127 @@ def branch_todo(ref: str) -> str:
         return ""
 
 
+# --- the rule audit's conversions 1-4 (decisions, 11 Dec 2026) ----------------
+# docs/rule-audit.md "Top conversions": rules /verify-pr read by hand. A path
+# is resolved first (`\`, `./`, `..`, and case, since the Mac Mini's disk
+# ignores it), then matched as a whole file, folder or glob: so
+# `config/../src/x.py` is not under config/ and `guard.py.orig` is not the
+# guard. The patterns are lower case to match.
+
+DECISIONS = "docs/decisions.md"  # exact: a look-alike file is no entry
+JOEY_FILES = (GUARD, "scripts/guard_check.py")
+JOEY_PREFIXES = (".claude/hooks/", ".github/workflows/")
+JOEY_GLOBS = (".claude/settings*.json",)
+SEAM_FILES = ("src/po_agent/b1/readers.py",)
+SEAM_GLOBS = ("src/po_agent/*/reader_rules.py", "src/po_agent/*/address.py")
+SEAM_LINE = "false PROCEED: 0"
+DECIDE_FILES = ("src/po_agent/core/output.py", GUARD, "scripts/guard_check.py")
+DECIDE_PREFIXES = ("config/",)
+
+
+def resolved(path: str) -> str:
+    return posixpath.normpath(path.replace("\\", "/")).casefold()
+
+
+def _matches(
+    path: str,
+    files: tuple[str, ...] = (),
+    prefixes: tuple[str, ...] = (),
+    globs: tuple[str, ...] = (),
+) -> bool:
+    path = resolved(path)
+    return (
+        path in files
+        or path.startswith(prefixes)
+        or any(fnmatch.fnmatchcase(path, glob) for glob in globs)
+    )
+
+
+def joey_merges(path: str) -> bool:
+    """Must never 9c: the guard, hooks and CI are Joey's to merge."""
+    return _matches(path, JOEY_FILES, JOEY_PREFIXES, JOEY_GLOBS)
+
+
+def needs_seam(path: str) -> bool:
+    """Done means 2: a reader or address rule needs seam 1's line."""
+    return _matches(path, SEAM_FILES, globs=SEAM_GLOBS)
+
+
+def needs_decisions(path: str) -> bool:
+    """How we work: run output, the guard or config/ need a decisions entry."""
+    return _matches(path, DECIDE_FILES, DECIDE_PREFIXES)
+
+
+def adds_decisions(diff: str) -> bool:
+    """True when the PR adds a non-blank line to docs/decisions.md."""
+    return any(
+        path == DECISIONS and text.strip() for path, _, text in added_lines(diff)
+    )
+
+
+def rewritten_tests(ref: str) -> list[str]:
+    """Each file under tests/ whose lines on main the PR changes or deletes:
+    anything but a new file or pure additions (a changed binary file counts,
+    since numstat can't tell). Only test: commits touch tests/ (rule 1), and
+    a test the PR itself added may change freely before it merges."""
+    # -z: the raw path, never git's C-quoted `"tests/a\"b.py"`.
+    diff = ("diff", "-z", "--no-renames", f"origin/main...{ref}")
+    fields = git(*diff, "--name-status").split("\0")
+    # "M\0path\0..." -> {path: A, M, D or T}; the trailing "" is dropped.
+    status = dict(zip(fields[1::2], fields[0::2], strict=False))
+    found = []
+    for record in git(*diff, "--numstat").split("\0"):
+        if not record:
+            continue
+        _, deleted, path = record.split("\t", 2)
+        kind = status.get(path, "?")  # unknown: counted, fails closed
+        if not resolved(path).startswith("tests/") or kind == "A":
+            continue
+        if kind != "M" or deleted != "0":
+            found.append(path)
+    return found
+
+
+def changed_paths(ref: str) -> list[str]:
+    """The PR's changed paths, raw (-z), as git sorts them."""
+    names = git("diff", "--name-only", "-z", "--no-renames", f"origin/main...{ref}")
+    return [path for path in names.split("\0") if path]
+
+
+def audit_findings(
+    ref: str, paths: list[str], diff: str, body: str | None
+) -> list[str]:
+    """The rule audit's four FAILs, in its order, each naming the file."""
+    findings = [
+        f"FAIL: Joey merges this PR (guard, hooks or CI): {path}"
+        for path in paths
+        if joey_merges(path)
+    ]
+    decided = adds_decisions(diff)
+    if not decided:
+        findings += [
+            "FAIL: the PR changes or deletes lines under tests/ that are on"
+            f" main, but adds no {DECISIONS} lines: {path}"
+            for path in rewritten_tests(ref)
+        ]
+    testing = sections(body).get("testing", "") if body is not None else ""
+    if SEAM_LINE not in testing:
+        findings += [
+            "FAIL: readers or address rules changed, but Testing shows no"
+            f" '{SEAM_LINE}' (uv run pytest tests/seam1 -s): {path}"
+            for path in paths
+            if needs_seam(path)
+        ]
+    if not decided:
+        findings += [
+            "FAIL: run output, guard or config changed, but the PR adds no"
+            f" {DECISIONS} lines: {path}"
+            for path in paths
+            if needs_decisions(path)
+        ]
+    return findings
+
+
 def read_body(args: argparse.Namespace) -> str | None:
     if args.body_file:
         return Path(args.body_file).read_text(encoding="utf-8")
@@ -346,6 +477,7 @@ def verify(ref: str, body: str | None) -> list[str]:
     else:
         findings += body_findings(body, risk.assess(paths), paths)
         findings += task_findings(body, branch_subjects(ref), branch_todo(ref))
+    findings += audit_findings(ref, changed_paths(ref), diff, body)
     return findings + file_findings(paths, lines)
 
 
