@@ -24,7 +24,15 @@ finding:
   `scripts/` or `config/`, or any other high file, except Agent 3's
   `src/po_agent/summit_variation/`); a PR with a feat or fix commit whose
   body has no Task section naming a task from the branch's tasks/todo.md
-  (its `**<id>**`) or `none: <why>` (decisions, 11 Dec 2026, workflow gates).
+  (its `**<id>**`) or `none: <why>` (decisions, 11 Dec 2026, workflow gates);
+  and the rule audit's four (docs/rule-audit.md top 1-4; decisions, 11 Dec
+  2026): a PR touching the guard, `scripts/guard_check.py`, `.claude/hooks/`,
+  `.claude/settings*.json` or `.github/workflows/` (Joey merges it); a
+  `test:` commit that changes or deletes existing lines under `tests/` in a
+  PR adding no `docs/decisions.md` lines; a PR touching a reader or address
+  rule with no `false PROCEED: 0` in its Testing section (or no body); a PR
+  touching `core/output.py`, the guard, `scripts/guard_check.py` or
+  `config/` that adds no `docs/decisions.md` lines.
 - WARN: `uv.lock` or `pyproject.toml` changed (the PR must say Joey approved
   the dependency); no PR body given.
 - REVIEW: a safety-sensitive file changed (the LLM reads its diff), or more
@@ -42,6 +50,7 @@ name is built from parts, so this file never holds it whole.
 
 import argparse
 import fnmatch
+import posixpath
 import re
 import subprocess
 import sys
@@ -312,6 +321,124 @@ def branch_todo(ref: str) -> str:
         return ""
 
 
+# --- the rule audit's conversions 1-4 (decisions, 11 Dec 2026) ----------------
+# docs/rule-audit.md "Top conversions": rules /verify-pr read by hand. A path
+# is resolved first (`\`, `./`, `..`, and case, since the Mac Mini's disk
+# ignores it), then matched as a whole file, folder or glob: so
+# `config/../src/x.py` is not under config/ and `guard.py.orig` is not the
+# guard. The patterns are lower case to match.
+
+DECISIONS = "docs/decisions.md"  # exact: a look-alike file is no entry
+JOEY_FILES = (GUARD, "scripts/guard_check.py")
+JOEY_PREFIXES = (".claude/hooks/", ".github/workflows/")
+JOEY_GLOBS = (".claude/settings*.json",)
+SEAM_FILES = ("src/po_agent/b1/readers.py",)
+SEAM_GLOBS = ("src/po_agent/*/reader_rules.py", "src/po_agent/*/address.py")
+SEAM_LINE = "false PROCEED: 0"
+DECIDE_FILES = ("src/po_agent/core/output.py", GUARD, "scripts/guard_check.py")
+DECIDE_PREFIXES = ("config/",)
+
+
+def resolved(path: str) -> str:
+    return posixpath.normpath(path.replace("\\", "/")).casefold()
+
+
+def _matches(
+    path: str,
+    files: tuple[str, ...] = (),
+    prefixes: tuple[str, ...] = (),
+    globs: tuple[str, ...] = (),
+) -> bool:
+    path = resolved(path)
+    return (
+        path in files
+        or path.startswith(prefixes)
+        or any(fnmatch.fnmatchcase(path, glob) for glob in globs)
+    )
+
+
+def joey_merges(path: str) -> bool:
+    """Must never 9c: the guard, hooks and CI are Joey's to merge."""
+    return _matches(path, JOEY_FILES, JOEY_PREFIXES, JOEY_GLOBS)
+
+
+def needs_seam(path: str) -> bool:
+    """Done means 2: a reader or address rule needs seam 1's line."""
+    return _matches(path, SEAM_FILES, globs=SEAM_GLOBS)
+
+
+def needs_decisions(path: str) -> bool:
+    """How we work: run output, the guard or config/ need a decisions entry."""
+    return _matches(path, DECIDE_FILES, DECIDE_PREFIXES)
+
+
+def adds_decisions(diff: str) -> bool:
+    """True when the PR adds a non-blank line to docs/decisions.md."""
+    return any(
+        path == DECISIONS and text.strip() for path, _, text in added_lines(diff)
+    )
+
+
+def rewritten_tests(ref: str) -> list[str]:
+    """`<sha> <path>` for each existing file under tests/ that a `test:`
+    commit changes or deletes: anything but a new file or pure additions (a
+    changed binary file counts, since numstat can't tell)."""
+    found = []
+    log = git(
+        "log", "--reverse", "--no-merges", "--format=%H%x00%s", f"origin/main..{ref}"
+    )
+    for row in log.splitlines():
+        sha, subject = row.split("\x00", 1)
+        if not subject.startswith("test:"):
+            continue
+        tree = ("diff-tree", "-r", "--no-renames", "--no-commit-id")
+        status = {}  # path -> A, M, D or T
+        for line in git(*tree, "--name-status", sha).splitlines():
+            kind, path = line.split("\t", 1)
+            status[path] = kind
+        for line in git(*tree, "--numstat", sha).splitlines():
+            _, deleted, path = line.split("\t", 2)
+            if not resolved(path).startswith("tests/") or status[path] == "A":
+                continue
+            if status[path] != "M" or deleted != "0":
+                found.append(f"{sha[:7]} {path}")
+    return found
+
+
+def audit_findings(
+    ref: str, paths: list[str], diff: str, body: str | None
+) -> list[str]:
+    """The rule audit's four FAILs, in its order, each naming the file."""
+    findings = [
+        f"FAIL: Joey merges this PR (guard, hooks or CI): {path}"
+        for path in paths
+        if joey_merges(path)
+    ]
+    decided = adds_decisions(diff)
+    if not decided:
+        findings += [
+            "FAIL: a test: commit changes existing lines under tests/, but the"
+            f" PR adds no {DECISIONS} lines: {where}"
+            for where in rewritten_tests(ref)
+        ]
+    testing = sections(body).get("testing", "") if body is not None else ""
+    if SEAM_LINE not in testing:
+        findings += [
+            "FAIL: readers or address rules changed, but Testing shows no"
+            f" '{SEAM_LINE}' (uv run pytest tests/seam1 -s): {path}"
+            for path in paths
+            if needs_seam(path)
+        ]
+    if not decided:
+        findings += [
+            "FAIL: run output, guard or config changed, but the PR adds no"
+            f" {DECISIONS} lines: {path}"
+            for path in paths
+            if needs_decisions(path)
+        ]
+    return findings
+
+
 def read_body(args: argparse.Namespace) -> str | None:
     if args.body_file:
         return Path(args.body_file).read_text(encoding="utf-8")
@@ -346,6 +473,7 @@ def verify(ref: str, body: str | None) -> list[str]:
     else:
         findings += body_findings(body, risk.assess(paths), paths)
         findings += task_findings(body, branch_subjects(ref), branch_todo(ref))
+    findings += audit_findings(ref, paths, diff, body)
     return findings + file_findings(paths, lines)
 
 
