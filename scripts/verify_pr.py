@@ -27,9 +27,9 @@ finding:
   (its `**<id>**`) or `none: <why>` (decisions, 11 Dec 2026, workflow gates);
   and the rule audit's four (docs/rule-audit.md top 1-4; decisions, 11 Dec
   2026): a PR touching the guard, `scripts/guard_check.py`, `.claude/hooks/`,
-  `.claude/settings*.json` or `.github/workflows/` (Joey merges it); a
-  `test:` commit that changes or deletes existing lines under `tests/` in a
-  PR adding no `docs/decisions.md` lines; a PR touching a reader or address
+  `.claude/settings*.json` or `.github/workflows/` (Joey merges it); a PR
+  that changes or deletes lines under `tests/` that are on main and adds no
+  `docs/decisions.md` lines; a PR touching a reader or address
   rule with no `false PROCEED: 0` in its Testing section (or no body); a PR
   touching `core/output.py`, the guard, `scripts/guard_check.py` or
   `config/` that adds no `docs/decisions.md` lines.
@@ -198,6 +198,7 @@ def is_safety_sensitive(path: str) -> bool:
         path in SAFETY_FILES
         or path.startswith(SAFETY_PREFIXES)
         or any(fnmatch.fnmatchcase(name, glob) for glob in SAFETY_GLOBS)
+        or needs_seam(path)  # readers, address rules (rule audit item 3)
     )
 
 
@@ -380,30 +381,25 @@ def adds_decisions(diff: str) -> bool:
 
 
 def rewritten_tests(ref: str) -> list[str]:
-    """`<sha> <path>` for each existing file under tests/ that a `test:`
-    commit changes or deletes: anything but a new file or pure additions (a
-    changed binary file counts, since numstat can't tell)."""
+    """Each file under tests/ whose lines on main the PR changes or deletes:
+    anything but a new file or pure additions (a changed binary file counts,
+    since numstat can't tell). Only test: commits touch tests/ (rule 1), and
+    a test the PR itself added may change freely before it merges."""
+    # -z: the raw path, never git's C-quoted `"tests/a\"b.py"`.
+    diff = ("diff", "-z", "--no-renames", f"origin/main...{ref}")
+    fields = git(*diff, "--name-status").split("\0")
+    # "M\0path\0..." -> {path: A, M, D or T}; the trailing "" is dropped.
+    status = dict(zip(fields[1::2], fields[0::2], strict=False))
     found = []
-    log = git(
-        "log", "--reverse", "--no-merges", "--format=%H%x00%s", f"origin/main..{ref}"
-    )
-    for row in log.splitlines():
-        sha, subject = row.split("\x00", 1)
-        if not subject.startswith("test:"):
+    for record in git(*diff, "--numstat").split("\0"):
+        if not record:
             continue
-        # -z: the raw path, never git's C-quoted `"tests/a\"b.py"`.
-        tree = ("diff-tree", "-r", "-z", "--no-renames", "--no-commit-id")
-        fields = git(*tree, "--name-status", sha).split("\0")
-        # "M\0path\0..." -> {path: A, M, D or T}; the trailing "" is dropped.
-        status = dict(zip(fields[1::2], fields[0::2], strict=False))
-        for record in git(*tree, "--numstat", sha).split("\0"):
-            if not record:
-                continue
-            _, deleted, path = record.split("\t", 2)
-            if not resolved(path).startswith("tests/") or status[path] == "A":
-                continue
-            if status[path] != "M" or deleted != "0":
-                found.append(f"{sha[:7]} {path}")
+        _, deleted, path = record.split("\t", 2)
+        kind = status.get(path, "?")  # unknown: counted, fails closed
+        if not resolved(path).startswith("tests/") or kind == "A":
+            continue
+        if kind != "M" or deleted != "0":
+            found.append(path)
     return found
 
 
@@ -425,9 +421,9 @@ def audit_findings(
     decided = adds_decisions(diff)
     if not decided:
         findings += [
-            "FAIL: a test: commit changes existing lines under tests/, but the"
-            f" PR adds no {DECISIONS} lines: {where}"
-            for where in rewritten_tests(ref)
+            "FAIL: the PR changes or deletes lines under tests/ that are on"
+            f" main, but adds no {DECISIONS} lines: {path}"
+            for path in rewritten_tests(ref)
         ]
     testing = sections(body).get("testing", "") if body is not None else ""
     if SEAM_LINE not in testing:
