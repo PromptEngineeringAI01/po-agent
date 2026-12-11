@@ -104,3 +104,51 @@ def test_an_unknown_agent_is_exit_2_and_runs_nothing(capsys):
 def test_an_out_folder_outside_logs_is_exit_2(capsys):
     assert verify_drive.main(["b1", "--out", "evidence"]) == 2
     assert "inside logs/" in capsys.readouterr().out
+
+
+class _Report:
+    """A pytest TestReport as the Recorder reads it: `capstdout` holds every
+    phase's text so far, `get_sections` only the named phase's."""
+
+    def __init__(self, when, sections, *, failed=False, skipped=False):
+        self.nodeid = "tests/test_x.py::test_y"
+        self.when = when
+        self.failed = failed
+        self.skipped = skipped
+        self._sections = sections
+        self.capstdout = "".join(text for _, text in sections)
+
+    def get_sections(self, prefix):
+        return [(k, v) for k, v in self._sections if k.startswith(prefix)]
+
+
+def _recorded(*reports):
+    recorder = verify_drive.Recorder()
+    recorder.current = "tests/test_x.py::test_y"
+    recorder.outcome[recorder.current] = "passed"
+    for report in reports:
+        recorder.pytest_runtest_logreport(report)
+    return recorder
+
+
+def test_each_line_is_recorded_once_from_its_own_phase():
+    setup = ("Captured stdout setup", "INFO  logged in\n")
+    call = ("Captured stdout call", "NOTE  {}\n")
+    recorder = _recorded(
+        _Report("setup", [setup]),
+        _Report("call", [setup, call]),
+        _Report("teardown", [setup, call]),
+    )
+    assert recorder.out["tests/test_x.py::test_y"] == ["INFO  logged in", "NOTE  {}"]
+
+
+@pytest.mark.parametrize("when", ["setup", "call"])
+def test_a_skip_in_any_phase_is_not_a_pass(when):
+    recorder = _recorded(_Report(when, [], skipped=True))
+    assert recorder.outcome["tests/test_x.py::test_y"] == "skipped"
+
+
+def test_the_scenarios_run_from_the_repo_whatever_the_current_folder():
+    args = verify_drive.pytest_args(["tests/test_x.py::test_y"])
+    assert args[args.index("--rootdir") + 1] == str(REPO)
+    assert args[0] == f"{(REPO / 'tests' / 'test_x.py').as_posix()}::test_y"
