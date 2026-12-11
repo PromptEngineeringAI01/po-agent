@@ -49,7 +49,7 @@ Nothing to tear down: no process, browser or port is started, and each scenario'
 
 ## Feature Map
 
-`features/README.md`: one file per key flow, from the user's view, with the observable end state and the scenario that drives it. Read the file for the flow the change touches before reading the evidence. When a change alters a flow's end state, update its file in the same PR.
+`features/README.md`: one file per key flow, from the user's view, with the observable end state and the scenario that drives it. Read the file for the flow the change touches before reading the evidence. Check the run against its Actions table: for each action the diff touches, its tests pass (`check.py`) and its Drive line is in the evidence; a touched row marked GAP is named in the PR (gaps: `features/README.md`). When a change adds, removes or alters an action, outcome or end state, update its row in the same PR.
 
 ## After the production tag moves
 
