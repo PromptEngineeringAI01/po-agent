@@ -4,6 +4,8 @@ that prints; scripts/guard_check.py fails on `print` anywhere else in src/.
     INFO  <fixed message>
     NOTE  {"note_id": ..., "outcome": ..., ...}
     ALERT <KIND> {"note_id": ..., "step": ..., "detail": ...}
+    POOL  {"note_ids": [...]}             (Agent 3 only: the MySys Note ids of
+                                           the pool rows the run read, ids only)
     SECRET {"name": ..., "status": ...}   (preflight only: a secret's name and
                                            a status word, never its value)
     RUN_SUMMARY {"run_id": ..., ...}
@@ -107,6 +109,13 @@ class Note(_Line):
     cost_aud: float = Field(0.0, ge=0)
 
 
+class Pool(_Line):
+    """The Note ids of the Note Pool rows a run read, in the list's order
+    (decisions, 11 Dec 2026, pool Note ids): ids only, no other cell."""
+
+    note_ids: list[Identifier]
+
+
 class Alert(_Line):
     note_id: Identifier | None = None
     step: Identifier | None = None
@@ -158,6 +167,10 @@ def info(message: InfoMessage, **counts: int) -> None:
 
 def note(line: Note) -> None:
     _emit(f"NOTE  {_json(line)}")
+
+
+def pool(line: Pool) -> None:
+    _emit(f"POOL  {_json(line)}")
 
 
 def alert(kind: AlertKind, line: Alert) -> None:

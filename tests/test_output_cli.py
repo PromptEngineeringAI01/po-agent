@@ -209,6 +209,35 @@ def test_note_identifiers_that_are_not_identifiers_are_redacted(capsys):
     assert '"po_number": "<redacted>"' in out
 
 
+# --- POOL: the Note ids of the pool rows a run read (Agent 3) ----------------
+
+
+def test_pool_line_lists_note_ids_and_nothing_else(capsys):
+    output.pool(output.Pool(note_ids=["500001", "500002"]))
+
+    assert capsys.readouterr().out == 'POOL  {"note_ids": ["500001", "500002"]}\n'
+
+
+def test_pool_line_of_an_empty_pool_is_an_empty_list(capsys):
+    output.pool(output.Pool(note_ids=[]))
+
+    assert capsys.readouterr().out == 'POOL  {"note_ids": []}\n'
+
+
+def test_pool_ids_that_are_not_identifiers_are_redacted(capsys):
+    output.pool(output.Pool(note_ids=["500001", PAGE_TEXT]))
+
+    out = capsys.readouterr().out
+    assert PAGE_TEXT not in out
+    assert out == 'POOL  {"note_ids": ["500001", "<redacted>"]}\n'
+
+
+def test_pool_model_has_exactly_the_contract_field_and_refuses_others():
+    assert set(output.Pool.model_fields) == {"note_ids"}
+    with pytest.raises(ValidationError):
+        output.Pool(note_ids=[], titles=["x"])
+
+
 # --- run_id ------------------------------------------------------------------
 
 
