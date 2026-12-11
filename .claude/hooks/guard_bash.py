@@ -221,34 +221,20 @@ class Blocked(Exception):
         super().__init__(f"{rule}: {why}")
 
 
-def shell_lexer(text: str) -> shlex.shlex:
-    """A lexer for shell words: quotes respected, backslashes kept (Windows
+def line_tokens(line: str) -> list[str]:
+    """Shell words of one line, quotes respected, backslashes kept (Windows
     paths); `;`, `&`, `|`, `(`, `)` and backticks come out as their own tokens.
     https://docs.python.org/3.12/library/shlex.html#shlex.shlex.punctuation_chars
     """
-    lexer = shlex.shlex(text, posix=True, punctuation_chars="();<>|&`")
+    lexer = shlex.shlex(line, posix=True, punctuation_chars="();<>|&`")
     lexer.whitespace_split = True
     lexer.escape = ""
     # shlex would drop the rest of the line from a `#` inside a word
     # (`true#; git push origin main`); bash wouldn't. Comment text is then
     # checked as words, which can only block more.
     lexer.commenters = ""
-    return lexer
-
-
-def quotes_closed(text: str) -> bool:
-    """True when every quote in `text` is closed."""
     try:
-        list(shell_lexer(text))
-    except ValueError:
-        return False
-    return True
-
-
-def line_tokens(line: str) -> list[str]:
-    """Shell words of one line (a quoted string may span lines inside it)."""
-    try:
-        return list(shell_lexer(line))
+        return list(lexer)
     except ValueError:  # unbalanced quotes: split on separators and spaces
         return re.sub(r"([;&|()`])", r" \1 ", line).split()
 
@@ -280,28 +266,18 @@ def command_tokens(command: str) -> list[str]:
 
     A backslash-newline continues the line. A heredoc's body is text (a
     commit message, say) and is skipped, unless a shell on that line reads it.
-    A quoted string spanning lines is one word, as bash reads it; a quote
-    never closed falls back to splitting each line on its own.
     """
     tokens: list[str] = []
     heredoc_end = None
-    pending = ""
     for line in CONTINUATION.sub(" ", command).splitlines():
         if heredoc_end is not None:
             if line.strip() == heredoc_end:
                 heredoc_end = None
             continue
-        line = pending + line
-        if not quotes_closed(line):
-            pending = line + "\n"
-            continue
-        pending = ""
         words = line_tokens(line)
         if not SHELL_WORD.search(line) and "\\<<" not in line:
             heredoc_end = heredoc_delimiter(words)  # `\<<EOF` is a word
         tokens += words + ["\n"]
-    for line in pending.splitlines():  # a quote never closed: the old split
-        tokens += line_tokens(line) + ["\n"]
     return tokens
 
 
@@ -659,9 +635,18 @@ def check_rm(words: list[str]) -> None:
 
 def check_stage(args: list[str]) -> None:
     skip_next = False
+    open_quote = ""
     for arg in args:
+        if open_quote:
+            # A message whose quote closes on a later line came out of
+            # line_tokens split on spaces: its words aren't paths.
+            if arg.endswith(open_quote):
+                open_quote = ""
+            continue
         if skip_next:
             skip_next = False
+            if arg[:1] in "\"'" and (len(arg) == 1 or not arg.endswith(arg[0])):
+                open_quote = arg[0]
             continue
         if arg in ("-m", "--message", "-F", "--file", "-C", "-c"):
             skip_next = True  # the next word is a message or a file, not a path
