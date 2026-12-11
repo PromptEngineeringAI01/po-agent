@@ -499,6 +499,11 @@ def serve(browser: Browser, tmp_path: Path) -> Iterator:
         contexts.append(context)
         page = context.new_page()
         page.set_default_timeout(2000)
+        # Loading the local fake is never a fail path, but under a loaded
+        # laptop (check.py's 12 workers) a fresh context's first goto took
+        # over 2 s (decisions, 11 Dec 2026, flaky booker test): navigation
+        # gets the real 15 s load wait, every other wait stays short.
+        page.set_default_navigation_timeout(15_000)
         return page, (home.as_uri(), "fake-user", "fake-password")
 
     yield open_page

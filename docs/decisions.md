@@ -66,6 +66,14 @@ Source of truth for decisions behind `docs/intent.md`, `SPEC.md` (MVP) and `docs
 
 After `tasks/plan.md` is approved (the freeze point), add a dated entry here for every change to what the agent does in MySys or prints in its run output, and for anything that loosens a safety control, in the same commit as the `SPEC.md` changes (`tasks/plan.md` only when a task's plan changes; 5 Nov 2026). Tightening a dev-tooling rule needs only a clear commit message (24 Oct 2026, below).
 
+## 11 Dec 2026 - Flaky booker test: navigation in the booker's page fixture gets 15 s (found by the rule-audit session, PR 316; tests only; the agent's behaviour is unchanged; loosens no assertion)
+
+- **Symptom:** `test_a_guard_refusal_at_w4_or_w5_keeps_its_type_and_closes_the_context[note0-link_to_project-W4]` failed in `uv run scripts/check.py` while the laptop was busy, then passed alone.
+- **Cause (diagnosed):** the `serve` fixture in `tests/test_booker_offline.py` sets a 2 s Playwright default timeout, which also bounds `page.goto`. Under load, a fresh context's first `goto` of the local fake took over 2 s: `Page.goto: Timeout 2000ms exceeded`, raised as `UnexpectedScreen("base_url did not load")` before the step under test. Not a race in the booker or the guard: the refusal path was never reached.
+- **Repro:** every booker test twice at check.py's 12 workers (`pytest-repeat --count 2`, `-n auto --maxprocesses 12`): 46 to 131 of 170 failed, every failure the goto timeout. With the fix: 170 of 170 passed; the named test passed 240 runs at 12 workers.
+- **Fix:** `serve` sets `page.set_default_navigation_timeout(15_000)`, the real load wait. Loading the local fake is never a fail path in these tests; every other wait (clicks, reads, the short MySys waits) stays as it was, so fail paths stay fast.
+- **Not fixed here:** the same 2 s default timeout (also bounding `goto`) is in the page fixtures of about 15 other test files; reported as a follow-up.
+
 ## 11 Dec 2026 - Workflow gates: feat/fix commits only in a task worktree, a feat/fix PR names its task, the advisor's startup map (Joey: "用我建議的兩層"; dev tooling, tightens; the agent's behaviour is unchanged)
 
 - **Why:** Joey wants a fresh advisor to keep to the build loop and its skills without being reminded. He first asked for a `.claude/` hook that rejects feature commits made outside a `/start-task` worktree, or that don't match a plan item. The advisor recommended two objective layers instead: a hook only sees the command text, so "matches a plan item" can't be judged per commit, and every false block would wait on Joey.
