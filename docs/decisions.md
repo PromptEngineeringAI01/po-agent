@@ -66,6 +66,15 @@ Source of truth for decisions behind `docs/intent.md`, `SPEC.md` (MVP) and `docs
 
 After `tasks/plan.md` is approved (the freeze point), add a dated entry here for every change to what the agent does in MySys or prints in its run output, and for anything that loosens a safety control, in the same commit as the `SPEC.md` changes (`tasks/plan.md` only when a task's plan changes; 5 Nov 2026). Tightening a dev-tooling rule needs only a clear commit message (24 Oct 2026, below).
 
+## 11 Dec 2026 - Agent 3 prints the Note ids of the Note Pool rows it read (Joey, to the advisor: "要，開 PR"; changes what the agent prints; loosens nothing)
+
+- **Why:** Agent 3's 10 Dec 2026 manual run read "1 rows, 0 eligible" for a waiting pair (two Notes in Joey's own view), and the log could not say which Note the one row was: an unpaired row prints no NOTE line, and RUN_SUMMARY only counts. Without the ids the cause (a Locked Note, the Source filter, another page) cannot be read from the run.
+- **Change (`core/output.py`, `core/run.py` `_read_eligible`):** a new run output line, `POOL  {"note_ids": ["...", "..."]}`: the MySys Note id of every row of the pool page the run read, in the list's order, printed once right after `INFO  note pool read: ...`, for Agent 3 only (a client whose jobs are two Notes). An empty pool prints `POOL  {"note_ids": []}`. B1's and Summit's output is unchanged (their spike and run tests pin their exact lines).
+- **Only ids:** each id passes the same `identifier` check as a NOTE line's `note_id` (a cell that does not look like an identifier prints `<redacted>`); no title, address, PO number, Source, Date or any other cell. A Note id is allowed in run output (CLAUDE.md Must never 6).
+- **Not changed:** what is read, taken or written in MySys, every check, the INFO templates (counts only), NOTE, ALERT and RUN_SUMMARY, the wrapper and the status command (`scripts/macmini_status.py` ignores a line it does not know).
+- **Tests:** `tests/test_output_cli.py` (the line's shape, an empty pool, redaction, exactly one field) and `tests/test_summit_variation_client.py` (Agent 3's spike prints the six row ids after the counts). New assertions only; no expected value changed.
+- **Carried in:** `SPEC.md` -> Code style, the run output contract, and Agent 3's run output row; `docs/ops-runbook.md` (what a `POOL` line is when reading a run).
+
 ## 10 Dec 2026 - Agent 3: Note B pairs when its title holds the word `AMENDED` anywhere (Joey: "make it keyword search, as long as there is AMENDED, it should book"; changes which Notes Agent 3 pairs; loosens the Note B title rule of the 9 Dec 2026 entry below)
 
 - **Why:** Joey's 10 Dec 2026 manual Agent 3 run read 1 row and found 0 eligible for the waiting pair. Note B's title reads `<6-digit client ref> - AMENDED REPORT - <address>`: `AMENDED` is not its first word, and the 9 Dec 2026 rule (below) needs it first. Joey, relayed by the advisor: "make it keyword search, as long as there is AMENDED, it should book".
