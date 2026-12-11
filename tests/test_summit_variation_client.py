@@ -133,7 +133,8 @@ def test_the_spike_counts_a_pair_as_one_eligible_job(monkeypatch, tmp_path, caps
     assert "INFO  note pool read: 6 rows, 2 eligible" in out
     # Agent 3 also names the rows it read, by Note id only (decisions, 11 Dec
     # 2026, pool Note ids), in the list's order, after the counts.
-    ids_line = 'POOL  {"note_ids": ["500006", "500005", "500004", "500003", "500002", "500001"]}'
+    ids = '"500006", "500005", "500004", "500003", "500002", "500001"'
+    ids_line = 'POOL  {"note_ids": [' + ids + "]}"
     assert ids_line in out
     assert out.index("note pool read") < out.index(ids_line)
 
