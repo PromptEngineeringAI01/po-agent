@@ -383,8 +383,6 @@ def test_real_client_data_fails_commit_by_commit(tmp_path):
         repo, "test: pin", {"tests/test_x.py": f"T = 'Faketown WA {postcode}'\n"}
     )
     commit(repo, "test: fake value", {"tests/test_x.py": "T = 'Faketown WA 6999'\n"})
-    # The rewrite above needs its entry (decisions, 11 Dec 2026, rule audit).
-    commit(repo, "docs: x", {"docs/decisions.md": "## 11 Dec 2026, x\n"})
     code, lines = run(repo, body("Low"))
     assert code == 1
     assert fails(lines) == [
@@ -499,7 +497,24 @@ def test_safety_sensitive_files_are_flagged_for_review(tmp_path):
         f"{review} src/po_agent/b1/address.py",
         f"{review} src/po_agent/mysys/guard.py",
     ]
-    assert lines[-1].endswith(" fail, 0 warn")
+    assert code == 1
+    assert fails(lines) == [
+        "FAIL: Joey merges this PR (guard, hooks or CI): .github/workflows/check.yml",
+        "FAIL: Joey merges this PR (guard, hooks or CI): scripts/guard_check.py",
+        "FAIL: Joey merges this PR (guard, hooks or CI): src/po_agent/mysys/guard.py",
+        "FAIL: readers or address rules changed, but Testing shows no"
+        " 'false PROCEED: 0' (uv run pytest tests/seam1 -s):"
+        " src/po_agent/b1/address.py",
+        *(
+            "FAIL: run output, guard or config changed, but the PR adds no"
+            f" docs/decisions.md lines: {path}"
+            for path in (
+                "config/test.toml",
+                "scripts/guard_check.py",
+                "src/po_agent/mysys/guard.py",
+            )
+        ),
+    ]
 
 
 def test_the_real_data_check_is_flagged_for_review(tmp_path):
@@ -655,8 +670,8 @@ def test_a_pr_with_no_feat_or_fix_needs_no_task(tmp_path):
 GUARD = "src/po_agent/mysys/guard.py"
 JOEY = "FAIL: Joey merges this PR (guard, hooks or CI): {}"
 REWRITE = (
-    "FAIL: a test: commit changes existing lines under tests/, but the PR adds"
-    " no docs/decisions.md lines: {} {}"
+    "FAIL: the PR changes or deletes lines under tests/ that are on main, but"
+    " adds no docs/decisions.md lines: {}"
 )
 SEAM = (
     "FAIL: readers or address rules changed, but Testing shows no"
@@ -732,11 +747,11 @@ def test_a_test_commit_rewriting_or_deleting_test_lines_fails(tmp_path):
     (repo / "tests/test_x.py").write_bytes(b"A = 3\nB = 2\n")
     (repo / "tests/fixtures/po.pdf").write_bytes(b"%PDF\x00b\n")
     git(repo, "rm", "-q", "tests/test_y.py")
-    sha = commit(repo, "test: rewrite", {"tests/test_new.py": "N = 1\n"})
+    commit(repo, "test: rewrite", {"tests/test_new.py": "N = 1\n"})
     code, lines = run(repo, body("Low"))
     assert code == 1
     assert fails(lines) == [
-        REWRITE.format(sha, path)
+        REWRITE.format(path)
         for path in ("tests/fixtures/po.pdf", "tests/test_x.py", "tests/test_y.py")
     ]
 
@@ -748,6 +763,16 @@ def test_pure_additions_under_tests_need_no_decisions_entry(tmp_path):
         "test: more",
         {"tests/test_x.py": "A = 1\nB = 2\n", "tests/test_z.py": "Z = 1\n"},
     )
+    assert run(repo, body("Low")) == (0, ["verify_pr: 0 fail, 0 warn"])
+
+
+def test_a_test_new_in_the_pr_may_change_in_a_later_test_commit(tmp_path):
+    # Only lines already on main count (pr-reviewer, rule audit PR).
+    repo = make_repo(tmp_path, {"tests/test_x.py": "A = 1\n"})
+    commit(repo, "test: add y", {"tests/test_y.py": "Y = 1\n"})
+    commit(repo, "test: fix y", {"tests/test_y.py": "Y = 2\n"})
+    commit(repo, "test: x and back", {"tests/test_x.py": "A = 2\n"})
+    commit(repo, "test: x back", {"tests/test_x.py": "A = 1\n"})
     assert run(repo, body("Low")) == (0, ["verify_pr: 0 fail, 0 warn"])
 
 
@@ -797,6 +822,10 @@ def test_readers_with_the_seam_line_in_testing_pass(tmp_path):
     pr_body = with_testing("check: all passed\n\nseam 1: false PROCEED: 0")
     code, lines = run(repo, pr_body)
     assert (code, fails(lines)) == (0, [])
+    # docs/rule-audit.md item 3: their diff is read too.
+    assert [line for line in lines if line.startswith("REVIEW:")] == [
+        f"REVIEW: safety-sensitive file changed: {path}" for path in READERS
+    ]
 
 
 # 4. Run output, the guard or config/ -> a decisions entry (How we work).
@@ -867,13 +896,13 @@ def test_a_path_git_quotes_is_still_matched(tmp_path):
     repo = make_repo(tmp_path)
     commit_raw(repo, "docs: base test", {'tests/a"b.py': "A = 1\n"})
     git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
-    sha = commit_raw(repo, "test: rewrite", {'tests/a"b.py': "A = 2\n"})
+    commit_raw(repo, "test: rewrite", {'tests/a"b.py': "A = 2\n"})
     commit_raw(repo, "chore: x", {'.github/workflows/a"b.yml': "x = 1\n"})
     code, lines = run(repo, body("High"))
     assert code == 1
     assert fails(lines) == [
         JOEY.format('.github/workflows/a"b.yml'),
-        REWRITE.format(sha, 'tests/a"b.py'),
+        REWRITE.format('tests/a"b.py'),
     ]
 
 
