@@ -840,6 +840,43 @@ def test_output_guard_or_config_with_decisions_lines_pass_this_rule(tmp_path):
     ]
 
 
+def commit_raw(repo: Path, subject: str, files: dict[str, str]) -> str:
+    """Commit `files` by index only, for names the disk may refuse (`"`)."""
+    for rel, text in files.items():
+        blob = subprocess.run(
+            ["git", "-C", str(repo), "hash-object", "-w", "--stdin"],
+            input=text,
+            check=True,
+            capture_output=True,
+            text=True,
+            env=git_env(),
+        ).stdout.strip()
+        # Git for Windows refuses such a name unless NTFS protection is off.
+        git(
+            repo,
+            *("-c", "core.protectNTFS=false", "update-index", "--add"),
+            *("--cacheinfo", f"100644,{blob},{rel}"),
+        )
+    git(repo, "commit", "-q", "-m", subject)
+    return git(repo, "rev-parse", "HEAD")[:7]
+
+
+def test_a_path_git_quotes_is_still_matched(tmp_path):
+    # Without -z, git prints `".github/workflows/a\"b.yml"`, which no rule
+    # matched (found before the PR opened).
+    repo = make_repo(tmp_path)
+    commit_raw(repo, "docs: base test", {'tests/a"b.py': "A = 1\n"})
+    git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    sha = commit_raw(repo, "test: rewrite", {'tests/a"b.py': "A = 2\n"})
+    commit_raw(repo, "chore: x", {'.github/workflows/a"b.yml': "x = 1\n"})
+    code, lines = run(repo, body("High"))
+    assert code == 1
+    assert fails(lines) == [
+        JOEY.format('.github/workflows/a"b.yml'),
+        REWRITE.format(sha, 'tests/a"b.py'),
+    ]
+
+
 # Resolve, then match: git never puts `..`, `\` or `./` in a diff path, so
 # these go straight to the script's predicates.
 
