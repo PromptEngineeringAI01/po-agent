@@ -391,18 +391,26 @@ def rewritten_tests(ref: str) -> list[str]:
         sha, subject = row.split("\x00", 1)
         if not subject.startswith("test:"):
             continue
-        tree = ("diff-tree", "-r", "--no-renames", "--no-commit-id")
-        status = {}  # path -> A, M, D or T
-        for line in git(*tree, "--name-status", sha).splitlines():
-            kind, path = line.split("\t", 1)
-            status[path] = kind
-        for line in git(*tree, "--numstat", sha).splitlines():
-            _, deleted, path = line.split("\t", 2)
+        # -z: the raw path, never git's C-quoted `"tests/a\"b.py"`.
+        tree = ("diff-tree", "-r", "-z", "--no-renames", "--no-commit-id")
+        fields = git(*tree, "--name-status", sha).split("\0")
+        # "M\0path\0..." -> {path: A, M, D or T}; the trailing "" is dropped.
+        status = dict(zip(fields[1::2], fields[0::2], strict=False))
+        for record in git(*tree, "--numstat", sha).split("\0"):
+            if not record:
+                continue
+            _, deleted, path = record.split("\t", 2)
             if not resolved(path).startswith("tests/") or status[path] == "A":
                 continue
             if status[path] != "M" or deleted != "0":
                 found.append(f"{sha[:7]} {path}")
     return found
+
+
+def changed_paths(ref: str) -> list[str]:
+    """The PR's changed paths, raw (-z), as git sorts them."""
+    names = git("diff", "--name-only", "-z", "--no-renames", f"origin/main...{ref}")
+    return [path for path in names.split("\0") if path]
 
 
 def audit_findings(
@@ -473,7 +481,7 @@ def verify(ref: str, body: str | None) -> list[str]:
     else:
         findings += body_findings(body, risk.assess(paths), paths)
         findings += task_findings(body, branch_subjects(ref), branch_todo(ref))
-    findings += audit_findings(ref, paths, diff, body)
+    findings += audit_findings(ref, changed_paths(ref), diff, body)
     return findings + file_findings(paths, lines)
 
 
