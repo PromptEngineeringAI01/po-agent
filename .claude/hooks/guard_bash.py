@@ -221,6 +221,11 @@ class Blocked(Exception):
         super().__init__(f"{rule}: {why}")
 
 
+class SplitWord(str):
+    """A word from a line whose quotes don't close, split on spaces: its quote
+    characters are still in it. Only check_stage reads the difference."""
+
+
 def line_tokens(line: str) -> list[str]:
     """Shell words of one line, quotes respected, backslashes kept (Windows
     paths); `;`, `&`, `|`, `(`, `)` and backticks come out as their own tokens.
@@ -236,7 +241,8 @@ def line_tokens(line: str) -> list[str]:
     try:
         return list(lexer)
     except ValueError:  # unbalanced quotes: split on separators and spaces
-        return re.sub(r"([;&|()`])", r" \1 ", line).split()
+        words = re.sub(r"([;&|()`])", r" \1 ", line).split()
+        return [SplitWord(w) for w in words]
 
 
 def heredoc_delimiter(tokens: list[str]) -> str | None:
@@ -638,14 +644,19 @@ def check_stage(args: list[str]) -> None:
     open_quote = ""
     for arg in args:
         if open_quote:
-            # A message whose quote closes on a later line came out of
-            # line_tokens split on spaces: its words aren't paths.
-            if arg.endswith(open_quote):
+            # The rest of a message line_tokens split on spaces, up to the
+            # word that holds its closing quote: not paths.
+            if open_quote in arg:
                 open_quote = ""
             continue
         if skip_next:
             skip_next = False
-            if arg[:1] in "\"'" and (len(arg) == 1 or not arg.endswith(arg[0])):
+            # Only a split word whose quote opens and doesn't close in it.
+            if (
+                isinstance(arg, SplitWord)
+                and arg[:1] in "\"'"
+                and arg[0] not in arg[1:]
+            ):
                 open_quote = arg[0]
             continue
         if arg in ("-m", "--message", "-F", "--file", "-C", "-c"):
