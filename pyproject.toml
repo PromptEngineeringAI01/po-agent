@@ -61,6 +61,7 @@ module = [
     "macmini_status",
     "real_data",
     "risk",
+    "verify_drive",
     "verify_pr",
     "po_agent",
     "po_agent.b1",
