@@ -33,7 +33,7 @@ import json
 import re
 import tempfile
 from collections.abc import Iterator
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import keyring
@@ -57,7 +57,7 @@ from playwright.sync_api import Browser, Page
 
 from po_agent import cli
 from po_agent.b1 import readers
-from po_agent.core import controls, secrets
+from po_agent.core import controls, run, secrets, trace
 from po_agent.core.config import CONFIG_DIR, load_client
 from po_agent.core.errors import AccuracyBreach, WriteNotStarted
 from po_agent.core.models import MySysLookup, NoteSnapshot, ProjectTask, SearchRow
@@ -1136,3 +1136,78 @@ def test_a_dashes_original_whose_unlink_fails_stays_with_agent_2_naming_the_reas
     assert alert["note_id"] == NOTE_ID
     assert fake.notes[NOTE_ID].assignee == AGENT
     assert not [c for c in fake.calls if c.startswith("submit")]
+
+
+# --- the hold re-check in a Summit run ----------------------------------------
+# Feature Map gap 4 (Joey, 11 Dec 2026). SPEC.md -> the hold re-check
+# (decisions, 11 Nov 2026; per client since 9.5): after the login, before
+# any Note, the run re-reads its own site's and client's bookings of today
+# and the previous working day, newest first, read only, by its client's
+# project rule; a lost hold is ALERT HOLD_LOST with the booking's Note ID
+# and the run goes on, exit 0. `driver.recheck_hold` (the MySys reads) is
+# faked as tests/test_hold_recheck.py fakes it.
+
+TUESDAY = date(2026, 11, 24)  # AT_1000_PERTH is Wednesday 25 Nov
+
+
+def seed_booking(
+    tmp_path: Path, note_id: str, task_id: str, *, site: str, client: str
+) -> None:
+    """A `booked` event, as an earlier run wrote it, in Tuesday's file."""
+    log = trace.Trace("20261124T010203Z-abcd")
+    log.start(tmp_path / "trace", TUESDAY)
+    log.booked(
+        note_id=note_id,
+        pln="pln_20011",
+        task_id=task_id,
+        internal_no="123411",
+        site=site,
+        client=client,
+    )
+
+
+def test_a_summit_run_rechecks_its_own_live_bookings_before_any_note(
+    env, capsys, tmp_path
+):
+    seed_booking(tmp_path, "462011", "tsk_200011", site="live", client="summit")
+    seed_booking(tmp_path, "462012", "tsk_200012", site="live", client="summit")
+    seed_booking(tmp_path, "300013", "tsk_200013", site="live", client="b1")
+    seed_booking(tmp_path, "462014", "tsk_200014", site="test", client="summit")
+    fake = fake_mysys(env, tmp_path, {"462001": summit_note()})
+    capped(tmp_path, 1)
+    rules = []
+
+    def recheck_hold(guard, page, base_url, username, password, booked, rule):
+        fake.calls.append(f"recheck {booked.task_id}")
+        rules.append(rule)
+        return {"tsk_200011": "not_on_hold"}.get(booked.task_id, "on_hold")
+
+    env.setattr(run.driver, "recheck_hold", recheck_hold)
+
+    code, lines = run_summit(env, capsys, AT_1000_PERTH)
+
+    assert code == 0
+    # Summit's live bookings only, newest first; never B1's or the test site's.
+    rechecks = [c for c in fake.calls if c.startswith("recheck ")]
+    assert rechecks == ["recheck tsk_200012", "recheck tsk_200011"]
+    assert all(isinstance(rule, SummitProjectRule) for rule in rules)
+    assert len(rules) == 2
+    calls = fake.calls
+    assert calls.index("login") < calls.index("recheck tsk_200012")
+    assert calls.index("recheck tsk_200011") < calls.index("open_note_pool")
+    assert alerts_of(lines) == [
+        (
+            "HOLD_LOST",
+            {
+                "note_id": "462011",
+                "step": "hold_check",
+                "detail": "booked task not on hold",
+            },
+        )
+    ]
+    assert "INFO  hold re-check: 2 checked, 1 not on hold" in lines
+    # The run went on and booked its Note.
+    assert [(n["note_id"], n["outcome"]) for n in notes_of(lines)] == [
+        ("462001", "booked")
+    ]
+    assert summary_of(lines)["exit_code"] == 0

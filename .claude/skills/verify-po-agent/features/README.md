@@ -1,5 +1,7 @@
 # Feature Map
 
+A snapshot of 11 Dec 2026, not maintained (decisions, 11 Dec 2026, Feature Map not maintained): its rows may be out of date, and checking a run against it is optional. The 4 gaps below have offline tests since that entry.
+
 The flows a PO Agent run has, from the user's view (Joey, the admins, the staff a Note goes to): what they see in MySys afterwards, and which offline scenario (`uv run scripts/verify_drive.py <agent>`) drives it. Rules in full: `SPEC.md`; screens: `docs/screen-map.md`; what's decided: `docs/decisions.md`.
 
 | Flow | File | Agent | Scenarios |
