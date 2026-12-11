@@ -244,6 +244,14 @@ BASH_BLOCKED = {
     "git add .env": "git add .env",
     "git add nested .env file": "git add config/.env.local",
     "git commit private": "git commit private/notes.md -m wip",
+    # a multi-line message doesn't hide a real-data path staged beside it
+    "git add logs, then a multi-line commit message": (
+        'git add logs/run.jsonl && git commit -m "feat: x\n\nbody"'
+    ),
+    "a multi-line message, then git add logs": (
+        'git commit -m "feat: x\n\nbody" && git add logs/run.jsonl'
+    ),
+    "git add logs with a quote never closed": 'git add logs/run.jsonl "oops',
     # a command inside a quoted string, as `bash -c` or `cmd /c` runs it
     "rm -rf inside bash -c": 'bash -c "rm -rf build"',
     "rm -rf inside cmd /c": 'cmd /c "rm -rf build"',
@@ -310,6 +318,13 @@ BASH_ALLOWED = {
     # a commit message or heredoc body isn't a command
     "commit message naming playwright-cli open": (
         'git commit -m "docs: playwright-cli open needs the test URL"'
+    ),
+    # a quoted message spanning lines is one word, whatever its first line names
+    "multi-line commit message naming logs/ on its first line": (
+        'git add tests/x.py && git commit -m "feat: evidence in logs/\n\nbody"'
+    ),
+    "multi-line commit message naming state on its first line": (
+        'git commit -m "fix: launchd state\n\nbody"'
     ),
     "heredoc commit body naming blocked commands": (
         "git commit -F - <<'EOF'\ntest: hooks\n\n"
