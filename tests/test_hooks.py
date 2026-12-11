@@ -252,6 +252,23 @@ BASH_BLOCKED = {
         'git commit -m "feat: x\n\nbody" && git add logs/run.jsonl'
     ),
     "git add logs with a quote never closed": 'git add logs/run.jsonl "oops',
+    # a quote opened in a comment or heredoc body hides no later line
+    "a comment's apostrophe, then push to main": (
+        "# don't push yet\ngit push origin main\n# that's it"
+    ),
+    "a comment's apostrophe, then git add logs": (
+        "# don't stage\ngit add logs/run.jsonl\n# that's it"
+    ),
+    "a heredoc body's apostrophe, then push to main": (
+        "cat > x.sh <<'EOF'\n# it's here\nEOF\ngit push origin main\n"
+        "git log -1 # that's all"
+    ),
+    "an escaped quote, then push to main": (
+        'echo "a\\"b"\ngit push origin main\necho "a\\"b"'
+    ),
+    "a command substitution in a multi-line message": (
+        'git commit -m "x\n$(git push origin main)\n"'
+    ),
     # a command inside a quoted string, as `bash -c` or `cmd /c` runs it
     "rm -rf inside bash -c": 'bash -c "rm -rf build"',
     "rm -rf inside cmd /c": 'cmd /c "rm -rf build"',
@@ -322,6 +339,9 @@ BASH_ALLOWED = {
     # a quoted message spanning lines is one word, whatever its first line names
     "multi-line commit message naming logs/ on its first line": (
         'git add tests/x.py && git commit -m "feat: evidence in logs/\n\nbody"'
+    ),
+    "multi-line single-quoted message naming private/ on its first line": (
+        "git commit -m 'docs: private/ stays\n\nbody'"
     ),
     "multi-line commit message naming state on its first line": (
         'git commit -m "fix: launchd state\n\nbody"'
