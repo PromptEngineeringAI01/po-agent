@@ -1,0 +1,103 @@
+From: Claude <noreply@anthropic.com>
+Subject: fix: guard_bash reads a quoted string spanning lines as one word
+
+A multi-line `git commit -m "..."` was tokenized line by line: its first line
+has an unclosed quote, falls back to a split on spaces, and `check_stage` sees
+a word like `logs/`, `state` or `private` in the message as a path to stage
+(friction log 25 Nov 9.10, 7 Dec PR 283, 11 Dec verify-po-agent).
+`command_tokens` now joins lines while a quote is open, as bash does; a quote
+never closed falls back to the old per-line split, so it can only block more.
+
+Apply (Joey, in the repo root):  git apply tasks/guard-bash-multiline-quotes.patch
+Then:  uv run pytest tests/test_hooks.py -q
+
+--- a/tests/test_hooks.py
++++ b/tests/test_hooks.py
+@@ -246,2 +246,10 @@
+     "git commit private": "git commit private/notes.md -m wip",
++    # a multi-line message doesn't hide a real-data path staged beside it
++    "git add logs, then a multi-line commit message": (
++        'git add logs/run.jsonl && git commit -m "feat: x\n\nbody"'
++    ),
++    "a multi-line message, then git add logs": (
++        'git commit -m "feat: x\n\nbody" && git add logs/run.jsonl'
++    ),
++    "git add logs with a quote never closed": 'git add logs/run.jsonl "oops',
+     # a command inside a quoted string, as `bash -c` or `cmd /c` runs it
+@@ -313,2 +321,9 @@
+     ),
++    # a quoted message spanning lines is one word, whatever its first line names
++    "multi-line commit message naming logs/ on its first line": (
++        'git add tests/x.py && git commit -m "feat: evidence in logs/\n\nbody"'
++    ),
++    "multi-line commit message naming state on its first line": (
++        'git commit -m "fix: launchd state\n\nbody"'
++    ),
+     "heredoc commit body naming blocked commands": (
+--- a/.claude/hooks/guard_bash.py
++++ b/.claude/hooks/guard_bash.py
+@@ -223,8 +223,8 @@
+-def line_tokens(line: str) -> list[str]:
+-    """Shell words of one line, quotes respected, backslashes kept (Windows
+-    paths); `;`, `&`, `|`, `(`, `)` and backticks come out as their own tokens.
++def shell_lexer(text: str) -> shlex.shlex:
++    """A lexer for shell words: quotes respected, backslashes kept (Windows
++    paths); `;`, `&`, `|`, `(`, `)` and backticks come out as their own tokens.
+     https://docs.python.org/3.12/library/shlex.html#shlex.shlex.punctuation_chars
+     """
+-    lexer = shlex.shlex(line, posix=True, punctuation_chars="();<>|&`")
++    lexer = shlex.shlex(text, posix=True, punctuation_chars="();<>|&`")
+     lexer.whitespace_split = True
+     lexer.escape = ""
+@@ -234,5 +234,19 @@
+     lexer.commenters = ""
++    return lexer
++
++
++def quotes_closed(text: str) -> bool:
++    """True when every quote in `text` is closed."""
++    try:
++        list(shell_lexer(text))
++    except ValueError:
++        return False
++    return True
++
++
++def line_tokens(line: str) -> list[str]:
++    """Shell words of one line (a quoted string may span lines inside it)."""
+     try:
+-        return list(lexer)
++        return list(shell_lexer(line))
+     except ValueError:  # unbalanced quotes: split on separators and spaces
+         return re.sub(r"([;&|()`])", r" \1 ", line).split()
+@@ -264,20 +278,30 @@
+ def command_tokens(command: str) -> list[str]:
+     """The command's words and separators, a newline after each line.
+
+     A backslash-newline continues the line. A heredoc's body is text (a
+     commit message, say) and is skipped, unless a shell on that line reads it.
++    A quoted string spanning lines is one word, as bash reads it; a quote
++    never closed falls back to splitting each line on its own.
+     """
+     tokens: list[str] = []
+     heredoc_end = None
++    pending = ""
+     for line in CONTINUATION.sub(" ", command).splitlines():
+         if heredoc_end is not None:
+             if line.strip() == heredoc_end:
+                 heredoc_end = None
+             continue
++        line = pending + line
++        if not quotes_closed(line):
++            pending = line + "\n"
++            continue
++        pending = ""
+         words = line_tokens(line)
+         if not SHELL_WORD.search(line) and "\\<<" not in line:
+             heredoc_end = heredoc_delimiter(words)  # `\<<EOF` is a word
+         tokens += words + ["\n"]
++    for line in pending.splitlines():  # a quote never closed: the old split
++        tokens += line_tokens(line) + ["\n"]
+     return tokens
+
+
