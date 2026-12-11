@@ -106,6 +106,7 @@ Spike (read-only):   uv run po-agent spike --site test       login, filter Agent
 Screen mapping (M0): playwright-cli open --headed "<test-site URL>"   Claude opens it; YOU log in and click; Claude runs snapshot / screenshot
 Real-PO seam (laptop): uv run pytest tests/seam1 -m real_data   uses the main checkout's private/fixtures (or SEAM1_PRIVATE_DIR); skipped when absent, an error with -m real_data; never in CI
 Decide only:         uv run po-agent run --site test --decide-only
+Offline drive:       uv run scripts/verify_drive.py b1|summit|agent3|all [--out logs/verify/<name>]   each agent's offline end-to-end scenarios (real run loop, fake MySys, fake secrets; never a site), run-output lines saved under logs/ (the verify-po-agent skill)
 Real run:            uv run po-agent run --site test
 Supervised demo:     uv run po-agent demo --site test --headed [--until-check]   one PO, Enter before every write (decisions, 27 Oct 2026)
 Secrets pre-flight:  uv run po-agent preflight --site test|live [--client b1|summit|summit_variation]   secret names and ok / not set / malformed / store unavailable, never values; no login, no network; exit 2 if any is not ok (decisions, 20 Nov 2026, secrets pre-flight)

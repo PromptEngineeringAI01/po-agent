@@ -74,7 +74,7 @@ Watch for the agent's escape hatches: a code comment or doc note that justifies 
 - **Formal methods and property tests** found real bugs for her, but she calls them "not a silver bullet", one more layer (A).
 - Much of her token budget now goes on verification rather than generation (A, citing another engineer's 70% figure and agreeing with it).
 
-**In PO Agent:** `docs/screen-map.md` is our feature map; seam 2 and decide-only are our runtime verification; the PR's Testing section is the evidence. A Playwright session may only observe outside the guard (Must never 1), so "the agent drives the app" means through the guard's code paths on the test site, one run at a time.
+**In PO Agent:** `docs/screen-map.md` maps the screens and `.claude/skills/verify-po-agent/features/` the flows; the `verify-po-agent` skill drives each agent's run offline on the fake MySys (`scripts/verify_drive.py`), seam 2 and decide-only are our runtime verification by hand; the PR's Testing section is the evidence. A Playwright session may only observe outside the guard (Must never 1), so "the agent drives the app" means through the guard's code paths on the test site, one run at a time.
 
 ## 7. Skills and their evals
 

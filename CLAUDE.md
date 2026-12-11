@@ -80,4 +80,4 @@ Read the docs that match your task before changing anything:
 - Safety and real data: `SPEC.md` → Boundaries, Trial conditions, Real client data
 - Production and go-live: `SPEC.md` → Production; `docs/demo-runbook.md`; alerts on the Mac Mini: `docs/ops-runbook.md`
 - What's decided: `docs/decisions.md` (newest first); current task: `tasks/plan.md`, `tasks/todo.md`
-- Skills: `/start-task`, `/verify-pr`, and the agent-skills plugin (always the full name, e.g. `/agent-skills:build`; bare `/plan` and `/review` are built-ins).
+- Skills: `/start-task`, `/verify-pr`, `/verify-po-agent` (offline proof that a run works, and the after-the-tag checklist), and the agent-skills plugin (always the full name, e.g. `/agent-skills:build`; bare `/plan` and `/review` are built-ins).
