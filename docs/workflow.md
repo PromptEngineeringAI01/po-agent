@@ -212,7 +212,8 @@ Joey talks to one chat, the advisor. It starts each task session, relays his ans
    - When Claude makes the same kind of mistake twice: one targeted regression test plus a row in `tasks/friction-log.md`, then the correction ladder (`docs/factory-handbook.md` section 4).
 4. **Code** until `uv run scripts/check.py` prints "check: all passed", the task's tests pass and nothing under `tests/` changed since the `test:` commit. `/goal` is optional (offline code only).
    - Never `/goal` on anything that touches the test site (seam 2, decide-only, booking): no retry loops against MySys. Those runs stay one at a time, watched.
-5. **Evidence and risk.** Before review, the session writes the PR description with four sections:
+5. **Evidence and risk.** Before review, the session writes the PR description with four sections, plus a fifth for a PR with a feat or fix commit:
+   - **Task** (feat or fix PRs only; decisions, 11 Dec 2026, workflow gates): the task id from `tasks/todo.md` (e.g. `10.4`), or `none: <why>`. `scripts/verify_pr.py` FAILs a feat or fix PR without one. feat and fix commits are made only in the task's `/start-task` worktree: a commit-msg hook (`scripts/commit_place.py`) refuses them in the main checkout.
    - **Intent:** the task, the SPEC slice, and the decisions made with Joey. It opens with three to five plain-language lines for Joey: what changed and what the tests prove.
    - **What changed:** each file and why; which commits touch tests (`test:` only); anything near a Must-never rule.
    - **Risk: low, medium or high,** with one line on why. **High:** anything in `mysys/` or the booker, the guard, hooks or CI, the scripts that grade a PR (`scripts/risk.py`, `scripts/verify_pr.py`, `scripts/real_data.py`), the readers or decision engine, the address rules, all of `src/po_agent/summit/`, all of `src/po_agent/summit_variation/` (Agent 3; dormant-eligible, step 6) and `config/clients/` (company table, creators, aliases), `core/secrets.py` and `core/config.py`, the run controls (`core/controls.py`, `core/runlock.py`, `core/run.py`), the model ID or prompt, anything that writes to MySys. **Medium:** any other change under `src/` or `scripts/`. **Low:** docs, tests-only and tooling that doesn't touch a safety control. When unsure, pick the higher level. Compute it with `uv run scripts/risk.py` (highest changed file wins, warns over 400 lines); state at least that level (decisions, 19 Nov 2026, risk is computed).
@@ -262,7 +263,7 @@ Joey talks to one chat, the advisor. It starts each task session, relays his ans
    - **Normal tasks** (1.6, 1.7, 1.8, 1.9, 5.1, M2's 2.1 and 2.6): no plan mode, one prompt that runs through to the PR:
 
      ```text
-     Use the incremental-implementation and test-driven-development skills to build task <N> in tasks/todo.md (acceptance criteria in tasks/plan.md). When check passes, review by risk (Production build loop step 6; medium = one read-only review sub-agent with the code-review-and-quality skill), fix the must-fixes once, tick <N>, push and open the PR with the Intent, What changed, Risk and Testing sections (Production build loop step 5). Then stop; don't merge.
+     Use the incremental-implementation and test-driven-development skills to build task <N> in tasks/todo.md (acceptance criteria in tasks/plan.md). When check passes, review by risk (Production build loop step 6; medium = one read-only review sub-agent with the code-review-and-quality skill), fix the must-fixes once, tick <N>, push and open the PR with the Task (feat or fix PRs), Intent, What changed, Risk and Testing sections (Production build loop step 5). Then stop; don't merge.
      ```
 
    - **Review-stop tasks** (1.4, M3: 3.1–3.6, M4: 4.1–4.5, 5.2; M2's 2.2–2.5 stop inside the auto run; all done, and the test review stop was dropped on 5 Nov 2026, lighter process): press **Shift+Tab** to turn plan mode on, then:
@@ -306,7 +307,7 @@ Joey talks to one chat, the advisor. It starts each task session, relays his ans
 8. **Push and open the PR.** If `main` has moved since you branched, Claude merges it in first:
 
    ```text
-   Tick the task in tasks/todo.md. Merge origin/main into this branch if it has moved, resolve any conflicts and re-run uv run scripts/check.py. Then push this branch and open a PR with the Intent, What changed, Risk and Testing sections from docs/workflow.md (Production build loop step 5): the SPEC.md slice, why each file changed, which commits touch tests (they must be test: commits only), anything near a CLAUDE.md must-never rule, the risk level with its reason, and the check output.
+   Tick the task in tasks/todo.md. Merge origin/main into this branch if it has moved, resolve any conflicts and re-run uv run scripts/check.py. Then push this branch and open a PR with the Task (feat or fix PRs), Intent, What changed, Risk and Testing sections from docs/workflow.md (Production build loop step 5): the SPEC.md slice, why each file changed, which commits touch tests (they must be test: commits only), anything near a CLAUDE.md must-never rule, the risk level with its reason, and the check output.
    ```
 
 9. **Merge** (the advisor, with `gh pr merge <n> --merge --match-head-commit <sha>`, after `/verify-pr`; or you, by hand): open the PR → once CI exists (task 1.3), wait for the green **check** → read the Risk and Testing sections and skim **Files changed** for: no secret or real data, no live host (`prompt.mysys.com.au`), tests changed only in `test:` commits, files within the task → **Create a merge commit** (not squash).
