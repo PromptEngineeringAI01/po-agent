@@ -110,3 +110,24 @@ def test_feat_in_a_worktree_on_main_is_refused(repo):
 )
 def test_other_commits_pass_anywhere(repo, message):
     assert run(repo, message) == (0, "")
+
+
+def test_a_message_file_not_in_utf8_is_still_read(repo):
+    # PowerShell 5 may save `git commit -F` files in the ANSI code page.
+    msg = repo.parent / "MSG"
+    msg.write_bytes("docs: 中文說明\n".encode("cp950"))
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT), str(msg)],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        env=git_env(),
+    )
+    assert (result.returncode, result.stdout + result.stderr) == (0, "")
+
+
+def test_a_bom_does_not_hide_a_feat_subject(repo):
+    code, out = run(repo, "\ufefffeat: x")
+    assert code == 1
+    assert REFUSED in out
