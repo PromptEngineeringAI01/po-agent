@@ -22,7 +22,9 @@ finding:
   risk.py's; a Risk that says "high, dormant" on a PR that changes a path
   that is never dormant (docs/workflow.md step 6: anything under `src/`,
   `scripts/` or `config/`, or any other high file, except Agent 3's
-  `src/po_agent/summit_variation/`).
+  `src/po_agent/summit_variation/`); a PR with a feat or fix commit whose
+  body has no Task section naming a task from the branch's tasks/todo.md
+  (its `**<id>**`) or `none: <why>` (decisions, 11 Dec 2026, workflow gates).
 - WARN: `uv.lock` or `pyproject.toml` changed (the PR must say Joey approved
   the dependency); no PR body given.
 - REVIEW: a safety-sensitive file changed (the LLM reads its diff), or more
@@ -267,6 +269,49 @@ def body_findings(body: str, computed: str, paths: Iterable[str] = ()) -> list[s
     return findings
 
 
+# Rule 7 (decisions, 11 Dec 2026, workflow gates): a feat or fix PR names the
+# task it builds, so a fresh advisor can't ship feature work off the plan.
+FEATURE = re.compile(r"(feat|fix)(\([^)]*\))?!?:")
+TODO_ID = re.compile(r"^\s*- \[[ xX]\] \*\*(.+?)\*\*", re.MULTILINE)
+NONE_WHY = re.compile(r"none\s*:\s*\S", re.IGNORECASE)
+NO_TASK = (
+    "FAIL: a feat or fix PR names no task: add a Task section with a task"
+    " from tasks/todo.md, or 'none: <why>'"
+)
+WRONG_TASK = (
+    "FAIL: the Task section names no task from tasks/todo.md (or 'none: <why>')"
+)
+
+
+def task_findings(body: str, subjects: Iterable[str], todo: str) -> list[str]:
+    """Rule 7: with a feat or fix commit, a Task section that names an id from
+    `todo` (as a whole word) or says `none: <why>`."""
+    if not any(FEATURE.match(subject) for subject in subjects):
+        return []
+    found = sections(body)
+    if "task" not in found:
+        return [NO_TASK]
+    text = found["task"].strip()
+    if NONE_WHY.match(text):
+        return []
+    for task_id in TODO_ID.findall(todo):
+        if re.search(rf"(?<![\w.]){re.escape(task_id)}(?![\w.])", text):
+            return []
+    return [WRONG_TASK]
+
+
+def branch_subjects(ref: str) -> list[str]:
+    return git("log", "--no-merges", "--format=%s", f"origin/main..{ref}").splitlines()
+
+
+def branch_todo(ref: str) -> str:
+    """The branch's own tasks/todo.md, so a task it adds counts; "" if none."""
+    try:
+        return git("show", f"{ref}:tasks/todo.md")
+    except ToolError:
+        return ""
+
+
 def read_body(args: argparse.Namespace) -> str | None:
     if args.body_file:
         return Path(args.body_file).read_text(encoding="utf-8")
@@ -300,6 +345,7 @@ def verify(ref: str, body: str | None) -> list[str]:
         findings.append("WARN: PR body not checked (give --pr or --body-file)")
     else:
         findings += body_findings(body, risk.assess(paths), paths)
+        findings += task_findings(body, branch_subjects(ref), branch_todo(ref))
     return findings + file_findings(paths, lines)
 
 

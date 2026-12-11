@@ -231,13 +231,35 @@ def test_startup(adv, tmp_path, capsys):
     assert run(adv, ["startup"], tmp_path, runner=fake) == 0
     out = capsys.readouterr().out
     lines = out.splitlines()
-    assert len(lines) <= 40
+    # The workflow block comes first, on its own, outside the 40-line cap.
+    assert lines[: len(adv.WORKFLOW)] == list(adv.WORKFLOW)
+    assert len(lines) <= 40 + len(adv.WORKFLOW)
     assert "- **Next:** (1) one" in lines
     assert "- line 3" in lines and "- line 7" in lines and "- line 2" not in lines
     assert "#290 0123456789ab feat: advisor script" in lines
     assert "open alerts: 3 (b1 MORE_PAGES 2, summit HOLD_LOST 1)" in lines
     issue_calls = [c for c in fake.calls if "issue" in c]
     assert all("open" in c for c in issue_calls)
+
+
+def test_startup_names_the_workflow_skills(adv):
+    # A fresh advisor sees which skill each step uses before anything else
+    # (decisions, 11 Dec 2026, workflow gates: the advisor's map).
+    text = "\n".join(adv.WORKFLOW)
+    assert adv.WORKFLOW[0].startswith("== workflow")
+    for name in (
+        "/start-task",
+        "test-driven-development",
+        "/quick-check",
+        "scripts/check.py",
+        "/verify-po-agent",
+        "code-review-and-quality",
+        "pr-reviewer",
+        "/verify-pr",
+        "Task",
+    ):
+        assert name in text
+    assert len(adv.WORKFLOW) <= 9
 
 
 def test_startup_says_when_gh_fails(adv, tmp_path, capsys):

@@ -10,8 +10,10 @@ context. Every subcommand prints at most 40 plain lines (`verify`: 9).
   continuation lines); a missing label is an error, `--add` appends a new one.
 - `log "<text>"`: append `- <YYYY-MM-DD HH:MM AWST> text` to
   `private/advisor/log.md`.
-- `startup`: open PRs (number, head sha 12, title), open `po-agent-alert`
-  issues counted by client and type, the state, the last 5 log lines.
+- `startup`: first the workflow map (`WORKFLOW`: which skill each build-loop
+  step uses, outside the 40-line cap; decisions, 11 Dec 2026, workflow gates),
+  then open PRs (number, head sha 12, title), open `po-agent-alert` issues
+  counted by client and type, the state, the last 5 log lines.
 - `alerts --since <ISO, or HH:MM [AWST] today>`: alert issues created since:
   number, client, type, state, time.
 - `alerts-watch`: endless, for the advisor's Monitor. Seeds the issues seen
@@ -60,6 +62,19 @@ ROOT = SCRIPTS.parent
 LAPTOP_REPO = r"C:\Users\JoeyWu\po-agent"
 
 MAX_LINES = 40
+# docs/workflow.md's build loop, step -> skill, for a fresh advisor.
+WORKFLOW = (
+    "== workflow (docs/workflow.md; feat/fix only in a task worktree) ==",
+    "plan: grilling -> /agent-skills:spec, /agent-skills:plan"
+    " -> doubt-driven-development",
+    "task: /start-task <N> (linked session, own worktree and branch)",
+    "build: incremental-implementation + test-driven-development;"
+    " diagnosing-bugs; /quick-check",
+    "gate: uv run scripts/check.py; a run's behaviour: /verify-po-agent",
+    "review: low none; medium code-review-and-quality sub-agent; high pr-reviewer",
+    "merge: /verify-pr <n> in a sub-agent; a feat/fix PR names its Task",
+    "release: Joey moves production; /verify-po-agent after-the-tag checklist",
+)
 WATCH_EVERY_S = 60
 FAILS_TO_SAY = 5  # failed polls in a row before the watch says so (once)
 CHECK_POLL_S = 30
@@ -347,6 +362,7 @@ def watch(
 
 
 def cmd_startup(runner: Runner, state_dir: Path) -> int:
+    emit(WORKFLOW)
     lines: list[str] = []
     prs = gh_json(
         runner,

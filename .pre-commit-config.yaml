@@ -1,6 +1,10 @@
 # Runs on every commit, including Joey's own. Install once per clone:
 #   uv run pre-commit install
 # Docs: https://pre-commit.com/ and https://github.com/gitleaks/gitleaks#pre-commit
+# commit-msg runs scripts/commit_place.py; every other hook stays at
+# pre-commit (decisions, 11 Dec 2026, workflow gates).
+default_install_hook_types: [pre-commit, commit-msg]
+default_stages: [pre-commit]
 repos:
   # Secret scan of the staged changes, with .gitleaks.toml (found in the repo root).
   # pre-commit downloads Go to build it the first time if Go isn't installed.
@@ -37,3 +41,11 @@ repos:
         language: unsupported
         pass_filenames: false
         always_run: true
+      # A feat or fix commit only in a /start-task worktree on its own branch,
+      # never in the main checkout (decisions, 11 Dec 2026, workflow gates).
+      # pre-commit passes the message file.
+      - id: commit-place
+        name: feat/fix commits only in a task worktree (scripts/commit_place.py)
+        entry: uv run scripts/commit_place.py
+        language: unsupported
+        stages: [commit-msg]
