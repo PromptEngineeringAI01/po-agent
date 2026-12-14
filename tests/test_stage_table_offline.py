@@ -117,6 +117,7 @@ def fake_project(
     *,
     header_cells: str = "th",
     names: dict[str, str] | None = None,
+    late_ms: int = 0,
 ) -> str:
     """The project window with one header and details row per task in
     `stages` (task number -> its Stage Table rows as (Stage, Completed By);
@@ -135,7 +136,9 @@ def fake_project(
     tabs = "".join(
         f'<button onclick="openTab(&quot;{t}&quot;)">{t}</button>' for t in TABS
     )
-    data = json.dumps({"stages": stages, "columns": COLUMNS, "cell": header_cells})
+    data = json.dumps(
+        {"stages": stages, "columns": COLUMNS, "cell": header_cells, "late": late_ms}
+    )
     return f"""
 <div id="project"><div>
   <h3 id="heading">{PLN} Fake Company Lot 1 Fake Street</h3>
@@ -169,9 +172,11 @@ function openTab(name) {{
       '<tr><td>' + stage + '</td><td>PLN_{PLN[4:]}</td><td>' + current.toUpperCase() + '</td><td>Fake Company</td>'
       + '<td>Fake Engineer</td><td>2</td><td>Complete</td><td>Certification Passed</td><td>Fake Sales</td>'
       + '<td>01/12/2026</td><td>02/12/2026</td><td>' + by + '</td></tr>').join('');
+    const first = FAKE.late ? '' : body;
     byId('tab_content').innerHTML = cell === 'th'
-      ? '<table><thead>' + head + '</thead><tbody>' + body + '</tbody></table>'
-      : '<table><tbody>' + head + body + '</tbody></table>';
+      ? '<table><thead>' + head + '</thead><tbody id="stage_rows">' + first + '</tbody></table>'
+      : '<table><tbody id="stage_rows">' + head + first + '</tbody></table>';
+    if (FAKE.late) setTimeout(() => byId('stage_rows').insertAdjacentHTML('beforeend', body), FAKE.late);
   }}, 300);
 }}
 function chosen(value) {{
@@ -257,6 +262,18 @@ def test_the_certify_analysis_row_s_completed_by_is_read(
 
 def test_a_header_row_of_td_cells_is_read_as_well(page, guard):
     got = read(page, guard, (RA,), {"tsk_300002": LALJI}, header_cells="td")
+
+    assert got == (StageCertifier(task_no="tsk_300002", completed_by="Lalji Valani"),)
+
+
+def test_a_stage_table_showing_its_header_and_no_stage_row_is_not_read(page, guard):
+    # Not "no Certify Analysis row": its rows may not have rendered yet
+    # (PR review, 14 Dec 2026), so nothing names the person.
+    assert read(page, guard, (RA,), {"tsk_300002": []}) == ()
+
+
+def test_stage_rows_shown_after_the_header_are_waited_for(page, guard):
+    got = read(page, guard, (RA,), {"tsk_300002": LALJI}, late_ms=1500)
 
     assert got == (StageCertifier(task_no="tsk_300002", completed_by="Lalji Valani"),)
 
