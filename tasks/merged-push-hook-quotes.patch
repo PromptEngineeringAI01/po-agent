@@ -16,14 +16,24 @@ current branch (a hole), and on a broken-quote line a quoted refspec was
 asked about with its quotes. Where a number before a redirection could be a
 refspec, the current branch is checked too. Unknown still blocks.
 
+PR 327 review: read line by line, a `cd '<path>'` inside a multi-line message
+looked like a real one, so the hook could check another folder. The command
+is now read twice, line by line and with lines joined while a quote is open
+(as bash reads it), and every push either reading finds is checked, so it is
+never looser than either (a quote in a comment can fool the joined reading).
+Also: `>|` is a redirection, a quoted `~` folder is unknown, and `git "push"`
+on a broken-quote line is still a push.
+
 Apply (Joey, in the repo root):  git apply tasks/merged-push-hook-quotes.patch
 Then:  uv run pytest tests/test_hooks.py -q -k merged_push
+If v1 of this patch is applied in your checkout, undo it first:
+  git checkout -- .claude/hooks/guard_merged_push.py tests/test_hooks.py
 
 diff --git a/tests/test_hooks.py b/tests/test_hooks.py
-index 4b54cd7..449ad0f 100644
+index 4b54cd7..c801729 100644
 --- a/tests/test_hooks.py
 +++ b/tests/test_hooks.py
-@@ -1065,6 +1065,126 @@ def test_merged_push_sees_a_push_word_split_by_quotes(command, fakes, tmp_path):
+@@ -1065,6 +1065,188 @@ def test_merged_push_sees_a_push_word_split_by_quotes(command, fakes, tmp_path):
      assert fakes.gh_branches() == ["claude/merged-task"]
  
  
@@ -91,19 +101,70 @@ index 4b54cd7..449ad0f 100644
 +
 +
 +@pytest.mark.parametrize(
-+    "command",
++    ("command", "reason"),
 +    (
-+        'cd "x"y && git commit -m "a\nb" && git push',
-+        'git -C "x"y commit -m "a\nb" && git -C "x"y push',
-+        'git commit -m "a\nb" && git push origin "claude/x"y',
++        ('cd "x"y && git commit -m "a\nb" && git push', "a cd it can't follow"),
++        (
++            'git -C "x"y commit -m "a\nb" && git -C "x"y push',
++            "a cd it can't follow",
++        ),
++        (
++            'git commit -m "a\nb" && git push origin "claude/x"y',
++            "a quote it can't read",
++        ),
++        # bash doesn't expand a quoted `~`
++        ('cd "~/xy" && git commit -m "a\nb" && git push', "a cd it can't follow"),
 +    ),
 +)
-+def test_merged_push_blocks_a_quote_it_cannot_read(command, fakes, tmp_path):
++def test_merged_push_blocks_a_quote_it_cannot_read(command, reason, fakes, tmp_path):
 +    here = repo_on("claude/open-task", tmp_path / "here")
 +    repo_on("claude/open-task", here / "xy")
++    result = fakes.run(bash(command, cwd=here), home=here)
++    assert_blocked(result, MERGED_PUSH)
++    assert reason in result.stderr
++
++
++# Read line by line, a line of a multi-line message is split on spaces, so a
++# `cd` in the message looks real; read with lines joined, a quote in a
++# comment can hide a push. The pushes of both readings are checked (PR 327
++# review).
++
++
++def test_merged_push_a_cd_in_a_multiline_message_is_not_followed_alone(fakes, tmp_path):
++    here = repo_on("claude/merged-task", tmp_path / "here")
++    other = repo_on("claude/open-task", tmp_path / "other")
++    fakes.merged("claude/merged-task")
++    posix = str(other.resolve()).replace(os.sep, "/")
++    command = f"git commit -m \"fix: x; cd '{posix}' now\nbody\" && git push"
 +    result = fakes.run(bash(command, cwd=here))
 +    assert_blocked(result, MERGED_PUSH)
-+    assert MERGED_MESSAGE not in result.stderr
++    assert MERGED_MESSAGE in result.stderr
++
++
++def test_merged_push_a_quote_in_a_comment_does_not_hide_a_push(fakes, tmp_path):
++    here = repo_on("claude/merged-task", tmp_path / "here")
++    fakes.merged("claude/merged-task")
++    command = "true  # it's the fix\ngit push\ntrue  # don't stop"
++    result = fakes.run(bash(command, cwd=here))
++    assert_blocked(result, MERGED_PUSH)
++    assert MERGED_MESSAGE in result.stderr
++
++
++@pytest.mark.parametrize(
++    "command",
++    (
++        'git commit -m "a\nb" && git "push"',
++        'git commit -m "a\nb" && "git" push',
++    ),
++)
++def test_merged_push_sees_a_quoted_push_beside_a_multiline_quote(
++    command, fakes, tmp_path
++):
++    here = repo_on("claude/merged-task", tmp_path / "here")
++    fakes.merged("claude/merged-task")
++    result = fakes.run(bash(command, cwd=here))
++    assert_blocked(result, MERGED_PUSH)
++    assert MERGED_MESSAGE in result.stderr
 +
 +
 +# A redirection (`2>&1`, `>log`) is not a refspec: `git push origin 2>&1`
@@ -120,6 +181,9 @@ index 4b54cd7..449ad0f 100644
 +        "git push origin 2>/dev/null",
 +        "git push origin &>push.log",
 +        "git push origin 2> err.txt",
++        "git push origin >| push.log",
++        # the same `2` glued once and spaced once: `2` and HEAD both checked
++        "git push origin 2>&1; git push origin 2 >&1",
 +        f"{MULTILINE_COMMIT} && git push origin 2>&1 | tail -2",
 +        f"{MULTILINE_COMMIT} && git push origin >push.log",
 +    ),
@@ -138,6 +202,14 @@ index 4b54cd7..449ad0f 100644
 +    command = "git push -u origin HEAD:claude/next-task 2>&1 | tail -2"
 +    assert_allowed(fakes.run(bash(command, cwd=here)))
 +    assert fakes.gh_branches() == ["claude/next-task"]
++
++
++def test_merged_push_a_number_spaced_from_a_redirection_is_a_refspec(fakes, tmp_path):
++    # `git push origin 5 >log` pushes branch 5, as bash reads it.
++    here = repo_on("claude/merged-task", tmp_path / "here")
++    fakes.merged("claude/merged-task")
++    assert_allowed(fakes.run(bash("git push origin 5 >push.log", cwd=here)))
++    assert fakes.gh_branches() == ["5"]
 +
 +
 +def test_merged_push_names_a_folder_that_is_not_there(fakes, repo):
@@ -178,13 +250,13 @@ diff --git a/.claude/hooks/guard_merged_push.py b/.claude/hooks/guard_merged_pus
 +QUOTES = "\"'"
 +# A redirection word: `>`, `2>`, `>&`, `&>`, `>>`, `<`, its target maybe glued
 +# on (`>log`). guard_bash's parser splits `2>&1` into `2`, `>&`, `1`.
-+REDIRECT = re.compile(r"(\d*)&?[<>]+&?")
++REDIRECT = re.compile(r"(\d*)&?[<>]+[&|]?")
 +# Where a shell word starts: the line's start, a space or a separator.
 +WORD_START = r"(?<![^\s;&|()])"
  GIT_BASH_DRIVE = re.compile(r"/([A-Za-z])(?=/|$)")
  # git push options that take the next word as their value.
  PUSH_VALUE_OPTIONS = {"-o", "--push-option", "--repo", "--receive-pack", "--exec"}
-@@ -64,9 +77,24 @@ def load_guard_bash() -> ModuleType:
+@@ -64,9 +77,32 @@ def load_guard_bash() -> ModuleType:
      return module
  
  
@@ -200,7 +272,15 @@ diff --git a/.claude/hooks/guard_merged_push.py b/.claude/hooks/guard_merged_pus
 +        return word
 +    if len(word) >= 2 and word[0] == word[-1] and word[0] in QUOTES:
 +        word = word[1:-1]
++        if word.startswith("~"):
++            return None  # bash doesn't expand a quoted `~`
 +    return None if any(quote in word for quote in QUOTES) else str(word)
++
++
++def plain(word: str) -> str:
++    """`word` without quotes or backslashes: `git "pu"sh` and `git pu\\sh`
++    push too. Only for spotting git and push, where it can only see more."""
++    return re.sub(r"[\"'\\\\]", "", word)
 +
 +
 +def folder_of(gb: ModuleType, base: Path | None, arg: str) -> Path | None:
@@ -211,7 +291,7 @@ diff --git a/.claude/hooks/guard_merged_push.py b/.claude/hooks/guard_merged_pus
          return None  # `cd -`, or a folder the shell expands
      if arg.startswith("~"):
          return Path(arg).expanduser()
-@@ -76,10 +104,44 @@ def folder_of(base: Path | None, arg: str) -> Path | None:
+@@ -76,10 +112,44 @@ def folder_of(base: Path | None, arg: str) -> Path | None:
      return base / arg
  
  
@@ -258,7 +338,7 @@ diff --git a/.claude/hooks/guard_merged_push.py b/.claude/hooks/guard_merged_pus
          if skip:
              skip = False
          elif arg in PUSH_VALUE_OPTIONS:
-@@ -94,6 +156,8 @@ def pushed_branches(args: list[str]) -> set[str | None]:
+@@ -94,61 +164,114 @@ def pushed_branches(args: list[str]) -> set[str | None]:
          source, _, dest = refspec.removeprefix("+").partition(":")
          target = (dest or source).removeprefix("refs/heads/")
          branches.add(CURRENT if target in ("", "HEAD", "@") else target)
@@ -267,7 +347,34 @@ diff --git a/.claude/hooks/guard_merged_push.py b/.claude/hooks/guard_merged_pus
      return branches or {CURRENT}
  
  
-@@ -108,7 +172,7 @@ def pushes(
++def all_pushes(
++    gb: ModuleType, command: str, folder: Path
++) -> list[tuple[Path | None, str | None]]:
++    """The pushes read line by line and read with lines joined, each once.
++
++    Read line by line, a line of a multi-line quote is split on spaces, so a
++    `cd` in a commit message looks like a real one; read joined, a quote in
++    a comment can hide a push (the parser doesn't skip comments). Checking
++    the pushes of both readings is never looser than either.
++    """
++    found = pushes(gb, command, folder) + pushes(gb, command, folder, joined=True)
++    return list(dict.fromkeys(found))
++
++
+ def pushes(
+-    gb: ModuleType, command: str, folder: Path | None, depth: int = 0
++    gb: ModuleType,
++    command: str,
++    folder: Path | None,
++    depth: int = 0,
++    joined: bool = False,
+ ) -> list[tuple[Path | None, str | None]]:
+     """(folder, branch) for each push in `command`, a `cd` before it followed."""
+     found = []
+-    for line, words in code_words(gb, command):
++    for line, words in code_words(gb, command, joined):
+         words = gb.unwrap(words)
+         if not words:
              continue
          if gb.program(words[0]) == "cd":
              targets = [w for w in words[1:] if not w.startswith("-") or w == "-"]
@@ -276,7 +383,14 @@ diff --git a/.claude/hooks/guard_merged_push.py b/.claude/hooks/guard_merged_pus
              continue
          inner = gb.nested_command(words)
          if inner is not None:
-@@ -121,7 +185,8 @@ def pushes(
+             if depth >= gb.MAX_DEPTH:
+                 raise Blocked("too deeply nested to check")
+-            found += pushes(gb, inner, folder, depth + 1)
++            found += pushes(gb, inner, folder, depth + 1, joined)
+             continue
+-        if gb.program(words[0]) != "git":
++        if gb.program(plain(words[0])) != "git":
+             continue
          here, i = folder, 1
          while i < len(words) and words[i].startswith("-"):
              if words[i] == "-C":
@@ -284,9 +398,11 @@ diff --git a/.claude/hooks/guard_merged_push.py b/.claude/hooks/guard_merged_pus
 +                value = words[i + 1] if i + 1 < len(words) else None
 +                here = folder_of(gb, here, value) if value is not None else None
              i += 2 if words[i] in ("-C", "-c") else 1
-         # `git pu\sh` is a push too: the shell drops the backslash.
-         if i >= len(words) or words[i].replace("\\", "") != "push":
-@@ -130,7 +195,7 @@ def pushes(
+-        # `git pu\sh` is a push too: the shell drops the backslash.
+-        if i >= len(words) or words[i].replace("\\", "") != "push":
++        if i >= len(words) or plain(words[i]) != "push":
+             continue
+         if "`" in line:
              # The parser splits a backtick off as a separator, so its
              # expansion would look like no refspec at all.
              raise Blocked("a push on a line with backticks")
@@ -295,7 +411,68 @@ diff --git a/.claude/hooks/guard_merged_push.py b/.claude/hooks/guard_merged_pus
          found += [(here, branch) for branch in branches]
      return found
  
-@@ -175,6 +240,8 @@ def run(tool: str, args: list[str], folder: Path) -> str:
+ 
+-def code_words(gb: ModuleType, command: str):
+-    """(line, words) for each simple command, line by line, skipping a
+-    heredoc's body as guard_bash.simple_commands does."""
+-    heredoc_end = None
+-    for line in gb.CONTINUATION.sub(" ", command).splitlines():
++def code_words(gb: ModuleType, command: str, joined: bool = False):
++    """(line, words) for each simple command, skipping a heredoc's body.
++
++    Line by line, or `joined`: lines joined while a quote is open across
++    them, as bash reads them (a quote that never closes: line by line).
++    """
++    lines = gb.CONTINUATION.sub(" ", command).splitlines()
++    heredoc_end, i = None, 0
++    while i < len(lines):
++        line, i = lines[i], i + 1
+         if heredoc_end is not None:
+             if line.strip() == heredoc_end:
+                 heredoc_end = None
+             continue
+-        start = gb.HEREDOC.search(line)
+-        if start and not gb.SHELL_WORD.search(line):
+-            heredoc_end = start.group(1)
+-        for words in gb.simple_commands(line):
+-            yield line, words
++        if not joined:
++            start = gb.HEREDOC.search(line)
++            if start and not gb.SHELL_WORD.search(line):
++                heredoc_end = start.group(1)
++            for words in gb.simple_commands(line):
++                yield line, words
++            continue
++        text, tokens, end = line, gb.line_tokens(line), i
++        while quote_open(gb, tokens) and end < len(lines):
++            text, end = f"{text}\n{lines[end]}", end + 1
++            tokens = gb.line_tokens(text)
++        if quote_open(gb, tokens):  # never closes: this line alone
++            tokens = gb.line_tokens(line)
++        else:
++            line, i = text, end
++        if not gb.SHELL_WORD.search(line) and "\\<<" not in line:
++            heredoc_end = gb.heredoc_delimiter(tokens)
++        yield from ((line, words) for words in split_commands(gb, tokens))
++
++
++def quote_open(gb: ModuleType, tokens: list[str]) -> bool:
++    return any(isinstance(token, gb.SplitWord) for token in tokens)
++
++
++def split_commands(gb: ModuleType, tokens: list[str]) -> list[list[str]]:
++    """The simple commands in one line's tokens."""
++    found: list[list[str]] = [[]]
++    for token in tokens:
++        if gb.is_separator(token):
++            found.append([])
++        else:
++            found[-1].append(token)
++    return [words for words in found if words]
+ 
+ 
+ def run(tool: str, args: list[str], folder: Path) -> str:
+@@ -175,6 +298,8 @@ def run(tool: str, args: list[str], folder: Path) -> str:
  def check_push(folder: Path | None, branch: str | None) -> None:
      if folder is None:
          raise Blocked("a cd it can't follow")
@@ -304,3 +481,12 @@ diff --git a/.claude/hooks/guard_merged_push.py b/.claude/hooks/guard_merged_pus
      if branch is CURRENT:
          branch = run("git", ["rev-parse", "--abbrev-ref", "HEAD"], folder)
          if not branch or branch == "HEAD":
+@@ -201,7 +326,7 @@ def main() -> None:
+         if not isinstance(command, str):
+             raise TypeError("tool_input.command is not text")
+         cwd = Path(payload.get("cwd") or ".")
+-        for folder, branch in pushes(load_guard_bash(), command, cwd):
++        for folder, branch in all_pushes(load_guard_bash(), command, cwd):
+             check_push(folder, branch)
+     except Blocked as exc:
+         block(str(exc), merged=exc.merged)
