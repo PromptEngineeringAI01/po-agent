@@ -425,6 +425,11 @@ def serve(browser: Browser, tmp_path: Path) -> Iterator:
         contexts.append(context)
         page = context.new_page()
         page.set_default_timeout(2000)
+        # As the booker's `serve` (decisions, 11 Dec 2026, flaky booker
+        # test): under load a fresh context's first goto of the local fake
+        # can take over 2 s, so navigation gets the real 15 s load wait;
+        # every other wait stays short.
+        page.set_default_navigation_timeout(15_000)
         return page, (home.as_uri(), "fake-user", "fake-password")
 
     yield open_page
