@@ -66,6 +66,13 @@ Source of truth for decisions behind `docs/intent.md`, `SPEC.md` (MVP) and `docs
 
 After `tasks/plan.md` is approved (the freeze point), add a dated entry here for every change to what the agent does in MySys or prints in its run output, and for anything that loosens a safety control, in the same commit as the `SPEC.md` changes (`tasks/plan.md` only when a task's plan changes; 5 Nov 2026). Tightening a dev-tooling rule needs only a clear commit message (24 Oct 2026, below).
 
+## 14 Dec 2026 - Context handover: plan at 50%, wrap-up may run to 70% (Joey: "好，照這樣改", in the advisor chat; process only; the agent's behaviour is unchanged)
+
+- **Before:** any session over 50% context stopped at a clean point, wrote a handover note, pushed, and a fresh session continued (Joey, 2 Dec 2026).
+- **Now:** 50% is where a session starts planning its handover. If what is left is only wrap-up (PR body, the high-risk review request, review triage and fixes, verify_pr, opening the PR, fixes the advisor relays from /verify-pr), it may continue up to 70%, then hand over. If new work is still ahead (new code, new tests, a scope change), it hands over at 50% as before. Applies to task sessions and the advisor.
+- **Why:** quality fades gradually with context length, with no cliff at 50%, while each handover costs 10-20 minutes and loses detail.
+- **Where:** `/start-task`'s brief (Context paragraph) and its "Context check, every report" line; `docs/workflow.md` -> When to clear context and When something goes sideways.
+
 ## 14 Dec 2026 - Booking page tests' waits: 10 s for the page and the MySys waits in the three booking files (advisor task; tests only; the agent's behaviour is unchanged; loosens no assertion)
 
 - **Where the 2 s came from:** test-side only. Each booking file's fixture set `page.set_default_timeout(2000)` (every click, fill and untimed read), and conftest's `short_waits` set `wait.LOAD_TIMEOUT_MS`, `LINK_TIMEOUT_MS` and `SEARCH_TIMEOUT_MS` to `SHORT_LOAD_MS` (2 s) for the read-backs, the settled reads and the project search. In `src/` the waits are 15 s or 60 s (`mysys/wait.py`); the one 2 s there is the guard's `HANDLE_TIMEOUT_MS`, not touched (Must never 1, and the guard is Joey's).
