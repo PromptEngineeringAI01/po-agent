@@ -136,6 +136,16 @@ class VariationSubRow(Frozen):
     task_creator: str
 
 
+class StageCertifier(Frozen):
+    """A target task's Stage Table read at Agent 3's peek (Joey, 14 Dec
+    2026; screen-map row 19): the Completed By of its "Certify Analysis"
+    row, whitespace collapsed; "" when it has no such row or the cell is
+    blank."""
+
+    task_no: str = Field(pattern=r"^tsk_[0-9]+$")
+    completed_by: str
+
+
 class TaskWithVariations(ProjectTask):
     """A top-level task as Agent 3 reads it (SPEC.md -> Agent 3, Decision
     checks, V1, V2; task 10.6): its details row's Owner (empty: unknown),
@@ -168,6 +178,10 @@ class MySysLookup(Frozen):
     # `mysys.tasks.tasks_with_variations`), which its decision judges (10.7);
     # empty for B1 and Summit, and for Agent 3 until its peek fills it (10.9).
     variation_tasks: tuple[TaskWithVariations, ...] = ()
+    # Agent 3's peek: each target task's Certify Analysis person, read from
+    # its Stage Table (`mysys.stage_table`); a target task not here was not
+    # read. Empty for B1 and Summit.
+    certified_by: tuple[StageCertifier, ...] = ()
 
     @model_validator(mode="before")
     @classmethod

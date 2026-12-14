@@ -52,7 +52,7 @@ from typing import NoReturn
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import FilePayload, Locator, Page
 
-from po_agent.core.client import JobProceed
+from po_agent.core.client import JobProceed, VariationTarget
 from po_agent.core.controls import Controls, KillSwitch
 from po_agent.core.errors import (
     AccuracyBreach,
@@ -67,7 +67,13 @@ from po_agent.core.models import VariationSubRow as SubRow
 from po_agent.core.runlog import RunLog
 from po_agent.mysys import booking, driver, wait
 from po_agent.mysys import tasks as task_table
-from po_agent.mysys.guard import STAGE_OWNER_BINDING, ActionGuard, Refused
+from po_agent.mysys.guard import (
+    LABEL_TARGETS,
+    STAGE_OWNER_BINDING,
+    STAGE_OWNER_DEFAULTS,
+    ActionGuard,
+    Refused,
+)
 
 NEW_VARIATION = "New Variation"
 SAME_AS_PROJECT = "Same as Project"
@@ -78,6 +84,10 @@ DETAIL_FIELDS = ("po_number", "notes", "documents")  # V2's detail read-back
 CLIENT_DOCUMENTS = "Client Documents"  # the detail's block V2 reads (row 37)
 # Case c's one target: only then is Note B Solved (decisions, 9 Dec 2026).
 SITE_CLASSIFICATION = "Site Classification & Footing Details"
+# V3's Assign Stage Owner dialog (row 39), Summit Homes Display only.
+ASSIGN_STAGE = re.compile(r"^Assign Stage Owner for Stage: ")
+STAGE_USERS = LABEL_TARGETS["select_stage_owner"]  # ("Assign Stage to", select)
+STAGE_POOL = "--- Select Pool ---"
 _shows = driver._shows
 _field = driver.field_by_label
 
@@ -122,8 +132,7 @@ def book(
     for target in proceed.targets:
         variation(
             proceed,
-            target.task,
-            target.stage_owner,
+            target,
             guard=guard,
             page=page,
             login=login,
@@ -153,8 +162,7 @@ def _note_b_known(proceed: JobProceed, names: Sequence[str], user: str) -> bool:
 
 def variation(
     proceed: JobProceed,
-    task: TaskWithVariations,
-    stage_owner: str,
+    target: VariationTarget,
     *,
     guard: ActionGuard,
     page: Page,
@@ -166,10 +174,12 @@ def variation(
     state: VariationState,
     log: RunLog | None = None,
 ) -> str:
-    """V1-V3 on one target `task` (as the peek read it); returns the new
-    Variation's number. `stage_owner`: the owner V3 expects to read on the
-    new Variation; another is recorded in `state.owner_mismatches`, never
-    changed."""
+    """V1-V3 on one `target` (its task as the peek read it); returns the new
+    Variation's number. V3 by its `owner_step`: "check", the owner read and
+    another recorded in `state.owner_mismatches`, never changed; "assign",
+    the owner set (Summit Homes Display); "alert", nothing pressed or read,
+    the task recorded in `state.owner_mismatches`."""
+    task, stage_owner = target.task, target.stage_owner
     note_id = proceed.note_id
     step = "V1"
     try:
@@ -226,11 +236,16 @@ def variation(
         _flush(log, note_id, step)
         step = "V3"
         controls.before_variation(note_id, step, submitted=True)
-        shown = read_stage_owner(page, window, stage_owner)
-        ok = shown == stage_owner
-        if not ok:
-            state.owner_mismatches.append(task.name)
-        _owner_checked(log, note_id, ok)
+        if target.owner_step == "assign":
+            set_stage_owner(guard, page, window, stage_owner)
+            _flush(log, note_id, step)
+        else:
+            ok = target.owner_step == "check" and (
+                read_stage_owner(page, window, stage_owner) == stage_owner
+            )
+            if not ok:
+                state.owner_mismatches.append(task.name)
+            _owner_checked(log, note_id, ok)
     except BaseException as error:  # noqa: BLE001 - Ctrl+C too; this raises
         _stop(page, error, note_id, step, submitted=state.submitted)
     return row.task_no
@@ -553,11 +568,88 @@ def check_variation_detail(
     raise AccuracyBreach("Variation detail not settled", field="detail")
 
 
-# V3: the stage owner, read only (row 38)
+# V3: the stage owner, read, or set for Summit Homes Display (rows 38-39)
+
+
+def owner_option(options: Sequence[str], owner: str) -> str:
+    """The one option "Name (Role)" whose name, the text before its last
+    " (", is exactly `owner` (names can hold brackets, roles can be empty;
+    row 39), as the page shows it. None or two -> PartialWrite."""
+    found = [text for text in options if _option_name(text) == owner]
+    if len(found) != 1:
+        raise PartialWrite("stage owner not one option", reason="OWNER_UNKNOWN")
+    return found[0]
+
+
+def _option_name(text: str) -> str | None:
+    text = " ".join(text.split())
+    if " (" not in text or not text.endswith(")"):
+        return None
+    return text[: text.rindex(" (")]
 
 
 def _stage_owner(window: Locator) -> Locator:
     return window.locator(f'span[data-bind="{STAGE_OWNER_BINDING}"]')
+
+
+def _owner_reads(window: Locator, owner: str) -> bool:
+    shown = _stage_owner(window)
+    return shown.count() == 1 and " ".join(shown.inner_text().split()) == owner
+
+
+def stage_dialog(page: Page) -> Locator:
+    """Row 39: the window holding the heading, Submit and the user select."""
+    return driver._innermost(
+        page,
+        page.get_by_role("heading", name=ASSIGN_STAGE),
+        page.get_by_role("button", name="Submit", exact=True),
+        page.locator(STAGE_USERS[1]),
+    )
+
+
+def set_stage_owner(
+    guard: ActionGuard, page: Page, window: Locator, owner: str
+) -> None:
+    """The Active Stage owner, as it reads now, opens Assign Stage Owner;
+    the owner's one option chosen and read back, the Pool at its
+    placeholder, Submit; the dialog closes and the owner reads `owner`
+    (else AccuracyBreach). Attach client file and Note are left as they
+    are (row 39). An owner already reading `owner`: nothing pressed (14
+    Dec 2026). Only a new stage's default owner, exactly one of
+    STAGE_OWNER_DEFAULTS, is replaced; any other -> PartialWrite
+    OWNER_NOT_DEFAULT, nothing opened (safe side, Joey to confirm;
+    decisions, 3 Dec 2026, Agent 3 V.4). Summit Homes Display only (Joey,
+    14 Dec 2026)."""
+    shown = _stage_owner(window)
+    if shown.count() != 1:
+        raise PartialWrite("stage owner not found once")
+    current = " ".join(shown.inner_text().split())
+    if current == owner:
+        return
+    if current not in STAGE_OWNER_DEFAULTS:
+        raise PartialWrite("stage owner not a new stage's", reason="OWNER_NOT_DEFAULT")
+    guard.act("open_stage_owner", window, shown, current)
+    dialog = stage_dialog(page)
+    if not _shows(dialog, wait.LOAD_TIMEOUT_MS):
+        raise PartialWrite("Assign Stage Owner did not open")
+    users = _field(dialog, *STAGE_USERS)
+    placeholder = page.locator("option").filter(has_text=driver._exact(STAGE_POOL))
+    pool = dialog.locator("select").filter(has=placeholder)
+    try:
+        option = owner_option(users.locator("option").all_text_contents(), owner)
+        if pool.count() != 1 or booking._chosen(pool) != STAGE_POOL:
+            raise PartialWrite("stage pool not at its placeholder", field="stage_pool")
+        guard.act("select_stage_owner", dialog, users, option)
+        if booking._chosen(users) != option.strip():
+            raise PartialWrite("stage owner not chosen", field="stage_owner")
+    except PlaywrightError:
+        raise PartialWrite("Assign Stage Owner not readable") from None
+    submit = dialog.get_by_role("button", name="Submit", exact=True)
+    guard.act("submit_stage_owner", dialog, submit)
+    if not booking._gone(dialog):
+        raise PartialWrite("Assign Stage Owner did not close")
+    if not wait.until(wait.within(page), lambda: _owner_reads(window, owner)):
+        raise AccuracyBreach("stage owner not as set", field="stage_owner")
 
 
 def read_stage_owner(page: Page, window: Locator, expected: str) -> str:

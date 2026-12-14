@@ -248,12 +248,15 @@ class VariationProfile(ClientProfile):
     # A pool owning the Site Classification task: bookable too (Joey, 8 Dec
     # 2026); never an engineer's name.
     site_classification_pool_owners: tuple[str, ...] = ()
-    # The owner V3 expects on each new Variation, which the MySys admin sets
-    # (Joey, 14 Dec 2026): `variation_owner_kept` when the task's Owner is
-    # exactly that name, else `variation_owner_default`. Two names, neither
-    # a pool. Validated after the pools, so they can be checked against them.
+    # Each new Variation's owner (Joey, 14 Dec 2026): `variation_owner_kept`
+    # when its task's Stage Table "Certify Analysis" Completed By is exactly
+    # that name, else `variation_owner_default`. Two names, neither a pool.
+    # Validated after the pools, so they can be checked against them.
     variation_owner_kept: str
     variation_owner_default: str
+    # The Summit companies whose Variation owner Agent 3 assigns at V3; for
+    # every other the MySys admin sets it and V3 only checks it.
+    variation_owner_assigned_companies: tuple[str, ...] = ()
     request_note_assignee: str
 
     @field_validator("site_classification_owners", mode="after")
@@ -290,6 +293,14 @@ class VariationProfile(ClientProfile):
             if _fold(name) == _fold(kept):
                 raise ValueError("the two Variation owners are one name")
         return name
+
+    @field_validator("variation_owner_assigned_companies", mode="after")
+    @classmethod
+    def _companies_named_once(cls, names: tuple[str, ...]) -> tuple[str, ...]:
+        names = tuple(_not_blank(name) for name in names)
+        if len({_fold(name) for name in names}) != len(names):
+            raise ValueError("a company appears twice")
+        return names
 
     @field_validator("request_note_assignee", mode="after")
     @classmethod
