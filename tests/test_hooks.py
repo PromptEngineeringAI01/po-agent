@@ -1065,6 +1065,188 @@ def test_merged_push_sees_a_push_word_split_by_quotes(command, fakes, tmp_path):
     assert fakes.gh_branches() == ["claude/merged-task"]
 
 
+# A quote that opens on one line and closes on a later one (a multi-line
+# commit message) leaves the hook reading each line on its own with its quote
+# characters still in the words (14 Dec 2026: a combined commit, push and
+# verify_pr command was blocked with "gh didn't run (NotADirectoryError)" as
+# the folder of `cd "<worktree>"` kept its quotes). A whole quoted folder or
+# refspec is read without them; one it still can't read blocks.
+
+MULTILINE_COMMIT = (
+    'git commit -q -m "test: a subject" -m "The booking files\' page\n'
+    "default (2000); polls stay short.\n"
+    'No assertion changes." -m "Co-Authored-By: Someone <someone@example.com>"'
+)
+HEREDOC_COMMIT = "git commit -q -m \"$(cat <<'EOF'\nfix: it's done\n\nBody.\nEOF\n)\""
+
+
+def quoted_folder_commands(folder: Path) -> list[str]:
+    posix = str(folder.resolve()).replace(os.sep, "/")
+    native = str(folder.resolve())
+    push = "git push -q -u origin HEAD 2>&1 | tail -2; git rev-parse HEAD"
+    verify = "uv run scripts/verify_pr.py origin/claude/some-task | tail -4"
+    return [
+        f'cd "{posix}" && {MULTILINE_COMMIT} && {push}',
+        f'cd "{native}" && {MULTILINE_COMMIT} && {push}; {verify}',
+        f"cd '{posix}' && {MULTILINE_COMMIT} && {push}",
+        f'cd "{posix}" && {HEREDOC_COMMIT} && {push}',
+        f'git -C "{posix}" {MULTILINE_COMMIT[4:]}'
+        f' && git -C "{posix}" push -u origin HEAD',
+    ]
+
+
+def test_merged_push_reads_a_quoted_folder_beside_a_multiline_quote(fakes, tmp_path):
+    here = repo_on("claude/open-task", tmp_path / "here")
+    target = repo_on("claude/merged-task", tmp_path / "worktree")
+    fakes.merged("claude/merged-task")
+    for command in quoted_folder_commands(target):
+        result = fakes.run(bash(command, cwd=here))
+        assert_blocked(result, MERGED_PUSH)
+        assert MERGED_MESSAGE in result.stderr, command
+    gh_calls = [c for c in fakes.calls() if c["tool"] == "gh"]
+    assert len(gh_calls) == len(quoted_folder_commands(target))
+    assert {Path(c["cwd"]).resolve() for c in gh_calls} == {target.resolve()}
+
+
+def test_merged_push_allows_an_unmerged_push_beside_a_multiline_quote(fakes, tmp_path):
+    # The 14 Dec case: the branch's PR wasn't merged, so the push may run.
+    here = repo_on("claude/open-task", tmp_path / "here")
+    target = repo_on("claude/booking-task", tmp_path / "worktree")
+    fakes.merged("claude/merged-task")
+    for command in quoted_folder_commands(target):
+        assert_allowed(fakes.run(bash(command, cwd=here)))
+    assert set(fakes.gh_branches()) == {"claude/booking-task"}
+
+
+def test_merged_push_reads_a_quoted_refspec_beside_a_multiline_quote(fakes, tmp_path):
+    here = repo_on("claude/open-task", tmp_path / "here")
+    fakes.merged("claude/merged-task")
+    command = f'{MULTILINE_COMMIT} && git push origin "claude/merged-task"'
+    result = fakes.run(bash(command, cwd=here))
+    assert_blocked(result, MERGED_PUSH)
+    assert MERGED_MESSAGE in result.stderr
+    assert fakes.gh_branches() == ["claude/merged-task"]
+
+
+@pytest.mark.parametrize(
+    ("command", "reason"),
+    (
+        ('cd "x"y && git commit -m "a\nb" && git push', "a cd it can't follow"),
+        (
+            'git -C "x"y commit -m "a\nb" && git -C "x"y push',
+            "a cd it can't follow",
+        ),
+        (
+            'git commit -m "a\nb" && git push origin "claude/x"y',
+            "a quote it can't read",
+        ),
+        # bash doesn't expand a quoted `~`
+        ('cd "~/xy" && git commit -m "a\nb" && git push', "a cd it can't follow"),
+    ),
+)
+def test_merged_push_blocks_a_quote_it_cannot_read(command, reason, fakes, tmp_path):
+    here = repo_on("claude/open-task", tmp_path / "here")
+    repo_on("claude/open-task", here / "xy")
+    result = fakes.run(bash(command, cwd=here), home=here)
+    assert_blocked(result, MERGED_PUSH)
+    assert reason in result.stderr
+
+
+# Read line by line, a line of a multi-line message is split on spaces, so a
+# `cd` in the message looks real; read with lines joined, a quote in a
+# comment can hide a push. The pushes of both readings are checked (PR 327
+# review).
+
+
+def test_merged_push_a_cd_in_a_multiline_message_is_not_followed_alone(fakes, tmp_path):
+    here = repo_on("claude/merged-task", tmp_path / "here")
+    other = repo_on("claude/open-task", tmp_path / "other")
+    fakes.merged("claude/merged-task")
+    posix = str(other.resolve()).replace(os.sep, "/")
+    command = f"git commit -m \"fix: x; cd '{posix}' now\nbody\" && git push"
+    result = fakes.run(bash(command, cwd=here))
+    assert_blocked(result, MERGED_PUSH)
+    assert MERGED_MESSAGE in result.stderr
+
+
+def test_merged_push_a_quote_in_a_comment_does_not_hide_a_push(fakes, tmp_path):
+    here = repo_on("claude/merged-task", tmp_path / "here")
+    fakes.merged("claude/merged-task")
+    command = "true  # it's the fix\ngit push\ntrue  # don't stop"
+    result = fakes.run(bash(command, cwd=here))
+    assert_blocked(result, MERGED_PUSH)
+    assert MERGED_MESSAGE in result.stderr
+
+
+@pytest.mark.parametrize(
+    "command",
+    (
+        'git commit -m "a\nb" && git "push"',
+        'git commit -m "a\nb" && "git" push',
+    ),
+)
+def test_merged_push_sees_a_quoted_push_beside_a_multiline_quote(
+    command, fakes, tmp_path
+):
+    here = repo_on("claude/merged-task", tmp_path / "here")
+    fakes.merged("claude/merged-task")
+    result = fakes.run(bash(command, cwd=here))
+    assert_blocked(result, MERGED_PUSH)
+    assert MERGED_MESSAGE in result.stderr
+
+
+# A redirection (`2>&1`, `>log`) is not a refspec: `git push origin 2>&1`
+# pushes the current branch, so that is the branch checked.
+
+
+@pytest.mark.parametrize(
+    "command",
+    (
+        "git push 2>&1",
+        "git push origin 2>&1",
+        "git push -u origin 2>&1 | tail -2",
+        "git push origin >push.log",
+        "git push origin 2>/dev/null",
+        "git push origin &>push.log",
+        "git push origin 2> err.txt",
+        "git push origin >| push.log",
+        # the same `2` glued once and spaced once: `2` and HEAD both checked
+        "git push origin 2>&1; git push origin 2 >&1",
+        f"{MULTILINE_COMMIT} && git push origin 2>&1 | tail -2",
+        f"{MULTILINE_COMMIT} && git push origin >push.log",
+    ),
+)
+def test_merged_push_reads_past_a_redirection(command, fakes, tmp_path):
+    here = repo_on("claude/merged-task", tmp_path / "here")
+    fakes.merged("claude/merged-task")
+    result = fakes.run(bash(command, cwd=here))
+    assert_blocked(result, MERGED_PUSH)
+    assert MERGED_MESSAGE in result.stderr
+
+
+def test_merged_push_a_redirection_after_a_refspec_checks_only_it(fakes, tmp_path):
+    here = repo_on("claude/merged-task", tmp_path / "here")
+    fakes.merged("claude/merged-task")
+    command = "git push -u origin HEAD:claude/next-task 2>&1 | tail -2"
+    assert_allowed(fakes.run(bash(command, cwd=here)))
+    assert fakes.gh_branches() == ["claude/next-task"]
+
+
+def test_merged_push_a_number_spaced_from_a_redirection_is_a_refspec(fakes, tmp_path):
+    # `git push origin 5 >log` pushes branch 5, as bash reads it.
+    here = repo_on("claude/merged-task", tmp_path / "here")
+    fakes.merged("claude/merged-task")
+    assert_allowed(fakes.run(bash("git push origin 5 >push.log", cwd=here)))
+    assert fakes.gh_branches() == ["5"]
+
+
+def test_merged_push_names_a_folder_that_is_not_there(fakes, repo):
+    result = fakes.run(bash("cd missing-folder && git push", cwd=repo))
+    assert_blocked(result, MERGED_PUSH)
+    assert "missing-folder" in result.stderr
+    assert fakes.calls() == []
+
+
 def test_merged_push_checks_the_powershell_tool(fakes, repo):
     fakes.gh("1")
     payload = bash("git push", cwd=repo)
