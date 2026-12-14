@@ -1194,3 +1194,17 @@ def test_a_name_with_a_space_loses_the_tab_git_adds_after_it(tmp_path):
         MARKER_NO_ENTRY.format(f'{sha} tests/a "b c.py:3'),
         MARKER_NO_ENTRY.format(f'{sha} tests/a "b c.py:5'),
     ]
+
+
+def test_rule_1_sees_paths_git_quotes(tmp_path):
+    # `git diff-tree --name-only` without -z prints `"tests/a\"b.py"`, which
+    # rule 1 (tests only in test: commits, no src/ in one) missed.
+    repo = make_repo(tmp_path)
+    chore = commit_raw(repo, "chore: x", {'tests/a"b.py': "A = 1\n"})
+    test = commit_raw(repo, "test: x", {'src/po_agent/a"b.py': "A = 1\n"})
+    code, lines = run(repo, body("Medium"))
+    assert code == 1
+    assert fails(lines) == [
+        OUTSIDE_TEST.format(f'{chore} tests/a"b.py'),
+        f'FAIL: src/ changed in a test: commit: {test} src/po_agent/a"b.py',
+    ]
