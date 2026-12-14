@@ -33,18 +33,20 @@ finding:
   rule with no `false PROCEED: 0` in its Testing section (or no body); a PR
   touching `core/output.py`, the guard, `scripts/guard_check.py` or
   `config/` that adds no `docs/decisions.md` lines; a skip or xfail marker
-  in an added line of a test file, in a commit not starting `test:`, or in
-  a `test:` commit of a PR that adds no `docs/decisions.md` lines
-  (decisions, 14 Dec 2026).
+  (or a deselect marker, `SkipTest`, `collect_ignore`) in an added line of
+  a test file, in a merge commit or one not starting `test:`, or in a
+  `test:` commit of a PR that adds no `docs/decisions.md` lines (decisions,
+  14 Dec 2026).
 - WARN: `uv.lock` or `pyproject.toml` changed (the PR must say Joey approved
   the dependency); no PR body given.
 - REVIEW: a safety-sensitive file changed (the LLM reads its diff); a skip
   or xfail marker added in a `test:` commit of a PR with a decisions entry;
   or more than 400 lines changed.
 
-Every path rule reads git's raw path (`-z`, or a diff header unquoted), and
-matches it resolved and case-folded, also unquoted when git C-quoted it
-(decisions, 14 Dec 2026).
+Every path rule reads git's raw path (`-z`, or a diff header unquoted). The
+rule-audit rules, rule 1, the markers and the REVIEW list match it resolved
+and case-folded, also unquoted when git C-quoted it (decisions, 14 Dec
+2026); the dormant rule and risk.py's levels still match it as given.
 
 The last line is `verify_pr: <n> fail, <n> warn`; exit 1 on any FAIL, 2 when
 git or gh fails. The PR body comes from `gh pr view <n> --json body` with
@@ -356,8 +358,15 @@ def resolved(path: str) -> str:
 
 
 def _forms(path: str) -> set[str]:
-    """The path resolved as given and, if git quoted it, unquoted first."""
-    return {resolved(path), resolved(unquote_path(path))}
+    """The path resolved as given and, if git quoted it, unquoted first; each
+    also with `\\` kept as a name character, as git on Linux and macOS keeps
+    it (`tests/..\\x.py` is a file in tests/). A raw -z path that starts and
+    ends with `"` is unquoted too: deliberate, since a form only adds
+    matches, never removes one."""
+    found = set()
+    for name in (path, unquote_path(path)):
+        found |= {resolved(name), posixpath.normpath(name).casefold()}
+    return found
 
 
 def _matches(
@@ -423,10 +432,12 @@ def rewritten_tests(ref: str) -> list[str]:
 # so the PR says why in docs/decisions.md and the LLM reads it (decisions,
 # 14 Dec 2026, safe side). Whole names only: `note_skip(` or `skipped` is
 # not a marker; a comment or string naming one is (fails closed).
+# The deselect markers are scripts/check.py's PYTEST_MARKERS: CI drops a test
+# that carries one, as a skip would (a test keeps the two lists equal).
 SKIP_MARKER = re.compile(
-    r"\bmark\.(?:skip|skipif|xfail)\b"
+    r"\bmark\.(?:skip|skipif|xfail|live_claude|testsite|real_data)\b"
     r"|\b(?:skip|skipif|xfail|importorskip|skipTest|skipIf|skipUnless)\("
-    r"|\bexpectedFailure\b"
+    r"|\b(?:expectedFailure|SkipTest|collect_ignore)|\bskip\.Exception\b"
 )
 TEST_PREFIXES = ("tests/",)
 TEST_GLOBS = ("conftest.py", "*/conftest.py", "test_*.py", "*/test_*.py", "*_test.py")
@@ -436,12 +447,14 @@ def is_test_file(path: str) -> bool:
     return _matches(path, prefixes=TEST_PREFIXES, globs=TEST_GLOBS)
 
 
-def marker_findings(ref: str, decided: bool) -> list[str]:
+def marker_findings(ref: str, diff: str, decided: bool) -> list[str]:
     """Each skip or xfail marker an added line of a test file holds, commit
-    by commit (one added and then removed still counts; merge commits are
-    skipped, as in rule 1): FAIL outside a test: commit, FAIL in one when
-    the PR adds no docs/decisions.md lines, else REVIEW."""
+    by commit (one added and then removed still counts): FAIL outside a
+    test: commit, FAIL in one when the PR adds no docs/decisions.md lines,
+    else REVIEW. Then each one in the PR's whole `diff` that no such commit
+    added: a merge commit's, FAIL."""
     findings = []
+    seen = set()
     log = git(
         "log", "--reverse", "--no-merges", "--format=%H%x00%s", f"origin/main..{ref}"
     )
@@ -454,6 +467,7 @@ def marker_findings(ref: str, decided: bool) -> list[str]:
         for path, number, text in added_lines(patch):
             if not is_test_file(path) or not SKIP_MARKER.search(text):
                 continue
+            seen.add((path, text))
             where = f"{sha[:7]} {path}:{number}"
             if not subject.startswith("test:"):
                 findings.append(
@@ -469,6 +483,11 @@ def marker_findings(ref: str, decided: bool) -> list[str]:
                     "REVIEW: skip or xfail marker added (its docs/decisions.md entry"
                     f" must say why): {where}"
                 )
+    findings += [
+        f"FAIL: skip or xfail marker added in a merge commit: {path}:{number}"
+        for path, number, text in added_lines(diff)
+        if is_test_file(path) and SKIP_MARKER.search(text) and (path, text) not in seen
+    ]
     return findings
 
 
@@ -495,7 +514,7 @@ def audit_findings(
             f" main, but adds no {DECISIONS} lines: {path}"
             for path in rewritten_tests(ref)
         ]
-    findings += marker_findings(ref, decided)
+    findings += marker_findings(ref, diff, decided)
     testing = sections(body).get("testing", "") if body is not None else ""
     if SEAM_LINE not in testing:
         findings += [
