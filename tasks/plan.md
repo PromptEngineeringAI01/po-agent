@@ -143,8 +143,10 @@ Then Claude writes rows 21–23 and 25–28 into the screen map and SPEC.
 **Files:** `docs/screen-map.md`, `SPEC.md`, `docs/decisions.md`, `tasks/plan.md` (only if frozen).
 
 ### Checkpoint: M0b
-- [ ] Rows 19–28 captured; screen map and SPEC have no M0b items left; both PRs merged.
-- [ ] Test site reset (workflow 6.1): the row-19/20 task cancelled, a fresh 2609017B Note placed, the row 21–23 Notes out of the Agent Pool.
+Closed 14 Dec 2026 at cleanup: every task of this milestone is ticked in `tasks/todo.md` and the Production order (P2-P6) superseded these checks; live hourly since 12 Nov 2026. The boxes are history.
+
+- [x] Rows 19–28 captured; screen map and SPEC have no M0b items left; both PRs merged.
+- [x] Test site reset (workflow 6.1): the row-19/20 task cancelled, a fresh 2609017B Note placed, the row 21–23 Notes out of the Agent Pool.
 
 ---
 
@@ -293,11 +295,13 @@ Then Claude writes rows 21–23 and 25–28 into the screen map and SPEC.
 **Files:** none in the repo (a `docs/decisions.md` entry only if something is blocked).
 
 ### Checkpoint: M1
-- [ ] `uv run scripts/check.py` → `check: all passed`; CI green on `main` (S2).
-- [ ] Guardrail prompts behave as expected (four blocked, one asks).
-- [ ] Laptop spike lists the 3 trial Notes as eligible; Mac Mini spike S1 passes; the Mac Mini job is unloaded afterwards (D1).
-- [ ] `/agent-skills:review` and `security-and-hardening` on the M1 PRs, with Important findings fixed.
-- [ ] Joey reviews before M2 starts.
+Closed 14 Dec 2026 at cleanup: every task of this milestone is ticked in `tasks/todo.md` and the Production order (P2-P6) superseded these checks; live hourly since 12 Nov 2026. The boxes are history.
+
+- [x] `uv run scripts/check.py` → `check: all passed`; CI green on `main` (S2).
+- [x] Guardrail prompts behave as expected (four blocked, one asks).
+- [x] Laptop spike lists the 3 trial Notes as eligible; Mac Mini spike S1 passes; the Mac Mini job is unloaded afterwards (D1).
+- [x] `/agent-skills:review` and `security-and-hardening` on the M1 PRs, with Important findings fixed.
+- [x] Joey reviews before M2 starts.
 
 ---
 
@@ -384,10 +388,12 @@ Then Claude writes rows 21–23 and 25–28 into the screen map and SPEC.
 **Files:** `tests/seam1/test_seam1_real_data.py`, `tests/seam1/conftest.py`. **Scope:** S.
 
 ### Checkpoint: M2 (S3)
-- [ ] `check: all passed` (seam 1 `false PROCEED: 0`).
-- [ ] After 3.2 (S3 evidence, see 2.6): real-PO `false PROCEED: 0` with the report shown; skips of clean real POs reviewed with Joey.
-- [ ] `/agent-skills:review` on the M2 PRs.
-- [ ] **Gate for M3:** M0b.1 written up (panels and list anchors, Note Pool search and reload, moving between windows, one-Assign return; rows 21–23 dropped or moved, decisions 25 Oct 2026) and merged; test site reset.
+Closed 14 Dec 2026 at cleanup: every task of this milestone is ticked in `tasks/todo.md` and the Production order (P2-P6) superseded these checks; live hourly since 12 Nov 2026. The boxes are history.
+
+- [x] `check: all passed` (seam 1 `false PROCEED: 0`).
+- [x] After 3.2 (S3 evidence, see 2.6): real-PO `false PROCEED: 0` with the report shown; skips of clean real POs reviewed with Joey.
+- [x] `/agent-skills:review` on the M2 PRs.
+- [x] **Gate for M3:** M0b.1 written up (panels and list anchors, Note Pool search and reload, moving between windows, one-Assign return; rows 21–23 dropped or moved, decisions 25 Oct 2026) and merged; test site reset.
 
 ---
 
@@ -474,9 +480,11 @@ Then Claude writes rows 21–23 and 25–28 into the screen map and SPEC.
 **Files:** `src/po_agent/mysys/driver.py`, `src/po_agent/core/controls.py`, `src/po_agent/core/run.py`, `tests/seam2/test_assignee_check.py`, `tests/test_assignee_offline.py`. **Scope:** S–M.
 
 ### Checkpoint: M3
-- [ ] `check: all passed`; seam-2 decide-only and assignee green after a reset.
-- [ ] Mac Mini decide-only green (only after CEO decision 2).
-- [ ] `/agent-skills:review`. **Gate for M4:** 3.6 merged; M0b.2 merged; `doubt-driven-development` on the booker design (4.1–4.5) against `docs/screen-map.md`, in a fresh session; test site reset.
+Closed 14 Dec 2026 at cleanup: every task of this milestone is ticked in `tasks/todo.md` and the Production order (P2-P6) superseded these checks; live hourly since 12 Nov 2026. The boxes are history.
+
+- [x] `check: all passed`; seam-2 decide-only and assignee green after a reset.
+- [x] Mac Mini decide-only green (only after CEO decision 2).
+- [x] `/agent-skills:review`. **Gate for M4:** 3.6 merged; M0b.2 merged; `doubt-driven-development` on the booker design (4.1–4.5) against `docs/screen-map.md`, in a fresh session; test site reset.
 
 ---
 
@@ -571,9 +579,11 @@ Each W-step test books **only as far as its step** on the test site and leaves t
 **Files:** none.
 
 ### Checkpoint: M4
-- [ ] `check: all passed`; seam-2 booking cases green; Mac Mini bookings correct; test site reset.
-- [ ] `/agent-skills:review` + `security-and-hardening` on the M4 PRs, with Important findings fixed.
-- [ ] Joey reviews before M5.
+Closed 14 Dec 2026 at cleanup: every task of this milestone is ticked in `tasks/todo.md` and the Production order (P2-P6) superseded these checks; live hourly since 12 Nov 2026. The boxes are history.
+
+- [x] `check: all passed`; seam-2 booking cases green; Mac Mini bookings correct; test site reset.
+- [x] `/agent-skills:review` + `security-and-hardening` on the M4 PRs, with Important findings fixed.
+- [x] Joey reviews before M5.
 
 ---
 
@@ -607,9 +617,11 @@ The run controls and the assignee check moved to M3 (3.5, 3.6) under D1. M5 now 
 **Files:** `tests/seam2/test_safety.py`, `tests/seam2/README.md`. **Scope:** S.
 
 ### Checkpoint: M5
-- [ ] `check: all passed`; full seam 2 green; manual mid-run takeover check (4.5) done.
-- [ ] `/agent-skills:review` + `security-and-hardening` on the M5 PRs.
-- [ ] Context check: CLAUDE.md, SPEC.md and `docs/macmini-setup.md` still match the code (flag drift).
+Closed 14 Dec 2026 at cleanup: every task of this milestone is ticked in `tasks/todo.md` and the Production order (P2-P6) superseded these checks; live hourly since 12 Nov 2026. The boxes are history.
+
+- [x] `check: all passed`; full seam 2 green; manual mid-run takeover check (4.5) done.
+- [x] `/agent-skills:review` + `security-and-hardening` on the M5 PRs.
+- [x] Context check: CLAUDE.md, SPEC.md and `docs/macmini-setup.md` still match the code (flag drift).
 
 ---
 
