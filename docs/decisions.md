@@ -66,6 +66,13 @@ Source of truth for decisions behind `docs/intent.md`, `SPEC.md` (MVP) and `docs
 
 After `tasks/plan.md` is approved (the freeze point), add a dated entry here for every change to what the agent does in MySys or prints in its run output, and for anything that loosens a safety control, in the same commit as the `SPEC.md` changes (`tasks/plan.md` only when a task's plan changes; 5 Nov 2026). Tightening a dev-tooling rule needs only a clear commit message (24 Oct 2026, below).
 
+## 14 Dec 2026 - Flaky page tests, follow-up of PR 318: navigation in Summit's booking fixture gets 15 s (advisor task; tests only; the agent's behaviour is unchanged; loosens no assertion)
+
+- **Change:** the `serve` fixture in `tests/test_summit_booking.py` is the booker's `serve` (fresh context, then `goto` of the local fake), so it gets the same `page.set_default_navigation_timeout(15_000)` (11 Dec 2026 below). The 2 s default for clicks and reads stays.
+- **Repro on main:** the 16 files with a 2 s or 3 s page default, `--count 2` at check.py's 12 workers, twice: 3 failed in the first run (about 0.2%), none in the second; two such runs at once: none failed. `tests/test_summit_booking.py` alone, three runs at once of `--count 8`: 11 failed, about 1% (reasons not captured). Every other file: no failure in all these runs.
+- **After the fix,** same three-run load on Summit's file but heavier (19 min against 7): about 15% failed, none on `goto`. Every failure was a 2 s click or read, or another short MySys wait (`base_url showed neither the app nor the login`, `Create New Task not filled`, `project search did not finish`, `task not read back after Submit`, `page did not settle`, `DID NOT RAISE AccuracyBreach`). So this removes the `goto` failure only; Summit's file still flakes when the laptop is overloaded.
+- **Not changed:** the other 15 files load their pages with `set_content` (none calls `goto`) and never failed under load, so they keep their default; `src/` and the guard are untouched. The 2 s click and read failures (also seen by the advisor in the booker's W2 and W5 tests, reason `NO_NEW_TASK`) are a separate follow-up, not raised here.
+
 ## 11 Dec 2026 - Feature Map not maintained; its 4 test gaps get tests (Joey, to the advisor after PR 317; tests and docs only; the agent's behaviour is unchanged; loosens no test)
 
 - **Decision:** the Feature Map (`.claude/skills/verify-po-agent/features/`, PR 317) is a snapshot of 11 Dec 2026 and is no longer maintained. A change need not update its rows, and checking a run against its Actions tables is optional, not a step of `/verify-po-agent` or `/verify-pr`.
