@@ -11,6 +11,7 @@ name is built from parts. The em dash is `chr(0x2014)`, never the character.
 
 import importlib.util
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -1207,4 +1208,91 @@ def test_rule_1_sees_paths_git_quotes(tmp_path):
     assert fails(lines) == [
         OUTSIDE_TEST.format(f'{chore} tests/a"b.py'),
         f'FAIL: src/ changed in a test: commit: {test} src/po_agent/a"b.py',
+    ]
+
+
+# Review round (14 Dec 2026): git allows `\` in a name on Linux and macOS,
+# so `tests/..\x.py` is a file in tests/, not an escape from it.
+
+
+@pytest.mark.parametrize(
+    ("path", "safety", "test", "decide"),
+    [
+        (".claude/skills/..\\..\\x.md", True, False, False),
+        ("tests/..\\x.py", False, True, False),
+        ("config/..\\x.toml", False, False, True),
+        ('"tests/..\\\\x.py"', False, True, False),
+        ("docs\\..\\x.md", False, False, False),
+    ],
+)
+def test_a_backslash_dotdot_name_stays_in_its_folder(path, safety, test, decide):
+    verify_pr = load_verify_pr()
+    assert (
+        verify_pr.is_safety_sensitive(path),
+        verify_pr.is_test_file(path),
+        verify_pr.needs_decisions(path),
+    ) == (safety, test, decide)
+
+
+TESTSITE = "test" + "site"
+REAL_DATA = "real" + "_data"
+COLLECT_IGNORE = "collect" + "_ignore"
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        f"pytestmark = pytest.mark.{REAL_DATA}",
+        f"@pytest.mark.{TESTSITE}",
+        f"@pytest.mark.live_{'claude'}",
+        f'    raise unittest.{SKIP.title()}Test("x")',
+        f'    raise pytest.{SKIP}.Exception("x")',
+        f'{COLLECT_IGNORE} = ["test_x.py"]',
+        f'{COLLECT_IGNORE}_glob = ["*.py"]',
+    ],
+)
+def test_ways_to_drop_a_test_from_the_gate_are_markers(line):
+    assert load_verify_pr().SKIP_MARKER.search(line)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        f"def test_{REAL_DATA}_rows():",
+        f"{REAL_DATA.upper()} = 1",
+        f'    markers = "not {TESTSITE}"',
+        f"    url = config.{TESTSITE}_url",
+    ],
+)
+def test_names_like_the_deselect_markers_are_not_markers(line):
+    assert not load_verify_pr().SKIP_MARKER.search(line)
+
+
+def test_every_marker_check_deselects_counts():
+    # scripts/check.py's PYTEST_MARKERS drop these from CI, as a skip would.
+    text = (ROOT / "scripts" / "check.py").read_text(encoding="utf-8")
+    deselected = re.search(r'PYTEST_MARKERS = "(.+?)"', text).group(1)
+    names = re.findall(r"not (\w+)", deselected)
+    assert names
+    marker = load_verify_pr().SKIP_MARKER
+    assert [name for name in names if not marker.search(f"pytest.mark.{name}")] == []
+
+
+def test_a_marker_added_in_a_merge_commit_fails(tmp_path):
+    # An evil merge: the resolution adds a marker no other commit has.
+    repo = make_repo(tmp_path, {"tests/test_x.py": "def test_x():\n    pass\n"})
+    git(repo, "switch", "-q", "main")
+    commit(repo, "docs: y", {"docs/y.md": "y\n"})
+    git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    git(repo, "switch", "-q", "feature")
+    commit(repo, "docs: x", {"docs/x.md": "x\n"})
+    git(repo, "merge", "-q", "--no-ff", "--no-commit", "origin/main")
+    marked = f"@pytest.mark.{SKIP}\ndef test_x():\n    pass\n"
+    (repo / "tests/test_x.py").write_bytes(marked.encode("utf-8"))
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "Merge remote-tracking branch 'origin/main'")
+    code, lines = run(repo, body("Low"))
+    assert code == 1
+    assert fails(lines) == [
+        "FAIL: skip or xfail marker added in a merge commit: tests/test_x.py:1"
     ]
