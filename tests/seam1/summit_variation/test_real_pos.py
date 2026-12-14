@@ -137,10 +137,12 @@ variation_button = false
 variations = []
 """
 
+# The Variation owner V3 expects (Joey, 14 Dec 2026): Lalji Valani on his
+# task's Variation, Punit Kerai on any other (here "Fake Engineer"'s).
 TARGET_B = """[[case.expect_targets]]
 task_no = "tsk_300001"
 name = "Residential Analysis"
-stage_owner = "Benson Hui"
+stage_owner = "Punit Kerai"
 """
 EXPECT_B = (
     """expect = "PROCEED"
@@ -191,8 +193,9 @@ variation_button = true
 variations = []
 """
 
-# SPEC: case a books Site Classification & Footing Details first (stage to
-# its Owner), then Residential Analysis (stage to Benson Hui).
+# SPEC: case a books Site Classification & Footing Details first, then
+# Residential Analysis; neither task's Owner is Lalji Valani, so Punit Kerai
+# is expected on both Variations.
 TARGET_SITE = """[[case.expect_targets]]
 task_no = "tsk_300011"
 name = "Site Classification & Footing Details"
@@ -201,7 +204,7 @@ stage_owner = "Punit Kerai"
 TARGET_RESIDENTIAL = """[[case.expect_targets]]
 task_no = "tsk_300012"
 name = "Residential Analysis"
-stage_owner = "Benson Hui"
+stage_owner = "Punit Kerai"
 """
 EXPECT_A = (
     """expect = "PROCEED"
@@ -267,7 +270,7 @@ def test_the_cases_are_decided_and_the_report_holds_no_value(tmp_path) -> None:
         (CLEAN, 'expect_pln = "pln_20001"', 'expect_pln = "pln_20009"'),
         (CLEAN, 'expect_case = "b"', 'expect_case = "a"'),
         (CLEAN, 'task_no = "tsk_300001"', 'task_no = "tsk_300002"'),
-        (CLEAN, 'stage_owner = "Benson Hui"', 'stage_owner = "Lalji Valani"'),
+        (CLEAN, 'stage_owner = "Punit Kerai"', 'stage_owner = "Lalji Valani"'),
         (
             CASE_A,
             'stage_owner = "Punit Kerai"',

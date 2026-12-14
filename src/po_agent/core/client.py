@@ -158,17 +158,14 @@ class Client(Protocol):
 
 class VariationTarget(Protocol):
     """One task a Variation is booked on: the task as the peek read it and
-    the user its Variation's Active Stage goes to (Agent 3's
-    `VariationTarget`), or, kept, the pool it is left to."""
+    the owner V3 expects on its Variation's Active Stage (Agent 3's
+    `VariationTarget`; the MySys admin sets it, Joey, 14 Dec 2026)."""
 
     @property
     def task(self) -> TaskWithVariations: ...
 
     @property
     def stage_owner(self) -> str: ...
-
-    @property
-    def keep_stage_owner(self) -> bool: ...
 
 
 class JobProceed(Protocol):

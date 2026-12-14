@@ -103,6 +103,11 @@ SCENARIOS: dict[str, tuple[tuple[str, str], ...]] = {
             "tests/test_summit_variation_run.py::"
             "test_a_stop_before_the_first_submit_returns_both_notes",
         ),
+        (
+            "owner-mismatch",
+            "tests/test_summit_variation_run.py::"
+            "test_a_variation_owner_not_as_expected_alerts_and_the_job_still_finishes",
+        ),
     ),
 }
 

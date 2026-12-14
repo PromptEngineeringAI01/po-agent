@@ -10,7 +10,10 @@ Note B's client ref (as paired and as its list title reads); the title's and
 the PDF's company in Summit's table; then the one project lookup:
 Summit's project rule and Client Internal No., the three companies on one
 row, the target tasks, their Variation buttons and the Site Classification
-task's stage owner (cases a and c).
+task's Owner (cases a and c). Each target carries the owner V3 expects on
+its new Variation (Joey, 14 Dec 2026: the MySys admin sets it, Agent 3
+only checks it): `variation_owner_kept` when the task's Owner is exactly
+that name, else `variation_owner_default`.
 The first failing check decides; anything uncertain is a skip. No
 duplicate check against MySys (SPEC: one PO can carry several Variation
 requests). Summit's title parts, project match and company table are
@@ -80,7 +83,7 @@ def decide(
     Note B's client ref (the job's list read, 10.5; its title must hold the
     same),
     both readers' text of Note A's PDF, Summit's
-    company table and Agent 3's client file (the stage owners). `lookup` is
+    company table and Agent 3's client file (the owners). `lookup` is
     the read-only project read in MySys, Agent 3's Tasks read included:
     called once, and only when every Note, PDF, PO and company check before
     it passes."""
@@ -136,17 +139,20 @@ def decide(
         return _skip(SkipReason.NO_VARIATION_BUTTON)
     targets = []
     for task in tasks:
-        owner, keep = profile.residential_stage_owner, False
-        if task.name == SITE_CLASSIFICATION:
-            # An engineer gets the stage (V3 sets it); a pool keeps it (V3
-            # only reads it; Joey, 8 Dec 2026: "A 留給 pool"). Exact names.
-            keep = task.owner in profile.site_classification_pool_owners
-            if not keep and task.owner not in profile.site_classification_owners:
-                return _skip(SkipReason.OWNER_UNKNOWN)
-            owner = task.owner
-        targets.append(
-            VariationTarget(task=task, stage_owner=owner, keep_stage_owner=keep)
+        # Site Classification's Owner: one of its engineers or pools, exact
+        # names (Joey, 1 and 8 Dec 2026), else nothing is booked.
+        known = (
+            *profile.site_classification_owners,
+            *profile.site_classification_pool_owners,
         )
+        if task.name == SITE_CLASSIFICATION and task.owner not in known:
+            return _skip(SkipReason.OWNER_UNKNOWN)
+        # Joey, 14 Dec 2026: "Lalji Valani" -> "Lalji Valani", else "Punit
+        # Kerai", both tasks and all Summit companies alike. Exact names.
+        owner = profile.variation_owner_default
+        if task.owner == profile.variation_owner_kept:
+            owner = profile.variation_owner_kept
+        targets.append(VariationTarget(task=task, stage_owner=owner))
     return VariationProceed(
         note_id=note.note_id,
         request_note_id=request.note_id,

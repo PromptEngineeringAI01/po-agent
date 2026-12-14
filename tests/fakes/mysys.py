@@ -158,10 +158,14 @@ class FakeMySys:
     variation_no: int = 400001
     taker: str | None = None  # the agent the last take named
     # What the writes were given: (task, PO Number, Note, file name) per
-    # form filled, each stage owner set and each user Note B went to.
+    # form filled and each user Note B went to. V3 writes nothing (Joey,
+    # 14 Dec 2026: the MySys admin sets each Variation's owner): each read
+    # of the new Variation's Active Stage owner records the owner the run
+    # expected, and shows the next of `stage_owner_shown`, or, with none
+    # left, that expected owner.
     variation_forms: list = field(default_factory=list)
-    stage_owners: list = field(default_factory=list)
-    stage_kept: list = field(default_factory=list)  # V3 kept: owners read
+    stage_owner_reads: list = field(default_factory=list)
+    stage_owner_shown: list = field(default_factory=list)
     assigned_users: list = field(default_factory=list)
     variation_tasks: dict = field(default_factory=dict)  # task number -> task
 
@@ -714,19 +718,12 @@ class FakeMySys:
     def check_variation_detail(self, window, variation_no, po_number, body, filed_as):
         self._step("check_detail")  # PO Number, Notes, Client Documents (row 37)
 
-    def set_stage_owner(self, guard, page, window, owner):
-        # Active Stage's owner -> Assign Stage Owner for Stage (rows 38-39).
-        self._step("stage_owner")
-        self._acted(
-            guard, "open_stage_owner", "select_stage_owner", "submit_stage_owner"
-        )
-        self.stage_owners.append(owner)
-
-    def keep_stage_owner(self, page, window, owner):
-        # V3 for a pool-owned Site Classification: the Active Stage owner
-        # read, nothing pressed (decisions, 8 Dec 2026).
-        self._step("stage_owner_kept")
-        self.stage_kept.append(owner)
+    def read_stage_owner(self, page, window, expected):
+        # V3: the new Variation's Active Stage owner read, nothing pressed
+        # (screen-map row 38; Joey, 14 Dec 2026: the admin sets it).
+        self._step("stage_owner_read")
+        self.stage_owner_reads.append(expected)
+        return self.stage_owner_shown.pop(0) if self.stage_owner_shown else expected
 
     def assign_to_user(self, guard, window, agent, user, log, note_id, step):
         # V5: one Assign to a user, --Select Pool--; "Assignee:" reads the
@@ -795,8 +792,7 @@ VARIATION_NAMES = (
     "new_variation",
     "open_variation_detail",
     "check_variation_detail",
-    "set_stage_owner",
-    "keep_stage_owner",
+    "read_stage_owner",
 )
 # The booker's MySys steps (4.5).
 BOOKER_DRIVER_NAMES = (
@@ -1015,10 +1011,12 @@ def variation_lookup(
     case_a: bool = False,
     site_owner: str = "Punit Kerai",
     residential: bool = True,
+    residential_owner: str = "Benson Hui",
 ) -> MySysLookup:
     """One Summit project by Client Ref No. whose Residential Analysis task
-    is finished and shows its Variation button (screen-map row 35), read
-    once as every task and as Agent 3's Tasks read (task 10.6). With
+    (Owner `residential_owner`) is finished and shows its Variation button
+    (screen-map row 35), read once as every task and as Agent 3's Tasks
+    read (task 10.6). With
     `case_a`, a finished Site Classification & Footing Details task too,
     Owner `site_owner` (Punit Kerai, one of SPEC's two, unless given), with
     an older Variation. Without `residential`, no Residential Analysis
@@ -1028,7 +1026,7 @@ def variation_lookup(
         name=RESIDENTIAL,
         status="Certification Passed",
         task_creator="Fake Creator",
-        owner="Benson Hui",
+        owner=residential_owner,
         variation_button=True,
         variations=(),
     )

@@ -245,12 +245,16 @@ class VariationProfile(ClientProfile):
     client: Literal["summit_variation"]
     request_sender_domain: str = Field(pattern=_SENDER_DOMAIN)
     site_classification_owners: tuple[str, ...] = Field(min_length=1)
-    residential_stage_owner: str
-    request_note_assignee: str
-    # A pool owning the Site Classification task: its new Variation's stage
-    # owner is left to the pool (Joey, 8 Dec 2026: "A 留給 pool"); never a
-    # name the agent gives a stage to.
+    # A pool owning the Site Classification task: bookable too (Joey, 8 Dec
+    # 2026); never an engineer's name.
     site_classification_pool_owners: tuple[str, ...] = ()
+    # The owner V3 expects on each new Variation, which the MySys admin sets
+    # (Joey, 14 Dec 2026): `variation_owner_kept` when the task's Owner is
+    # exactly that name, else `variation_owner_default`. Two names, neither
+    # a pool. Validated after the pools, so they can be checked against them.
+    variation_owner_kept: str
+    variation_owner_default: str
+    request_note_assignee: str
 
     @field_validator("site_classification_owners", mode="after")
     @classmethod
@@ -270,12 +274,24 @@ class VariationProfile(ClientProfile):
             raise ValueError("a pool appears twice")
         engineers = info.data.get("site_classification_owners", ())
         users = {_fold(name) for name in engineers}
-        users.add(_fold(info.data.get("residential_stage_owner", "")))
         if any(_fold(name) in users for name in names):
             raise ValueError("a pool names a stage owner")
         return names
 
-    @field_validator("residential_stage_owner", "request_note_assignee", mode="after")
+    @field_validator("variation_owner_kept", "variation_owner_default", mode="after")
+    @classmethod
+    def _variation_owner(cls, name: str, info: ValidationInfo) -> str:
+        name = _not_blank(name)
+        pools = info.data.get("site_classification_pool_owners", ())
+        if _fold(name) in {_fold(pool) for pool in pools}:
+            raise ValueError("a Variation owner names a pool")
+        kept = info.data.get("variation_owner_kept")
+        if info.field_name == "variation_owner_default" and kept is not None:
+            if _fold(name) == _fold(kept):
+                raise ValueError("the two Variation owners are one name")
+        return name
+
+    @field_validator("request_note_assignee", mode="after")
     @classmethod
     def _user_not_blank(cls, name: str) -> str:
         return _not_blank(name)

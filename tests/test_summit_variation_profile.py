@@ -199,7 +199,10 @@ def test_the_committed_file_loads_with_specs_values():
     assert profile.source_filter == "support@prompteng.com.au"
     assert profile.locked_filter == "Unlocked"
     assert profile.site_classification_owners == ("Punit Kerai", "Lalji Valani")
-    assert profile.residential_stage_owner == "Benson Hui"
+    # The Variation owner V3 expects (Joey, 14 Dec 2026): Lalji Valani on
+    # his task's Variation, Punit Kerai on any other.
+    assert profile.variation_owner_kept == "Lalji Valani"
+    assert profile.variation_owner_default == "Punit Kerai"
     assert profile.request_note_assignee == "Benson Hui"
     assert profile.max_notes_per_run == 1  # jobs per run (Joey: "ok")
     # Jobs peeked per run: a draft, set from the spike and decide-only
@@ -253,10 +256,33 @@ def test_site_classification_owners_are_named_once_each(owners):
     assert "site_classification_owners" in str(error)
 
 
-@pytest.mark.parametrize("key", ["residential_stage_owner", "request_note_assignee"])
+@pytest.mark.parametrize(
+    "key", ["variation_owner_kept", "variation_owner_default", "request_note_assignee"]
+)
 @pytest.mark.parametrize("value", ["", "   "])
 def test_a_blank_stage_owner_or_assignee_is_refused(key, value):
     error = refused(with_changes(**{key: value}))
+
+    assert key in str(error)
+
+
+def test_the_residential_stage_owner_is_gone():
+    # Joey, 14 Dec 2026: Agent 3 no longer gives Residential Analysis's
+    # stage to anyone; the old key is refused, not ignored.
+    error = refused(with_changes(residential_stage_owner="Benson Hui"))
+
+    assert "residential_stage_owner" in str(error)
+
+
+def test_the_two_variation_owners_differ():
+    error = refused(with_changes(variation_owner_default="Lalji Valani"))
+
+    assert "variation_owner_default" in str(error)
+
+
+@pytest.mark.parametrize("key", ["variation_owner_kept", "variation_owner_default"])
+def test_a_variation_owner_is_never_a_pool(key):
+    error = refused(with_changes(**{key: "Site Works Allocation Pool"}))
 
     assert key in str(error)
 
@@ -627,9 +653,8 @@ def test_the_committed_file_names_the_site_works_pool():
         ["   "],
         ["Site Works Allocation Pool", "Site Works Allocation Pool"],
         ["Punit Kerai"],  # an engineer is never a pool
-        ["Benson Hui"],  # nor Residential Analysis's stage owner
     ],
-    ids=["empty", "blank", "twice", "an-engineer", "the-residential-owner"],
+    ids=["empty", "blank", "twice", "an-engineer"],
 )
 def test_site_classification_pool_owners_are_pools_named_once_each(pools):
     error = refused(with_changes(site_classification_pool_owners=pools))

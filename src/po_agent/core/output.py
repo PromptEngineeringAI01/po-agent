@@ -77,6 +77,7 @@ AlertKind = Literal[
     "UNEXPECTED_SCREEN",
     "MORE_PAGES",
     "HOLD_LOST",
+    "OWNER_MISMATCH",
     "LOGIN_FAILED",
     "CONFIG",
     "RUN_LOCK_STUCK",
