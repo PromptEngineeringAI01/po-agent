@@ -387,8 +387,6 @@ def test_a_near_miss_proceed_is_refused(case_id: str, changes: dict[str, Any]) -
         (_task(name="Site Start"), "Benson Hui"),
         (_task(), ""),
         (_task(), "  "),
-        # Site Classification's stage owner is its task's Owner.
-        (_task(task_no="tsk_400001", name=SITE, owner="Punit Kerai"), "Lalji Valani"),
         (_task(task_no="tsk_400001", name=SITE, owner=""), ""),
     ],
 )
@@ -406,34 +404,6 @@ def test_a_proceed_is_never_a_task_booking() -> None:
     result, _ = run(next(c for c in CASES if c["id"] == "case-b"))
     assert isinstance(result, VariationProceed)
     assert not isinstance(result, Proceed)
-
-
-# --- the Site Classification pool owner (decisions, 8 Dec 2026) -------------------
-
-POOL = "Site Works Allocation Pool"
-
-
-def _kept(case_id: str) -> list[bool]:
-    result, _ = run(next(case for case in CASES if case["id"] == case_id))
-    assert isinstance(result, VariationProceed)
-    return [target.keep_stage_owner for target in result.targets]
-
-
-def test_only_a_pool_owned_site_classification_keeps_its_stage_owner() -> None:
-    # Joey, 8 Dec 2026: "A 留給 pool": V3 presses nothing for the pool's
-    # Variation; an engineer's and Residential Analysis's are still set.
-    assert _kept("case-a-owner-the-site-works-pool") == [True, False]
-    assert _kept("case-b") == [False]
-    # Case c, as case a's Site Classification half (decisions, 9 Dec 2026).
-    assert _kept("case-c-owner-the-site-works-pool") == [True]
-    assert _kept("case-c") == [False]
-
-
-def test_a_kept_stage_owner_is_only_site_classification_s_own_owner() -> None:
-    site = _task(task_no="tsk_400001", name=SITE, owner=POOL)
-    assert VariationTarget(task=site, stage_owner=POOL, keep_stage_owner=True)
-    with pytest.raises(ValidationError):  # Residential Analysis is always set
-        VariationTarget(task=_task(), stage_owner="Benson Hui", keep_stage_owner=True)
 
 
 # --- Note B at V5 (decisions, 9 Dec 2026) ------------------------------------

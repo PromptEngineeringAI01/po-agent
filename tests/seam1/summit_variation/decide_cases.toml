@@ -26,8 +26,10 @@
 # expect_case, expect_pln, expect_po and expect_targets: the target tasks in
 # write order (case a: Site Classification & Footing Details, then
 # Residential Analysis; Joey's order; case c: Site Classification & Footing
-# Details alone), each with its task number, name and
-# stage owner. All written out from SPEC, never computed.
+# Details alone), each with its task number, name and the stage owner V3
+# expects on its new Variation (Joey, 14 Dec 2026: the MySys admin sets it;
+# the task's Owner exactly "Lalji Valani" -> "Lalji Valani", any other ->
+# "Punit Kerai"). All written out from SPEC, never computed.
 
 [note]
 title = "Summit Homes Group - Lot 1 Fake Street Fakeville - PO: 123456/020/03 - READY"
@@ -66,7 +68,7 @@ id = "case-b"
 expect_case = "b"
 expect_pln = "pln_30001"
 expect_po = "123456/020/03"
-expect_targets = [{ task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Benson Hui" }]
+expect_targets = [{ task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Punit Kerai" }]
 
 [[case]]
 id = "case-b-needs-no-site-classification-task"
@@ -76,7 +78,7 @@ tasks = [
 expect_case = "b"
 expect_pln = "pln_30001"
 expect_po = "123456/020/03"
-expect_targets = [{ task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Benson Hui" }]
+expect_targets = [{ task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Punit Kerai" }]
 
 [[case]]
 # The stage owner and Variation button rows are case a's Site Classification
@@ -89,7 +91,7 @@ tasks = [
 expect_case = "b"
 expect_pln = "pln_30001"
 expect_po = "123456/020/03"
-expect_targets = [{ task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Benson Hui" }]
+expect_targets = [{ task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Punit Kerai" }]
 
 [[case]]
 # SPEC: no duplicate check against MySys (one PO can carry several Variation
@@ -103,7 +105,7 @@ tasks = [
 expect_case = "b"
 expect_pln = "pln_30001"
 expect_po = "123456/020/03"
-expect_targets = [{ task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Benson Hui" }]
+expect_targets = [{ task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Punit Kerai" }]
 
 [[case]]
 # "exact name": a longer name is another task; a Cancelled task of another
@@ -117,7 +119,19 @@ tasks = [
 expect_case = "b"
 expect_pln = "pln_30001"
 expect_po = "123456/020/03"
-expect_targets = [{ task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Benson Hui" }]
+expect_targets = [{ task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Punit Kerai" }]
+
+[[case]]
+# Joey, 14 Dec 2026: Lalji Valani's task keeps him on its Variation, for
+# Residential Analysis as for Site Classification.
+id = "case-b-residential-owner-lalji-valani"
+tasks = [
+  { task_no = "tsk_400002", name = "Residential Analysis", status = "Complete", task_creator = "Fake Creator Two", owner = "Lalji Valani", variation_button = true, variations = [] },
+]
+expect_case = "b"
+expect_pln = "pln_30001"
+expect_po = "123456/020/03"
+expect_targets = [{ task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Lalji Valani" }]
 
 [[case]]
 id = "company-names-trimmed-any-case"
@@ -126,7 +140,7 @@ search_rows = [{ pln = "pln_30001", client_ref_no = " 123456 ", company = " SUMM
 expect_case = "b"
 expect_pln = "pln_30001"
 expect_po = "123456/020/03"
-expect_targets = [{ task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Benson Hui" }]
+expect_targets = [{ task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Punit Kerai" }]
 
 # --- PROCEED: case a, Site Classification first, then Residential Analysis ---
 
@@ -138,7 +152,7 @@ expect_pln = "pln_30001"
 expect_po = "123456/020/03"
 expect_targets = [
   { task_no = "tsk_400001", name = "Site Classification & Footing Details", stage_owner = "Punit Kerai" },
-  { task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Benson Hui" },
+  { task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Punit Kerai" },
 ]
 
 [[case]]
@@ -154,7 +168,7 @@ expect_pln = "pln_30001"
 expect_po = "123456/020/03"
 expect_targets = [
   { task_no = "tsk_400007", name = "Site Classification & Footing Details", stage_owner = "Lalji Valani" },
-  { task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Benson Hui" },
+  { task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Punit Kerai" },
 ]
 
 # --- PROCEED: a Cancelled task of a target name is ignored, the live one used ---
@@ -169,7 +183,7 @@ tasks = [
 expect_case = "b"
 expect_pln = "pln_30001"
 expect_po = "123456/020/03"
-expect_targets = [{ task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Benson Hui" }]
+expect_targets = [{ task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Punit Kerai" }]
 
 [[case]]
 # The live Site Classification task's Owner is the stage owner, never the
@@ -186,7 +200,7 @@ expect_pln = "pln_30001"
 expect_po = "123456/020/03"
 expect_targets = [
   { task_no = "tsk_400001", name = "Site Classification & Footing Details", stage_owner = "Lalji Valani" },
-  { task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Benson Hui" },
+  { task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Punit Kerai" },
 ]
 
 # --- Already linked: either Note window shows no Link to Project ---
@@ -312,7 +326,7 @@ request_title = "AMENDED REPORT BRICK CHANGE - Lot 12 Fake Street Fakeville 6999
 expect_case = "b"
 expect_pln = "pln_30001"
 expect_po = "123456/020/03"
-expect_targets = [{ task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Benson Hui" }]
+expect_targets = [{ task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Punit Kerai" }]
 
 [[case]]
 # Note B's title holds the word AMENDED anywhere (Joey, 10 Dec 2026: "as long
@@ -322,7 +336,7 @@ request_title = "AMENDED SITE REPORT - Lot 1 Fake Street Fakeville - 123456"
 expect_case = "b"
 expect_pln = "pln_30001"
 expect_po = "123456/020/03"
-expect_targets = [{ task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Benson Hui" }]
+expect_targets = [{ task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Punit Kerai" }]
 
 [[case]]
 id = "note-b-title-ref-before-amended"
@@ -330,7 +344,7 @@ request_title = "123456 - AMENDED REPORT - Lot 1 Fake Street Fakeville"
 expect_case = "b"
 expect_pln = "pln_30001"
 expect_po = "123456/020/03"
-expect_targets = [{ task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Benson Hui" }]
+expect_targets = [{ task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Punit Kerai" }]
 
 [[case]]
 id = "note-b-title-amended-without-report"
@@ -338,7 +352,7 @@ request_title = "AMENDED SITE CLASSIFICATION - Lot 1 Fake Street Fakeville - 123
 expect_case = "b"
 expect_pln = "pln_30001"
 expect_po = "123456/020/03"
-expect_targets = [{ task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Benson Hui" }]
+expect_targets = [{ task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Punit Kerai" }]
 
 [[case]]
 id = "note-b-title-amended-a-later-word"
@@ -346,7 +360,7 @@ request_title = "RE: SITE REPORT AMENDED - Lot 1 Fake Street Fakeville - 123456"
 expect_case = "b"
 expect_pln = "pln_30001"
 expect_po = "123456/020/03"
-expect_targets = [{ task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Benson Hui" }]
+expect_targets = [{ task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Punit Kerai" }]
 
 [[case]]
 id = "note-b-title-amended-not-a-whole-word"
@@ -575,8 +589,7 @@ tasks = [
 expect_skip = "OWNER_UNKNOWN"
 
 [[case]]
-# The owner is matched exactly: the stage owner option and the guard's
-# owner span are matched by exact text.
+# The owner is matched exactly, as V3 reads the Variation's owner.
 id = "case-a-owner-in-another-case"
 pdf = "a"
 tasks = [
@@ -586,8 +599,9 @@ tasks = [
 expect_skip = "OWNER_UNKNOWN"
 
 [[case]]
-# Joey, 8 Dec 2026: "A 留給 pool": the Site Works pool is the task's Owner;
-# its new Variation's stage owner is left as it starts (V3 only reads it).
+# Joey, 8 Dec 2026: the Site Works pool as the task's Owner is bookable; its
+# new Variation's owner must read Punit Kerai (Joey, 14 Dec 2026: any Owner
+# but Lalji Valani; replaces 8 Dec 2026's "A 留給 pool").
 id = "case-a-owner-the-site-works-pool"
 pdf = "a"
 tasks = [
@@ -598,8 +612,8 @@ expect_case = "a"
 expect_pln = "pln_30001"
 expect_po = "123456/020/03"
 expect_targets = [
-  { task_no = "tsk_400001", name = "Site Classification & Footing Details", stage_owner = "Site Works Allocation Pool" },
-  { task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Benson Hui" },
+  { task_no = "tsk_400001", name = "Site Classification & Footing Details", stage_owner = "Punit Kerai" },
+  { task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Punit Kerai" },
 ]
 
 [[case]]
@@ -623,8 +637,7 @@ tasks = [
 expect_skip = "OWNER_UNKNOWN"
 
 [[case]]
-# Benson Hui is Residential Analysis's stage owner, not a Site
-# Classification owner.
+# Benson Hui (Note B's user) is not a Site Classification owner.
 id = "case-a-owner-the-residential-stage-owner"
 pdf = "a"
 tasks = [
@@ -670,7 +683,7 @@ expect_po = "123456/020/03"
 expect_targets = [{ task_no = "tsk_400001", name = "Site Classification & Footing Details", stage_owner = "Punit Kerai" }]
 
 [[case]]
-# Joey, 8 Dec 2026: "A 留給 pool", as case a.
+# As case a: bookable, Punit Kerai expected (Joey, 14 Dec 2026).
 id = "case-c-owner-the-site-works-pool"
 pdf = "c"
 tasks = [
@@ -679,7 +692,7 @@ tasks = [
 expect_case = "c"
 expect_pln = "pln_30001"
 expect_po = "123456/020/03"
-expect_targets = [{ task_no = "tsk_400001", name = "Site Classification & Footing Details", stage_owner = "Site Works Allocation Pool" }]
+expect_targets = [{ task_no = "tsk_400001", name = "Site Classification & Footing Details", stage_owner = "Punit Kerai" }]
 
 [[case]]
 id = "case-c-cancelled-site-classification-beside-the-live-one"
