@@ -123,6 +123,44 @@ def _hunk_start(line: str) -> int:
     return int(match.group(1)) if match else 0
 
 
+# git C-quotes a path holding `"`, a backslash, a control character or (with
+# core.quotepath on) a non-ASCII byte: `"a\"b.py"`, `"\303\251.py"`.
+C_ESCAPES = {"a": 7, "b": 8, "t": 9, "n": 10, "v": 11, "f": 12, "r": 13}
+C_ESCAPES |= {'"': 34, "\\": 92}
+OCTAL = re.compile(r"[0-3][0-7]{2}")
+
+
+def unquote_path(path: str) -> str:
+    """A path as git C-quotes it, back to the raw name; any other unchanged."""
+    if len(path) < 2 or path[0] != '"' or path[-1] != '"':
+        return path
+    body = path[1:-1]
+    raw = bytearray()
+    i = 0
+    while i < len(body):
+        if body[i] == "\\":
+            code = C_ESCAPES.get(body[i + 1 : i + 2])
+            if code is not None:
+                raw.append(code)
+                i += 2
+                continue
+            if OCTAL.fullmatch(body, i + 1, i + 4):
+                raw.append(int(body[i + 1 : i + 4], 8))
+                i += 4
+                continue
+        raw += body[i].encode("utf-8")
+        i += 1
+    return raw.decode("utf-8", errors="replace")
+
+
+def diff_target(line: str) -> str:
+    """The path in a `+++ ` header line, "" for /dev/null. git ends the line
+    with a tab when the name has a space (a tab in a name is quoted, `\\t`)
+    and quotes a name it must escape."""
+    target = unquote_path(line[4:].removesuffix("\t"))
+    return target[2:] if target.startswith("b/") else ""
+
+
 def new_paths(diff: str) -> list[str]:
     """The files a `git diff` adds (with --no-renames, a rename's new name too)."""
     found = []
@@ -132,8 +170,9 @@ def new_paths(diff: str) -> list[str]:
             is_new = False
         elif line.startswith("new file mode"):
             is_new = True
-        elif is_new and line.startswith("+++ b/"):
-            found.append(line[6:])
+        elif is_new and line.startswith("+++ "):
+            if path := diff_target(line):
+                found.append(path)
             is_new = False
     return found
 
@@ -149,8 +188,7 @@ def added_lines(diff: str) -> Iterator[tuple[str, int, str]]:
             in_header = True
         elif in_header:
             if line.startswith("+++ "):
-                target = line[4:]
-                path = target[2:] if target.startswith("b/") else ""
+                path = diff_target(line)
             elif line.startswith("@@"):
                 in_header = False
                 number = _hunk_start(line)
