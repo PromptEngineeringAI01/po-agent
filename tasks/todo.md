@@ -71,6 +71,8 @@ Build tasks 10.1-10.11, one PR each; Joey's steps V.0-V.5. B1 and Summit behavio
   - [x] Healthchecks check `po-agent summit_variation` and its Keychain item. Done 10 Dec 2026, about 14:30 (Joey): check created (Australia/Perth, grace 40 minutes, email on), Keychain item `healthchecks_ping_url_summit_variation` stored as `poagent`; its cron becomes `5 7-17 * * 1-5` with the run minutes.
   - [ ] Joey checks the first scheduled booking in MySys; then the cap raise, its own PR.
 - [ ] **Run minutes** Agent 3 at :05, Summit at :20, B1 at :40 (Joey, 10 Dec 2026; decisions, 10 Dec 2026, run minutes): once the PR is merged, reload the three launchd jobs from `origin/main` when no run is going (`docs/macmini-setup.md` section 8, "Changing the run minutes"; no tag move needed) and set the three Healthchecks crons to `5`, `20` and `40 7-17 * * 1-5` the same evening · by hand
+- [x] **10.12** V3 checks each Variation's owner, never sets it (Joey, 14 Dec 2026: the MySys admin sets it) · step · high
+  - Built 14 Dec 2026: V3 reads the new Variation's Active Stage owner, nothing pressed; expected `Lalji Valani` when the task's Owner is `Lalji Valani`, else `Punit Kerai`; a mismatch changes nothing, the job finishes, `ALERT OWNER_MISMATCH` step V3, exit 0 (decisions, 14 Dec 2026, Agent 3 owner checked). Proof: offline; then the first live booking after the tag move. Open: the real-PO seam's private `cases.toml` still expects the old stage owners; `CLAUDE.md`'s Agent 3 paragraph; the three stage-owner guard actions now unused (a guard PR, Joey's).
 
 ## Phase S - Summit Home, client 2 (added 24 Nov 2026; plan -> Phase S, `SPEC.md` -> Client 2: Summit Home)
 
