@@ -66,6 +66,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 import pytest
+from fakes.browser import BOOKING_LOAD_MS, booking_waits
 from playwright.sync_api import Browser, ConsoleMessage, Page
 
 from po_agent.b1 import readers
@@ -84,8 +85,17 @@ from po_agent.core.runlog import RunLog
 from po_agent.mysys import booker, booking, driver
 from po_agent.mysys.guard import ActionGuard, Refusal
 
-# Local fakes: every MySys wait short (tests/fakes/browser.py).
+# Local fakes: every MySys wait short, the page waits BOOKING_LOAD_MS
+# (tests/fakes/browser.py).
 pytestmark = pytest.mark.usefixtures("short_waits")
+
+
+@pytest.fixture
+def short_waits(monkeypatch) -> None:
+    """conftest's `short_waits` with this file's longer page waits
+    (tests/fakes/browser.py, `booking_waits`)."""
+    booking_waits(monkeypatch)
+
 
 _spec = importlib.util.spec_from_file_location(
     "seam1_cases_for_booker",
@@ -498,11 +508,13 @@ def serve(browser: Browser, tmp_path: Path) -> Iterator:
         context = browser.new_context()
         contexts.append(context)
         page = context.new_page()
-        page.set_default_timeout(2000)
+        # Under a loaded laptop a click or read took over 2 s (decisions,
+        # 14 Dec 2026, booking page tests' waits): BOOKING_LOAD_MS.
+        page.set_default_timeout(BOOKING_LOAD_MS)
         # Loading the local fake is never a fail path, but under a loaded
         # laptop (check.py's 12 workers) a fresh context's first goto took
         # over 2 s (decisions, 11 Dec 2026, flaky booker test): navigation
-        # gets the real 15 s load wait, every other wait stays short.
+        # gets the real 15 s load wait.
         page.set_default_navigation_timeout(15_000)
         return page, (home.as_uri(), "fake-user", "fake-password")
 
