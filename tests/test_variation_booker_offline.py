@@ -41,6 +41,7 @@ import json
 from collections.abc import Iterator
 
 import pytest
+from fakes.browser import BOOKING_LOAD_MS, booking_waits
 from playwright.sync_api import Browser, Locator, Page
 from test_summit_take_return import (
     NOTE_ID,
@@ -61,8 +62,17 @@ from po_agent.mysys import booking, driver, variation
 from po_agent.mysys import tasks as task_table
 from po_agent.mysys.guard import STAGE_OWNER_BINDING, ActionGuard
 
-# Local fakes: every MySys wait short (tests/fakes/browser.py).
+# Local fakes: every MySys wait short, the page waits BOOKING_LOAD_MS
+# (tests/fakes/browser.py).
 pytestmark = pytest.mark.usefixtures("short_waits")
+
+
+@pytest.fixture
+def short_waits(monkeypatch) -> None:
+    """conftest's `short_waits` with this file's longer page waits
+    (tests/fakes/browser.py, `booking_waits`)."""
+    booking_waits(monkeypatch)
+
 
 AGENT = "Agent 3 (Summit Variations)"
 PLN = "pln_20001"
@@ -340,7 +350,9 @@ function assignStage() {{
 @pytest.fixture
 def page(browser: Browser) -> Iterator[Page]:
     page = browser.new_page()
-    page.set_default_timeout(2000)
+    # As the booking files' `serve` (decisions, 14 Dec 2026, booking page
+    # tests' waits): under load a click or read took over 2 s.
+    page.set_default_timeout(BOOKING_LOAD_MS)
     yield page
     page.close()
 

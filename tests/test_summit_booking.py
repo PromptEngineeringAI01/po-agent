@@ -38,6 +38,7 @@ from pathlib import Path
 
 import keyring
 import pytest
+from fakes.browser import BOOKING_LOAD_MS, booking_waits
 from fakes.config import switched
 from fakes.mysys import (
     SUMMIT_ADDRESS,
@@ -66,8 +67,17 @@ from po_agent.mysys.guard import ActionGuard
 from po_agent.summit.decision import SummitProjectRule, decide
 from po_agent.summit.models import SummitProceed
 
-# Local fakes: every MySys wait short (tests/fakes/browser.py).
+# Local fakes: every MySys wait short, the page waits BOOKING_LOAD_MS
+# (tests/fakes/browser.py).
 pytestmark = pytest.mark.usefixtures("short_waits")
+
+
+@pytest.fixture
+def short_waits(monkeypatch) -> None:
+    """conftest's `short_waits` with this file's longer page waits
+    (tests/fakes/browser.py, `booking_waits`)."""
+    booking_waits(monkeypatch)
+
 
 AGENT = SUMMIT_AGENT  # Agent 2 (Summit Homes), config/clients/summit.toml
 NOTE_ID = "462001"
@@ -185,7 +195,7 @@ def summit_mysys(
     268: "no_document" shows "No Document Found" in every section, the new
     task's too; "empty_table" shows the new task's table header with no row
     (not seen live); "rows_then_none" shows two rows under the new task for
-    400 ms, then "No Document Found" everywhere."""
+    2 s, then "No Document Found" everywhere."""
     compaction = [t for t in tasks if t[1] == "Compaction Test"]
     options = "".join(
         f"<option>({task_no}) [Compaction Test]</option>" for task_no, *_ in compaction
@@ -370,7 +380,7 @@ function show(view) {{
       + docSection(FAKE.newTask, [['Client Documents', file], ['Client Documents', file]]);
     setTimeout(() => {{
       docs.innerHTML = docSection('{PLN}', []) + docSection(FAKE.newTask, []);
-    }}, 400);
+    }}, 2000);  // 2 s: a loaded laptop's first read still sees the rows
     return;
   }}
   if (FAKE.tabError === 'no_document') {{
@@ -424,11 +434,12 @@ def serve(browser: Browser, tmp_path: Path) -> Iterator:
         context = browser.new_context()
         contexts.append(context)
         page = context.new_page()
-        page.set_default_timeout(2000)
+        # As the booker's `serve` (decisions, 14 Dec 2026, booking page
+        # tests' waits): under load a click or read took over 2 s.
+        page.set_default_timeout(BOOKING_LOAD_MS)
         # As the booker's `serve` (decisions, 11 Dec 2026, flaky booker
         # test): under load a fresh context's first goto of the local fake
-        # can take over 2 s, so navigation gets the real 15 s load wait;
-        # every other wait stays short.
+        # can take over 2 s, so navigation gets the real 15 s load wait.
         page.set_default_navigation_timeout(15_000)
         return page, (home.as_uri(), "fake-user", "fake-password")
 
