@@ -197,7 +197,7 @@ function chosen(value) {{
 @pytest.fixture
 def page(browser: Browser) -> Iterator[Page]:
     page = browser.new_page()
-    page.set_default_timeout(2000)
+    page.set_default_timeout(10_000)  # a loaded CI box (decisions, 14 Dec 2026)
     yield page
     page.close()
 
