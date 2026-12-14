@@ -1034,7 +1034,7 @@ def test_added_lines_in_a_file_git_quotes_are_still_checked(tmp_path):
         repo,
         "feat: x",
         {
-            'src/po_agent/a"b.py': "page.click(x)\n",
+            'src/po_agent/a"b.py': f"page.{ACTIONS[0]}(x)\n",
             'docs/a"b.md': f"T = 'Faketown WA {postcode}'\n",
         },
     )
