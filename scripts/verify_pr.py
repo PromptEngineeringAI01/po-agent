@@ -32,11 +32,19 @@ finding:
   `docs/decisions.md` lines; a PR touching a reader or address
   rule with no `false PROCEED: 0` in its Testing section (or no body); a PR
   touching `core/output.py`, the guard, `scripts/guard_check.py` or
-  `config/` that adds no `docs/decisions.md` lines.
+  `config/` that adds no `docs/decisions.md` lines; a skip or xfail marker
+  in an added line of a test file, in a commit not starting `test:`, or in
+  a `test:` commit of a PR that adds no `docs/decisions.md` lines
+  (decisions, 14 Dec 2026).
 - WARN: `uv.lock` or `pyproject.toml` changed (the PR must say Joey approved
   the dependency); no PR body given.
-- REVIEW: a safety-sensitive file changed (the LLM reads its diff), or more
-  than 400 lines changed.
+- REVIEW: a safety-sensitive file changed (the LLM reads its diff); a skip
+  or xfail marker added in a `test:` commit of a PR with a decisions entry;
+  or more than 400 lines changed.
+
+Every path rule reads git's raw path (`-z`, or a diff header unquoted), and
+matches it resolved and case-folded, also unquoted when git C-quoted it
+(decisions, 14 Dec 2026).
 
 The last line is `verify_pr: <n> fail, <n> warn`; exit 1 on any FAIL, 2 when
 git or gh fails. The PR body comes from `gh pr view <n> --json body` with
@@ -59,7 +67,7 @@ from pathlib import Path
 
 import real_data
 import risk
-from real_data import added_lines
+from real_data import added_lines, unquote_path
 
 from po_agent.core.config import LIVE_HOST
 
@@ -156,15 +164,17 @@ def commit_findings(ref: str) -> list[str]:
                 f" {short} {subject}"
             )
         is_test = subject.startswith("test:")
+        # -z: the raw path, never git's C-quoted `"tests/a\"b.py"`.
         files = git(
-            "diff-tree", "-r", "--no-renames", "--no-commit-id", "--name-only", sha
+            *("diff-tree", "-r", "-z", "--no-renames", "--no-commit-id"),
+            *("--name-only", sha),
         )
-        for path in files.splitlines():
-            if not is_test and path.startswith("tests/"):
+        for path in filter(None, files.split("\0")):
+            if not is_test and _matches(path, prefixes=("tests/",)):
                 findings.append(
                     f"FAIL: tests/ changed outside a test: commit: {short} {path}"
                 )
-            if is_test and path.startswith("src/"):
+            if is_test and _matches(path, prefixes=("src/",)):
                 findings.append(f"FAIL: src/ changed in a test: commit: {short} {path}")
     return findings
 
@@ -193,11 +203,10 @@ def line_findings(diff: str) -> list[str]:
 
 
 def is_safety_sensitive(path: str) -> bool:
-    name = path.rsplit("/", 1)[-1]
+    """Unquoted, resolved and case-folded first, like the rule audit's paths
+    (decisions, 14 Dec 2026); `*.plist` matches in any folder."""
     return (
-        path in SAFETY_FILES
-        or path.startswith(SAFETY_PREFIXES)
-        or any(fnmatch.fnmatchcase(name, glob) for glob in SAFETY_GLOBS)
+        _matches(path, SAFETY_FILES, SAFETY_PREFIXES, SAFETY_GLOBS)
         or needs_seam(path)  # readers, address rules (rule audit item 3)
     )
 
@@ -327,7 +336,9 @@ def branch_todo(ref: str) -> str:
 # is resolved first (`\`, `./`, `..`, and case, since the Mac Mini's disk
 # ignores it), then matched as a whole file, folder or glob: so
 # `config/../src/x.py` is not under config/ and `guard.py.orig` is not the
-# guard. The patterns are lower case to match.
+# guard. A path in git's C-quotes (`"a\"b.py"`) is matched both as given and
+# unquoted, so either form trips a rule (decisions, 14 Dec 2026). The
+# patterns are lower case to match.
 
 DECISIONS = "docs/decisions.md"  # exact: a look-alike file is no entry
 JOEY_FILES = (GUARD, "scripts/guard_check.py")
@@ -344,17 +355,22 @@ def resolved(path: str) -> str:
     return posixpath.normpath(path.replace("\\", "/")).casefold()
 
 
+def _forms(path: str) -> set[str]:
+    """The path resolved as given and, if git quoted it, unquoted first."""
+    return {resolved(path), resolved(unquote_path(path))}
+
+
 def _matches(
     path: str,
     files: tuple[str, ...] = (),
     prefixes: tuple[str, ...] = (),
     globs: tuple[str, ...] = (),
 ) -> bool:
-    path = resolved(path)
-    return (
-        path in files
-        or path.startswith(prefixes)
-        or any(fnmatch.fnmatchcase(path, glob) for glob in globs)
+    return any(
+        form in files
+        or form.startswith(prefixes)
+        or any(fnmatch.fnmatchcase(form, glob) for glob in globs)
+        for form in _forms(path)
     )
 
 
@@ -396,11 +412,64 @@ def rewritten_tests(ref: str) -> list[str]:
             continue
         _, deleted, path = record.split("\t", 2)
         kind = status.get(path, "?")  # unknown: counted, fails closed
-        if not resolved(path).startswith("tests/") or kind == "A":
+        if not _matches(path, prefixes=("tests/",)) or kind == "A":
             continue
         if kind != "M" or deleted != "0":
             found.append(path)
     return found
+
+
+# Must never 8: a skip or xfail added to a test file hides it from the gate,
+# so the PR says why in docs/decisions.md and the LLM reads it (decisions,
+# 14 Dec 2026, safe side). Whole names only: `note_skip(` or `skipped` is
+# not a marker; a comment or string naming one is (fails closed).
+SKIP_MARKER = re.compile(
+    r"\bmark\.(?:skip|skipif|xfail)\b"
+    r"|\b(?:skip|skipif|xfail|importorskip|skipTest|skipIf|skipUnless)\("
+    r"|\bexpectedFailure\b"
+)
+TEST_PREFIXES = ("tests/",)
+TEST_GLOBS = ("conftest.py", "*/conftest.py", "test_*.py", "*/test_*.py", "*_test.py")
+
+
+def is_test_file(path: str) -> bool:
+    return _matches(path, prefixes=TEST_PREFIXES, globs=TEST_GLOBS)
+
+
+def marker_findings(ref: str, decided: bool) -> list[str]:
+    """Each skip or xfail marker an added line of a test file holds, commit
+    by commit (one added and then removed still counts; merge commits are
+    skipped, as in rule 1): FAIL outside a test: commit, FAIL in one when
+    the PR adds no docs/decisions.md lines, else REVIEW."""
+    findings = []
+    log = git(
+        "log", "--reverse", "--no-merges", "--format=%H%x00%s", f"origin/main..{ref}"
+    )
+    for row in log.splitlines():
+        sha, subject = row.split("\x00", 1)
+        patch = git(
+            *("diff-tree", "-p", "--root", "-U0", "--no-renames", "--no-color"),
+            *("--no-commit-id", *real_data.DIFF_PREFIXES, sha),
+        )
+        for path, number, text in added_lines(patch):
+            if not is_test_file(path) or not SKIP_MARKER.search(text):
+                continue
+            where = f"{sha[:7]} {path}:{number}"
+            if not subject.startswith("test:"):
+                findings.append(
+                    f"FAIL: skip or xfail marker added outside a test: commit: {where}"
+                )
+            elif not decided:
+                findings.append(
+                    "FAIL: skip or xfail marker added in a test: commit, but the PR"
+                    f" adds no {DECISIONS} lines: {where}"
+                )
+            else:
+                findings.append(
+                    "REVIEW: skip or xfail marker added (its docs/decisions.md entry"
+                    f" must say why): {where}"
+                )
+    return findings
 
 
 def changed_paths(ref: str) -> list[str]:
@@ -412,7 +481,8 @@ def changed_paths(ref: str) -> list[str]:
 def audit_findings(
     ref: str, paths: list[str], diff: str, body: str | None
 ) -> list[str]:
-    """The rule audit's four FAILs, in its order, each naming the file."""
+    """The rule audit's four FAILs, in its order, each naming the file;
+    after rule 2, the skip and xfail markers (decisions, 14 Dec 2026)."""
     findings = [
         f"FAIL: Joey merges this PR (guard, hooks or CI): {path}"
         for path in paths
@@ -425,6 +495,7 @@ def audit_findings(
             f" main, but adds no {DECISIONS} lines: {path}"
             for path in rewritten_tests(ref)
         ]
+    findings += marker_findings(ref, decided)
     testing = sections(body).get("testing", "") if body is not None else ""
     if SEAM_LINE not in testing:
         findings += [
@@ -456,7 +527,9 @@ def read_body(args: argparse.Namespace) -> str | None:
 
 def verify(ref: str, body: str | None) -> list[str]:
     numstat = git("diff", "--numstat", "--no-renames", f"origin/main...{ref}")
-    paths, lines = risk.parse_numstat(numstat)
+    _, lines = risk.parse_numstat(numstat)
+    # The raw paths (-z): numstat's are C-quoted when git must escape a name.
+    paths = changed_paths(ref)
     diff = git(
         "diff",
         "-U0",
@@ -477,7 +550,7 @@ def verify(ref: str, body: str | None) -> list[str]:
     else:
         findings += body_findings(body, risk.assess(paths), paths)
         findings += task_findings(body, branch_subjects(ref), branch_todo(ref))
-    findings += audit_findings(ref, changed_paths(ref), diff, body)
+    findings += audit_findings(ref, paths, diff, body)
     return findings + file_findings(paths, lines)
 
 
