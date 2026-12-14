@@ -937,3 +937,245 @@ def test_paths_are_resolved_then_matched_by_whole_folder(path, joey, seam, decid
         verify_pr.needs_seam(path),
         verify_pr.needs_decisions(path),
     ) == (joey, seam, decide)
+
+
+# --- follow-ups from PR 319's review (decisions, 14 Dec 2026) -----------------
+# Paths git prints C-quoted (`"a\"b.py"`, `"\303\251.py"`) are unquoted before
+# they are resolved and matched; added skip and xfail markers in test files
+# are reported (Must never 8). The marker names are built from parts here, so
+# this file's own added lines carry none whole.
+
+SKIP = "sk" + "ip"
+XFAIL = "xf" + "ail"
+REVIEW = "REVIEW: safety-sensitive file changed: {}"
+MARKER_OUTSIDE = "FAIL: skip or xfail marker added outside a test: commit: {}"
+MARKER_NO_ENTRY = (
+    "FAIL: skip or xfail marker added in a test: commit, but the PR adds no"
+    " docs/decisions.md lines: {}"
+)
+MARKER_REVIEW = (
+    "REVIEW: skip or xfail marker added (its docs/decisions.md entry must say why): {}"
+)
+OUTSIDE_TEST = "FAIL: tests/ changed outside a test: commit: {}"
+
+
+def reviews(lines: list[str]) -> list[str]:
+    return [line for line in lines if line.startswith("REVIEW:")]
+
+
+@pytest.mark.parametrize(
+    ("path", "safety", "joey", "seam", "decide"),
+    [
+        # git's C-quoting: the quotes, `\"`, `\\`, `\t` and octal UTF-8 bytes.
+        ('"src/po_agent/mysys/guard.py"', True, True, False, True),
+        ('".claude/skills/a\\"b.md"', True, False, False, False),
+        ('".github/workflows/a\\tb.yml"', True, True, False, False),
+        ('"scripts/\\303\\251.plist"', True, False, False, False),
+        ('"src/po_agent/b1/readers.py"', True, False, True, False),
+        ('"config/live.toml"', False, False, False, True),
+        ('"Scripts/Check.py"', True, False, False, False),
+        # Resolved and case-folded like the rule-audit paths.
+        (".Claude/skills/x.md", True, False, False, False),
+        ("Scripts/Verify_PR.py", True, False, False, False),
+        ("CONFIG/TEST.TOML", True, False, False, True),
+        ("./scripts/check.py", True, False, False, False),
+        ("scripts\\risk.py", True, False, False, False),
+        ("src/po_agent/summit/../b1/address.py", True, False, True, False),
+        # The other side: escapes, look-alikes and quoted non-safety files.
+        ('"docs/x.md"', False, False, False, False),
+        ('"config/..\\057x.md"', False, False, False, False),
+        ('".claude/../x.md"', False, False, False, False),
+        (".claude/../docs/x.md", False, False, False, False),
+        ("scripts/check.py/../x.py", False, False, False, False),
+        ("scripts/check.py.orig", False, False, False, False),
+        (".claudex/skills/x.md", False, False, False, False),
+        ('"scripts/check.py"x', False, False, False, False),
+    ],
+)
+def test_paths_are_unquoted_then_resolved_then_matched(
+    path, safety, joey, seam, decide
+):
+    verify_pr = load_verify_pr()
+    assert (
+        verify_pr.is_safety_sensitive(path),
+        verify_pr.joey_merges(path),
+        verify_pr.needs_seam(path),
+        verify_pr.needs_decisions(path),
+    ) == (safety, joey, seam, decide)
+
+
+def test_a_safety_file_git_quotes_is_still_flagged_for_review(tmp_path):
+    # Without -z, `git diff --numstat` prints `".claude/skills/a\"b.md"`,
+    # which the REVIEW list missed (found in PR 319's review).
+    repo = make_repo(tmp_path)
+    commit_raw(
+        repo,
+        "chore: x",
+        {
+            '.claude/skills/a"b.md': "x\n",
+            "scripts/a\tb.plist": "x\n",
+            'docs/a"b.md': "x\n",
+        },
+    )
+    code, lines = run(repo, body("High"))
+    assert reviews(lines) == [
+        REVIEW.format('.claude/skills/a"b.md'),
+        REVIEW.format("scripts/a\tb.plist"),
+    ]
+    assert (code, fails(lines)) == (0, [])
+
+
+def test_added_lines_in_a_file_git_quotes_are_still_checked(tmp_path):
+    # `+++ "b/src/po_agent/a\"b.py"`: its added lines were dropped, so no
+    # line rule (and no real-data rule) saw them.
+    repo = make_repo(tmp_path)
+    postcode = 6000 + 372
+    sha = commit_raw(
+        repo,
+        "feat: x",
+        {
+            'src/po_agent/a"b.py': "page.click(x)\n",
+            'docs/a"b.md': f"T = 'Faketown WA {postcode}'\n",
+        },
+    )
+    code, lines = run(repo, body("High"))
+    assert code == 1
+    assert fails(lines) == [
+        "FAIL: Playwright action outside src/po_agent/mysys/guard.py:"
+        ' src/po_agent/a"b.py:1',
+        f'FAIL: real client data in an added line: {sha} docs/a"b.md:1:'
+        " a postcode that is not a fake (use 6000, 6998 or 6999)",
+    ]
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        f"@pytest.mark.{SKIP}",
+        f'@pytest.mark.{SKIP}(reason="later")',
+        f'@pytest.mark.{SKIP}if(os.name != "nt", reason="x")',
+        f"@pytest.mark.{XFAIL}",
+        f"@pytest.mark.{XFAIL}(strict=True)",
+        f"pytestmark = pytest.mark.{SKIP}",
+        f'    pytest.{SKIP}("not here")',
+        f'    pytest.{XFAIL}("later")',
+        f'    pytest.import{"or"}{SKIP}("x")',
+        f'    {SKIP}("x")',
+        f'    {XFAIL}("x")',
+        f"    marks=pytest.mark.{SKIP}(reason=expected),",
+        f"@mark.{SKIP}",
+        f'        self.{SKIP}Test("x")',
+        f'@unittest.{SKIP}("x")',
+        f"@unittest.{SKIP}If(True, 'x')",
+        f"@unittest.{SKIP}Unless(False, 'x')",
+        "@unittest.expected" + "Failure",
+        f"    item.add_marker(pytest.mark.{XFAIL}(reason='x'))",
+    ],
+)
+def test_skip_and_xfail_markers_are_recognised(line):
+    assert load_verify_pr().SKIP_MARKER.search(line)
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        f"def test_{SKIP}s_a_note():",
+        f"    assert result.{SKIP}ped == 1",
+        f'{SKIP.upper()}_REASON = "x"',
+        f"    note_{SKIP}(x)",
+        f"    run_{XFAIL}(x)",
+        f'    args = ["--{SKIP}-x"]',
+        f"    # {SKIP} this one when the pool is empty",
+        f"    {SKIP}ped(x)",
+    ],
+)
+def test_other_lines_are_not_markers(line):
+    assert not load_verify_pr().SKIP_MARKER.search(line)
+
+
+def marker_files(prefix: str = "tests/test_x.py") -> dict[str, str]:
+    return {
+        prefix: (
+            "import pytest\n\n"
+            f'@pytest.mark.{SKIP}(reason="flaky")\n'
+            "def test_x():\n"
+            f'    pytest.{XFAIL}("later")\n'
+        )
+    }
+
+
+def test_a_marker_added_outside_a_test_commit_fails(tmp_path):
+    repo = make_repo(tmp_path)
+    commit(repo, "docs: x", DECISION)  # an entry doesn't excuse it here
+    sha = commit(repo, "chore: x", marker_files())
+    code, lines = run(repo, body("Low"))
+    assert code == 1
+    assert fails(lines) == [
+        OUTSIDE_TEST.format(f"{sha} tests/test_x.py"),
+        MARKER_OUTSIDE.format(f"{sha} tests/test_x.py:3"),
+        MARKER_OUTSIDE.format(f"{sha} tests/test_x.py:5"),
+    ]
+
+
+def test_a_marker_added_in_a_test_commit_without_an_entry_fails(tmp_path):
+    repo = make_repo(tmp_path, {"tests/test_y.py": "def test_y():\n    pass\n"})
+    sha = commit(
+        repo,
+        "test: x",
+        {
+            **marker_files(),
+            "tests/conftest.py": f"MARKS = [pytest.mark.{SKIP}if(True)]\n",
+            # Appended, so no line on main changes (rule 2 stays quiet).
+            "tests/test_y.py": f"def test_y():\n    pass\n    {SKIP}('x')\n",
+        },
+    )
+    code, lines = run(repo, body("Low"))
+    assert code == 1
+    assert fails(lines) == [
+        MARKER_NO_ENTRY.format(f"{sha} tests/conftest.py:1"),
+        MARKER_NO_ENTRY.format(f"{sha} tests/test_x.py:3"),
+        MARKER_NO_ENTRY.format(f"{sha} tests/test_x.py:5"),
+        MARKER_NO_ENTRY.format(f"{sha} tests/test_y.py:3"),
+    ]
+
+
+def test_a_marker_in_a_test_commit_with_an_entry_is_flagged_for_review(tmp_path):
+    repo = make_repo(tmp_path)
+    sha = commit(repo, "test: x", marker_files())
+    commit(repo, "docs: why it is skipped", DECISION)
+    code, lines = run(repo, body("Low"))
+    assert (code, fails(lines)) == (0, [])
+    assert reviews(lines) == [
+        MARKER_REVIEW.format(f"{sha} tests/test_x.py:3"),
+        MARKER_REVIEW.format(f"{sha} tests/test_x.py:5"),
+    ]
+
+
+def test_markers_outside_test_files_or_kept_lines_are_not_reported(tmp_path):
+    kept = f"@pytest.mark.{SKIP}\ndef test_old():\n    pass\n"
+    repo = make_repo(tmp_path, {"tests/test_old.py": kept})
+    commit(
+        repo,
+        "test: x",
+        {"tests/test_old.py": kept + "\n\ndef test_new():\n    pass\n"},
+    )
+    commit(
+        repo,
+        "feat: x",
+        {
+            "src/po_agent/x.py": f"def run():\n    {SKIP}('x')\n",
+            "docs/x.md": f"Use pytest.mark.{SKIP} sparingly.\n",
+        },
+    )
+    assert run(repo, body("Medium")) == (0, ["verify_pr: 0 fail, 0 warn"])
+
+
+def test_a_marker_in_a_test_file_git_quotes_is_still_reported(tmp_path):
+    repo = make_repo(tmp_path)
+    sha = commit_raw(repo, "test: x", marker_files('tests/a"b.py'))
+    code, lines = run(repo, body("Low"))
+    assert code == 1
+    assert fails(lines) == [
+        MARKER_NO_ENTRY.format(f'{sha} tests/a"b.py:3'),
+        MARKER_NO_ENTRY.format(f'{sha} tests/a"b.py:5'),
+    ]
