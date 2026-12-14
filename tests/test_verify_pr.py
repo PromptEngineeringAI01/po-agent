@@ -1179,3 +1179,18 @@ def test_a_marker_in_a_test_file_git_quotes_is_still_reported(tmp_path):
         MARKER_NO_ENTRY.format(f'{sha} tests/a"b.py:3'),
         MARKER_NO_ENTRY.format(f'{sha} tests/a"b.py:5'),
     ]
+
+
+def test_a_name_with_a_space_loses_the_tab_git_adds_after_it(tmp_path):
+    # git writes `+++ b/docs/a b.md<TAB>` for a name with a space; the tab
+    # is not part of the name.
+    repo = make_repo(tmp_path)
+    commit(repo, "docs: x", {"docs/a b.md": f"x {EM_DASH} y\n"})
+    sha = commit_raw(repo, "test: x", marker_files('tests/a "b c.py'))
+    code, lines = run(repo, body("Low"))
+    assert code == 1
+    assert fails(lines) == [
+        "FAIL: em dash in an added line: docs/a b.md:1",
+        MARKER_NO_ENTRY.format(f'{sha} tests/a "b c.py:3'),
+        MARKER_NO_ENTRY.format(f'{sha} tests/a "b c.py:5'),
+    ]
