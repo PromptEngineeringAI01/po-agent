@@ -782,3 +782,120 @@ def test_v5_a_user_not_once_in_the_list_is_never_pressed_for(users, page, guard,
 
     assert guard.history == []
     assert body_data(page, "assigns") == "0"
+
+
+# V5's happy path on the screen (Feature Map gap 1, Joey 11 Dec 2026): SPEC.md
+# -> Agent 3, V5: Send Email unticked, user list Benson Hui (exactly once),
+# pool list --Select Pool--, one Assign; "Assignee:" Benson Hui and the new
+# "User Assigned" log line read back.
+
+
+def trace_events(tmp_path) -> list[dict]:
+    path = tmp_path / f"{RUN_ID}.jsonl"
+    return [json.loads(line) for line in path.read_text("utf-8").splitlines()]
+
+
+def test_v5_assigns_note_b_to_its_user_once_and_reads_it_back(
+    page, guard, log, tmp_path
+):
+    window = window_of(page, note_page(users=(HOLDER, "Fake Admin", OWNER)))
+
+    driver.assign_to_user(guard, window, HOLDER, OWNER, log, NOTE_ID, "V5")
+
+    assert body_data(page, "assigned") == "Benson Hui|--Select Pool--"
+    assert body_data(page, "assigns") == "1"
+    assert body_data(page, "emailed") is None
+    assert driver.read_assignee(window) == "Benson Hui"
+    assert actions(guard) == [
+        "untick_send_email_notification",
+        "select_note_user",
+        "assign_note",
+    ]
+    events = trace_events(tmp_path)
+    assert {"assignee", "log_line"} <= {e.get("field") for e in events}
+    assert {(e["note_id"], e["step"]) for e in events} == {(NOTE_ID, "V5")}
+
+
+# V5's Link after the assign on the screen (Feature Map gap 2, Joey 11 Dec
+# 2026): SPEC.md -> Agent 3, V5: Note B found again in a fresh window,
+# "Assignee:" Benson Hui, Send Email unticked, Link to Project to the pln
+# with V4's read-backs (the project button reads the pln, Status still
+# Pending). Link to Project on a Note held by another user is not mapped
+# (screen-map row 20 is the agent's Note): this fake lays it out as row 20,
+# the Status reading "Pending by Benson Hui" as live's "Pending by <user>".
+
+
+def held_note_link_page(holder: str) -> str:
+    """Note B's fresh window held by `holder`: Link to Project opens Choose
+    Project; searching the pln lists it; picking it shows the pln button."""
+    return f"""
+<div><input aria-label="Search/filter"><button>New Note</button></div>
+<div><div>
+  <h3>Note {NOTE_ID} - created on 25 Nov 2026</h3>
+  <div>
+    <div><strong>Assignee:</strong> <span id="assignee">{holder}</span> <button>Unlink</button></div>
+    <div role="group" aria-label="Status buttons"><button disabled>Pending</button></div>
+    <span><input type="checkbox" id="email" checked aria-label="Send Email Notification"></span>
+    <span id="link"><button onclick="openPicker()">Link to Project</button></span>
+    <ul><li><strong>Status:</strong> Pending by {holder}</li></ul>
+  </div>
+</div>{CLOSE}</div>
+<div id="picker"></div>
+<script>
+document.body.dataset.picks = '0';
+function openPicker() {{
+  if (document.getElementById('email').checked) document.body.dataset.emailed = 'yes';
+  setTimeout(() => {{
+    document.getElementById('picker').innerHTML = `<div><div>
+      <h3>Choose Project</h3>
+      <input aria-label="Search/filter"
+        onkeydown="if (event.key === 'Enter') search(this.value)">
+      <input aria-label="After..."><input aria-label="Before...">
+      <table><tbody id="results"></tbody></table>
+    </div>{CLOSE}</div>`;
+  }}, 200);
+}}
+function search(text) {{
+  if (text !== '{PLN}') return;
+  document.getElementById('results').innerHTML =
+    '<tr><td><a href="#" onclick="pick()">{PLN}</a></td><td>Fake Builder Homes</td></tr>';
+}}
+function pick() {{
+  document.body.dataset.picks = String(Number(document.body.dataset.picks) + 1);
+  document.getElementById('picker').innerHTML = '';
+  document.getElementById('link').innerHTML =
+    '<button>{PLN}</button><button>Change Project</button><button>Unlink</button>';
+}}
+</script>"""
+
+
+def test_v5_links_note_b_to_the_pln_after_its_assign_in_a_fresh_window(
+    page, guard, log, tmp_path
+):
+    window = window_of(page, note_page(users=(HOLDER, OWNER)))
+    driver.assign_to_user(guard, window, HOLDER, OWNER, log, NOTE_ID, "V5")
+    # Found again: a fresh window, "Assignee:" the user it went to.
+    window = window_of(page, held_note_link_page(OWNER))
+    assert driver.read_assignee(window) == "Benson Hui"
+
+    booking.link_project(guard, page, window, PLN, log=log, note_id=NOTE_ID, step="V5")
+
+    assert actions(guard) == [
+        # the assign
+        "untick_send_email_notification",
+        "select_note_user",
+        "assign_note",
+        # then the link, on the fresh window
+        "untick_send_email_notification",
+        "link_to_project",
+        "link_search_project",
+        "submit_link_search",
+        "link_select_project",
+    ]
+    assert window.get_by_role("button", name="pln_20001", exact=True).count() == 1
+    assert body_data(page, "picks") == "1"
+    assert body_data(page, "emailed") is None
+    assert driver.read_assignee(window) == "Benson Hui"  # left with him
+    assert driver.read_status(window) == "Pending by Benson Hui"  # not Solved
+    events = trace_events(tmp_path)
+    assert {(e["note_id"], e["step"]) for e in events} == {(NOTE_ID, "V5")}

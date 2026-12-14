@@ -845,3 +845,25 @@ def test_an_unexpected_screen_in_the_peek_stops_with_nothing_taken(
     assert code == 1
     assert alert_of(lines)[0] == "UNEXPECTED_SCREEN"
     assert not writes(fake)
+
+
+# --- the POOL line ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("argv", [BOOK, DECIDE_ONLY])
+def test_the_run_prints_one_pool_line_with_the_rows_note_ids_after_the_pool_read(
+    argv, env, capsys, tmp_path
+):
+    # Feature Map gap 3 (Joey, 11 Dec 2026). SPEC.md -> Code style and Agent
+    # 3's Run output row (decisions, 11 Dec 2026, pool Note ids): one POOL
+    # line, the Note id of every pool row read, in the list's order (Note
+    # A's row, then Note B's), right after "note pool read"; ids only.
+    one_job(env, tmp_path)
+
+    code, lines = run_cli(capsys, argv)
+
+    assert code == 0
+    pools = [line for line in lines if line.startswith("POOL")]
+    assert pools == ['POOL  {"note_ids": ["500002", "500001"]}']
+    at = lines.index(pools[0])
+    assert lines[at - 1] == "INFO  note pool read: 2 rows, 1 eligible"
