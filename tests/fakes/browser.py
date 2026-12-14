@@ -10,6 +10,13 @@ from po_agent.mysys import wait
 SHORT_LOAD_MS = 2000
 SHORT_POLL_MS = 100
 SHORT_SETTLE_MS = 300
+# The booking files (the booker's, Summit's, Agent 3's Variation booker's)
+# run whole bookings on one fake page. On a loaded laptop (check.py's 12
+# workers, other runs alongside) a click, a read-back or the project search
+# there took over 2 s (decisions, 14 Dec 2026, booking page tests' waits), so
+# their page default and load, link and search waits get this; the polls and
+# the empty settle stay short.
+BOOKING_LOAD_MS = 10_000
 
 
 def set_load_timeout(monkeypatch: pytest.MonkeyPatch, ms: int) -> None:
@@ -28,3 +35,11 @@ def shorten_waits(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(wait, "EMPTY_SETTLE_MS", SHORT_SETTLE_MS)
     monkeypatch.setattr(wait, "LINK_TIMEOUT_MS", SHORT_LOAD_MS)
     monkeypatch.setattr(wait, "SEARCH_TIMEOUT_MS", SHORT_LOAD_MS)
+
+
+def booking_waits(monkeypatch: pytest.MonkeyPatch) -> None:
+    """`shorten_waits`, then the load, link and search waits at
+    BOOKING_LOAD_MS: for the booking files' `short_waits`."""
+    shorten_waits(monkeypatch)
+    for name in ("LOAD_TIMEOUT_MS", "LINK_TIMEOUT_MS", "SEARCH_TIMEOUT_MS"):
+        monkeypatch.setattr(wait, name, BOOKING_LOAD_MS)
