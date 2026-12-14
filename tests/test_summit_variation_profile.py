@@ -203,6 +203,9 @@ def test_the_committed_file_loads_with_specs_values():
     # his task's Variation, Punit Kerai on any other.
     assert profile.variation_owner_kept == "Lalji Valani"
     assert profile.variation_owner_default == "Punit Kerai"
+    # Joey, 14 Dec 2026: on Summit Homes Display's jobs Agent 3 assigns
+    # that owner at V3; on the other Summit companies it only checks it.
+    assert profile.variation_owner_assigned_companies == ("Summit Homes Display",)
     assert profile.request_note_assignee == "Benson Hui"
     assert profile.max_notes_per_run == 1  # jobs per run (Joey: "ok")
     # Jobs peeked per run: a draft, set from the spike and decide-only

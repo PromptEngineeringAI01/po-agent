@@ -7,8 +7,11 @@ of Note A's PDF (B1's `PdfTexts`), the project lookup as a callable (its
 Agent 3 Tasks read, 10.6, included), Summit's company table and Agent 3's
 client file. It applies SPEC's table in order: already linked, attachment,
 the PDF rows (10.4's `check_pdf`), PO number, company, then (one lookup)
-project, target tasks, Variation button and stage owner. One case per row
-and per case (decide_cases.toml); fake values only; zero false PROCEED.
+project, target tasks, Variation button and stage owner. Each target's
+Variation owner comes from its task's Stage Table as the lookup read it
+(Joey, 14 Dec 2026), assigned on Summit Homes Display, checked on the other
+Summit companies. One case per row and per case (decide_cases.toml); fake
+values only; zero false PROCEED.
 """
 
 import tomllib
@@ -132,7 +135,13 @@ def tasks_of(case: dict[str, Any]) -> tuple[TaskWithVariations, ...]:
 def lookup_of(case: dict[str, Any]) -> MySysLookup:
     base = _RAW["lookup"]
     tasks = tasks_of(case)
+    # The Stage Table read (Joey, 14 Dec 2026), as plain values: the shared
+    # model checks them; left out: no Stage Table read.
+    certified = (
+        {"certified_by": tuple(case["certified_by"])} if "certified_by" in case else {}
+    )
     return MySysLookup(
+        **certified,
         search_rows=tuple(
             SearchRow(**row) for row in case.get("search_rows", base["search_rows"])
         ),
@@ -183,6 +192,7 @@ def _targets(result: VariationProceed) -> list[dict[str, str]]:
             "task_no": target.task.task_no,
             "name": target.task.name,
             "stage_owner": target.stage_owner,
+            "owner_step": target.owner_step,
         }
         for target in result.targets
     ]
@@ -376,6 +386,46 @@ def test_a_near_miss_proceed_is_refused(case_id: str, changes: dict[str, Any]) -
     fields = _proceed_fields(case_id)
     with pytest.raises(ValidationError):
         VariationProceed(**{**fields, **changes})
+
+
+@pytest.mark.parametrize(
+    ("task", "stage_owner", "owner_step"),
+    [
+        # An owner to check or assign names someone; an alert names nobody
+        # (Joey, 14 Dec 2026).
+        (_task(), "", "assign"),
+        (_task(), "  ", "assign"),
+        (_task(), "Punit Kerai", "alert"),
+        (_task(), " ", "alert"),
+        (_task(), "Punit Kerai", "set"),
+        (_task(), "Punit Kerai", ""),
+    ],
+    ids=[
+        "assign-nobody",
+        "assign-blank",
+        "alert-naming-someone",
+        "alert-blank",
+        "unknown-step",
+        "empty-step",
+    ],
+)
+def test_a_near_miss_owner_step_is_refused(
+    task: TaskWithVariations, stage_owner: str, owner_step: str
+) -> None:
+    with pytest.raises(ValidationError):
+        VariationTarget(task=task, stage_owner=stage_owner, owner_step=owner_step)
+
+
+def test_a_target_s_owner_step_is_check_unless_given() -> None:
+    assert VariationTarget(task=_task(), stage_owner="Punit Kerai").owner_step == (
+        "check"
+    )
+    assigned = VariationTarget(
+        task=_task(), stage_owner="Lalji Valani", owner_step="assign"
+    )
+    assert (assigned.stage_owner, assigned.owner_step) == ("Lalji Valani", "assign")
+    alerted = VariationTarget(task=_task(), stage_owner="", owner_step="alert")
+    assert (alerted.stage_owner, alerted.owner_step) == ("", "alert")
 
 
 @pytest.mark.parametrize(

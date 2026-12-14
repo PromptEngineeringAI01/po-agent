@@ -26,8 +26,11 @@ Notes.
   `company`) and every row of the Tasks table as Agent 3 reads it
   (`[[case.lookup.tasks]]`: `task_no`, `name`, `status`, `task_creator`,
   `owner`, `variation_button`, `variations`, each sub-row `task_no`,
-  `lodged_by`, `task_creator`). Only a case decided before the lookup (a
-  Note or PDF skip) may leave it out.
+  `lodged_by`, `task_creator`) and, optionally, each target task's Stage
+  Table as read (`[[case.lookup.certified_by]]`: `task_no`,
+  `completed_by`, its "Certify Analysis" row's Completed By, "" when none
+  or blank; Joey, 14 Dec 2026); left out: not read. Only a case decided
+  before the lookup (a Note or PDF skip) may leave the lookup out.
 
 Unlike Summit's seam, two cases may expect PROCEED on one project: one PO
 can carry several Variation requests, so Agent 3 has no duplicate check
@@ -166,8 +169,15 @@ def _lookup(raw: dict[str, Any], case_id: str) -> Callable[[], MySysLookup]:
             )
             for task in lookup.get("tasks", ())
         )
+        # The Stage Table read, only when the case gives one.
+        certified = (
+            {"certified_by": tuple(lookup["certified_by"])}
+            if "certified_by" in lookup
+            else {}
+        )
         return MySysLookup.model_validate(
             {
+                **certified,
                 "more_pages": lookup["more_pages"],
                 "project_internal_no": lookup["project_internal_no"],
                 "search_rows": tuple(lookup.get("search_rows", ())),

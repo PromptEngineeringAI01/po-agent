@@ -9,7 +9,7 @@ as live (row 36: Creator preselected the task's Task Creator, PO Number,
 PO Documents, No Charge, Client Documents as Fine Uploader's opacity-0
 input, Note), the Variation sub-row its Submit adds, the Variation's detail
 (row 37) with its Active Stage owner (row 38) and the Assign Stage Owner
-dialog (row 39), which V3 no longer opens. Note B's window is tests/test_summit_take_return.py's
+dialog (row 39). Note B's window is tests/test_summit_take_return.py's
 fake (rows 02-04). Tests never act on the page themselves
 (guard_check.py): what a click did shows through inline JS. Every value is
 fake but the staff names SPEC lets us commit (Benson Hui, Punit Kerai).
@@ -27,9 +27,15 @@ fake but the staff names SPEC lets us commit (Benson Hui, Punit Kerai).
   AccuracyBreach. Its detail, opened from its own details row, shows the
   PO Number, Note B's body (whitespace collapsed) and the PDF once; a
   value not as booked is AccuracyBreach.
-- V3 (Joey, 14 Dec 2026: the MySys admin sets the owner): the Active Stage
-  owner is read and returned as shown, "" when empty or not found; nothing
-  is pressed, the Assign Stage Owner dialog never opens.
+- V3 (Joey, 14 Dec 2026): on a Summit Homes Display job the owner is
+  assigned: the Active Stage owner, a new stage's default, opens Assign
+  Stage Owner; the one option whose text before its last " (" is exactly
+  the owner is chosen and read back, the Pool left at its placeholder,
+  Submit; the owner read back. No such option or two: PartialWrite,
+  nothing chosen or submitted. An owner already reading the wanted one:
+  nothing pressed. On any other Summit company the Active Stage owner is
+  only read and returned as shown, "" when empty or not found; nothing is
+  pressed, the Assign Stage Owner dialog never opens.
 - V5: Note B to a user only when the user is exactly once in the user list;
   otherwise nothing is pressed. (Its Send Email page tests were dropped,
   decisions 3 Dec 2026; the shared control keeps its own tests.)
@@ -52,6 +58,7 @@ from test_summit_take_return import (
 from po_agent.core import runlog
 from po_agent.core.errors import (
     AccuracyBreach,
+    PartialWrite,
     UnexpectedScreen,
     WriteNotStarted,
 )
@@ -590,7 +597,7 @@ def test_a_detail_that_fills_in_after_it_shows_is_read_once_settled(page, guard)
     assert actions(guard)[-1] == "open_variation_detail"
 
 
-# --- V3: the stage owner, read and checked, never set (Joey, 14 Dec 2026) ------
+# --- V3: the stage owner (Joey, 14 Dec 2026) ------------------------------------
 
 
 def detail_of(page: Page, guard: ActionGuard, **fake: object) -> Locator:
@@ -605,6 +612,141 @@ def test_v2_opens_a_new_sub_row_drawn_with_live_s_text_arrow(page, guard):
 
     assert body_data(page, "opened") == NEW
     assert actions(guard)[-1] == "open_variation_detail"
+
+
+# Assigned: a Summit Homes Display job (restored from before 14 Dec 2026's
+# read-only V3).
+
+
+def test_v3_assigns_the_stage_to_the_owners_one_option_and_reads_it_back(page, guard):
+    window = detail_of(page, guard)
+
+    variation.set_stage_owner(guard, page, window, OWNER)
+
+    assert (
+        body_data(page, "stage-chosen")
+        == "Benson Hui (Team Leader)|--- Select Pool ---"
+    )
+    assert body_data(page, "stage-submits") == "1"
+    assert actions(guard)[-3:] == [
+        "open_stage_owner",
+        "select_stage_owner",
+        "submit_stage_owner",
+    ]
+
+
+@pytest.mark.parametrize(
+    ("options", "owner", "chosen"),
+    [
+        # The name before the last " (": a name holding brackets itself.
+        (STAGE_OPTIONS, "Agent 3 (Summit Variations)", STAGE_OPTIONS[2]),
+        # An empty role.
+        (STAGE_OPTIONS, "Fake Admin", STAGE_OPTIONS[3]),
+    ],
+)
+def test_the_owners_option_is_the_one_whose_name_before_the_last_bracket_is_exact(
+    options, owner, chosen
+):
+    assert variation.owner_option(options, owner) == chosen
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        ["Punit Kerai (Engineer Level 3)"],  # not an option
+        ["Benson Hui (Team Leader)", "Benson Hui (Engineer Level 1)"],  # twice
+        ["benson hui (Team Leader)"],  # case differs: never a near match
+        ["Benson Huiz (Team Leader)", "Benson Hui"],  # a longer name; no role
+    ],
+)
+def test_an_owner_not_once_among_the_options_is_a_partial_write_and_nothing_is_chosen(
+    options, page, guard
+):
+    window = detail_of(page, guard, stage_options=options)
+
+    with pytest.raises(PartialWrite):
+        variation.set_stage_owner(guard, page, window, OWNER)
+
+    assert "select_stage_owner" not in actions(guard)
+    assert body_data(page, "stage-submits") == "0"
+
+
+def test_v3_sets_the_owner_of_a_stage_reading_unassigned(page, guard):
+    # Rows 19, 38: a new stage's owner reads "Unassigned"; the guard spares
+    # that word for `open_stage_owner` only (decisions, 3 Dec 2026).
+    window = detail_of(page, guard, owner_before="Unassigned")
+
+    variation.set_stage_owner(guard, page, window, OWNER)
+
+    assert (
+        body_data(page, "stage-chosen")
+        == "Benson Hui (Team Leader)|--- Select Pool ---"
+    )
+    assert body_data(page, "stage-submits") == "1"
+    assert actions(guard)[-3:] == [
+        "open_stage_owner",
+        "select_stage_owner",
+        "submit_stage_owner",
+    ]
+
+
+def test_v3_sets_the_owner_of_a_stage_reading_live_s_completed_layout(page, guard):
+    # V.4 (3 Dec 2026): live's new Variation read "Completed Layout".
+    window = detail_of(page, guard, owner_before="Completed Layout")
+
+    variation.set_stage_owner(guard, page, window, OWNER)
+
+    assert body_data(page, "stage-submits") == "1"
+    assert actions(guard)[-3:] == [
+        "open_stage_owner",
+        "select_stage_owner",
+        "submit_stage_owner",
+    ]
+
+
+def test_v3_presses_nothing_when_the_owner_already_reads_as_wanted(page, guard):
+    # Joey, 14 Dec 2026: an Active Stage owner already exactly the owner is
+    # left as it is: no dialog, no Submit.
+    window = detail_of(page, guard, owner_before=OWNER)
+    done = actions(guard)
+
+    variation.set_stage_owner(guard, page, window, OWNER)
+
+    assert actions(guard) == done
+    assert body_data(page, "stage-opens") is None
+    assert body_data(page, "stage-submits") == "0"
+
+
+@pytest.mark.parametrize(
+    "owner_before",
+    ["Fake Admin", "Completed Layouts", "completed layout", "Unassigned user"],
+    ids=["someone", "longer", "lowercase", "unassigned-longer"],
+)
+def test_v3_never_opens_a_stage_owned_by_anyone_but_a_new_stage_default(
+    owner_before, page, guard
+):
+    # Safe side, Joey to confirm (decisions, 3 Dec 2026, Agent 3 V.4): only
+    # the owners a new stage was seen with are replaced.
+    window = detail_of(page, guard, owner_before=owner_before)
+
+    with pytest.raises(PartialWrite) as stopped:
+        variation.set_stage_owner(guard, page, window, OWNER)
+
+    assert stopped.value.reason == "OWNER_NOT_DEFAULT"
+    assert "open_stage_owner" not in actions(guard)
+    assert body_data(page, "stage-opens") is None
+
+
+def test_an_owner_not_read_back_after_submit_is_an_accuracy_breach(page, guard):
+    window = detail_of(page, guard, owner_after="Fake Admin")
+
+    with pytest.raises(AccuracyBreach) as stopped:
+        variation.set_stage_owner(guard, page, window, OWNER)
+
+    assert stopped.value.field == "stage_owner"
+
+
+# Read and checked, never set: any other Summit company.
 
 
 def test_v3_reads_the_expected_owner_and_presses_nothing(page, guard):

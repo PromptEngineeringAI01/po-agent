@@ -15,8 +15,8 @@ A (each found again, "Assignee:" still as peeked, Agent 3 assigned, Link
 to Project still shown), then per target task (case a: Site
 Classification & Footing Details, then Residential Analysis) the recheck,
 the New Variation form, Submit, the new sub-row and detail read back and
-the stage owner read and checked, nothing pressed; then Note A Linked and
-Solved, Note B to Benson Hui. A
+the stage owner checked (Summit Homes Display: assigned); then Note A
+Linked and Solved, Note B to Benson Hui. A
 stop before the first Submit returns both Notes to `---` by the Assignee
 Unlink; from the first Submit on both stay with Agent 3, ALERT
 PARTIAL_WRITE. The page steps themselves are pinned on fake pages in
@@ -27,11 +27,16 @@ at the peek or the take leaves the job untouched, nothing written; Note B's
 body empty or unreadable skips the job, `NO_REQUEST_BODY`; in case a a
 failure midway is the partial-write ALERT.
 
-Joey, 14 Dec 2026: the MySys admin sets each Variation's stage owner; Agent
-3 only checks it. Original task's Owner "Lalji Valani" -> the Variation's
-must read "Lalji Valani"; any other -> "Punit Kerai". Anything else (a
-pool, empty, another name): nothing changed, the job finished as booked,
-`ALERT OWNER_MISMATCH` step V3, exit 0; Joey sets the owner by hand.
+Joey, 14 Dec 2026: each Variation's owner comes from its original task's
+Stage Table, read at the peek: the Completed By of its "Certify Analysis"
+row exactly "Lalji Valani" -> "Lalji Valani"; anyone else, no such row or
+blank -> "Punit Kerai". The task's Owner no longer decides. On a Summit
+Homes Display job Agent 3 assigns that owner at V3; a task whose Stage
+Table was not read gets no owner, `ALERT OWNER_MISMATCH` step V3, and the
+job finishes. On any other Summit company the MySys admin sets it and Agent
+3 only checks it (Stage Table not read: "Punit Kerai"); another owner shown
+(a pool, empty, another name): nothing changed, the job finished as
+booked, `ALERT OWNER_MISMATCH` step V3, exit 0; Joey sets it by hand.
 
 Values are fake; expected values are written out from SPEC.md and the plan.
 """
@@ -58,6 +63,7 @@ from fakes.mysys import (
     variation_lookup,
     variation_note_a,
     variation_note_b,
+    variation_pdf,
     variation_rows,
 )
 from keyring.backends.null import Keyring as NullKeyring
@@ -380,7 +386,7 @@ def test_the_run_books_a_case_b_job_v1_to_v5(env, capsys, tmp_path):
     ]
     # The form: the full PO, Note B's body, Note A's PDF (SPEC.md -> V1).
     assert fake.variation_forms == [("tsk_300002", PO, REQUEST_BODY, summit_file(PO))]
-    # Residential Analysis's Owner (Benson Hui) is not Lalji Valani: its
+    # Residential Analysis's Stage Table not read: on Summit Homes Group its
     # Variation's owner must read Punit Kerai (Joey, 14 Dec 2026). Note B
     # to Benson Hui.
     assert fake.stage_owner_reads == ["Punit Kerai"]
@@ -413,15 +419,19 @@ def test_case_a_books_site_classification_then_residential_each_with_its_owner(
         "closed",
     ]
     assert [form[0] for form in fake.variation_forms] == ["tsk_300003", "tsk_300002"]
-    # Neither task's Owner (Punit Kerai, Benson Hui) is Lalji Valani.
+    # Neither task's Stage Table read: Punit Kerai on both.
     assert fake.stage_owner_reads == ["Punit Kerai", "Punit Kerai"]
     assert not [line for line in lines if line.startswith("ALERT")]
 
 
-def test_case_a_expects_lalji_valani_on_his_site_classification_s_variation(
+def test_case_a_expects_lalji_valani_on_the_site_classification_he_certified(
     env, capsys, tmp_path
 ):
-    lookup = variation_lookup("123456", case_a=True, site_owner="Lalji Valani")
+    # The Site Classification task's Owner is Punit Kerai; its Certify
+    # Analysis was completed by Lalji Valani: he is expected (Joey, 14 Dec
+    # 2026).
+    certified = {"tsk_300003": "Lalji Valani", "tsk_300002": "Fake Engineer"}
+    lookup = variation_lookup("123456", case_a=True, certified_by=certified)
     fake = one_job(env, tmp_path, note_a=case_a_note_a(lookup=lookup))
 
     code, lines = run_cli(capsys, BOOK)
@@ -435,7 +445,7 @@ def test_case_a_expects_lalji_valani_on_his_site_classification_s_variation(
 def test_case_a_expects_punit_kerai_on_a_pool_owned_site_classification_s_variation(
     env, capsys, tmp_path
 ):
-    # The pool is not Lalji Valani: Punit Kerai, as any other Owner (Joey,
+    # A pool-owned task not certified by Lalji Valani: Punit Kerai (Joey,
     # 14 Dec 2026; replaces 8 Dec 2026's "A 留給 pool").
     pool = "Site Works Allocation Pool"
     lookup = variation_lookup("123456", case_a=True, site_owner=pool)
@@ -459,8 +469,8 @@ def test_case_c_books_one_site_classification_variation_then_both_notes(
 ):
     # Joey, 9 Dec 2026: "i think this would be case c: create variation
     # under Site Classification & Footing Details". No Residential Analysis
-    # task on the project; its Variation's owner checked by the task's Owner
-    # (Punit Kerai: Punit Kerai; Joey, 14 Dec 2026). Note B
+    # task on the project; its Variation's owner checked (Stage Table not
+    # read: Punit Kerai; Joey, 14 Dec 2026). Note B
     # Linked and Solved, left with Agent 3 (Joey, 9 Dec 2026: "admin told me
     # to solve this. no need to leave it because it's site report").
     fake = one_job(env, tmp_path, note_a=case_c_note_a())
@@ -516,11 +526,22 @@ def test_case_c_expects_punit_kerai_on_a_pool_owned_site_classification_s_variat
     assert not [c for c in fake.calls if c.split()[0].startswith("assign_to")]
 
 
-# --- V3: the Variation's owner checked, never set (Joey, 14 Dec 2026) ---------------
-# The MySys admin sets it. Expected: "Lalji Valani" when the original task's
-# Owner is exactly "Lalji Valani", else "Punit Kerai", all Summit companies
-# alike. Wrong or empty: nothing changed, the job finished, one ALERT
-# OWNER_MISMATCH per Variation, exit 0; Joey sets the owner by hand.
+# --- V3: the Variation's owner (Joey, 14 Dec 2026) ----------------------------------
+# Expected: "Lalji Valani" when the original task's Stage Table shows its
+# "Certify Analysis" completed by exactly "Lalji Valani", else "Punit
+# Kerai"; the task's Owner no longer decides. Summit Homes Display: Agent 3
+# assigns it (Stage Table not read: no owner, one ALERT OWNER_MISMATCH, the
+# job finishes). Any other Summit company: the MySys admin sets it, Agent 3
+# only reads it (not read: "Punit Kerai"); wrong or empty: nothing changed,
+# the job finished, one ALERT OWNER_MISMATCH per Variation, exit 0; Joey
+# sets the owner by hand.
+
+DISPLAY = "Summit Homes Display"  # config/clients/summit_variation.toml
+STAGE_OWNER_ACTIONS = {"open_stage_owner", "select_stage_owner", "submit_stage_owner"}
+# V1-V3 for one target on a Summit Homes Display job: V3 assigns the owner,
+# reads nothing; with its Stage Table not read, V3 does neither.
+ONE_VARIATION_ASSIGNED = [*ONE_VARIATION[:-1], f"stage_owner {NOTE_A}"]
+ONE_VARIATION_UNREAD = ONE_VARIATION[:-1]
 
 
 def owner_mismatch(task: str) -> str:
@@ -531,17 +552,105 @@ def owner_mismatch(task: str) -> str:
     return f"ALERT OWNER_MISMATCH {json.dumps(body)}"
 
 
+def display_job(env, tmp_path, *, certified_by, case_a=False) -> FakeMySys:
+    """One Summit Homes Display job (title, PDF and project), its Stage
+    Tables read as `certified_by` (task number -> Completed By)."""
+    lookup = variation_lookup(
+        "123456", case_a=case_a, company=DISPLAY, certified_by=certified_by
+    )
+    note_a = variation_note_a(
+        pdf=variation_pdf(PO, DISPLAY, site_report=case_a), lookup=lookup
+    )
+    notes = {NOTE_A: note_a, NOTE_B: variation_note_b()}
+    return fake_mysys(
+        env, tmp_path, notes, variation_rows(NOTE_A, NOTE_B, company=DISPLAY)
+    )
+
+
 @pytest.mark.parametrize(
-    ("residential_owner", "expected"),
+    ("completed_by", "expected"),
     [
         ("Lalji Valani", "Lalji Valani"),
-        ("Benson Hui", "Punit Kerai"),
+        ("Fake Engineer", "Punit Kerai"),
+        ("", "Punit Kerai"),  # no Certify Analysis row, or its Completed By blank
     ],
+    ids=["lalji-valani", "someone-else", "nobody"],
+)
+def test_display_assigns_each_variation_its_certifier_s_owner(
+    completed_by, expected, env, capsys, tmp_path
+):
+    fake = display_job(env, tmp_path, certified_by={"tsk_300002": completed_by})
+
+    code, lines = run_cli(capsys, BOOK)
+
+    assert code == 0
+    assert notes_of(lines) == [booked_line("tsk_400001")]
+    assert fake.stage_owners == [expected]
+    assert fake.stage_owner_reads == []
+    assert not [line for line in lines if line.startswith("ALERT")]
+    assert from_take(fake)[8:] == [*ONE_VARIATION_ASSIGNED, *NOTES_DONE, "closed"]
+    assert STAGE_OWNER_ACTIONS <= actions(fake)
+
+
+def test_display_case_a_assigns_each_variation_in_write_order(env, capsys, tmp_path):
+    # Site Classification first (certified by Lalji Valani), then
+    # Residential Analysis (by someone else).
+    certified = {"tsk_300003": "Lalji Valani", "tsk_300002": "Fake Engineer"}
+    fake = display_job(env, tmp_path, certified_by=certified, case_a=True)
+
+    code, lines = run_cli(capsys, BOOK)
+
+    assert code == 0
+    assert notes_of(lines) == [booked_line("tsk_400001/tsk_400002")]
+    assert fake.stage_owners == ["Lalji Valani", "Punit Kerai"]
+    assert fake.stage_owner_reads == []
+    assert from_take(fake)[8:] == [
+        *ONE_VARIATION_ASSIGNED,
+        *ONE_VARIATION_ASSIGNED,
+        *NOTES_DONE,
+        "closed",
+    ]
+
+
+def test_display_with_its_stage_table_not_read_assigns_nothing_and_alerts(
+    env, capsys, tmp_path
+):
+    # No certifier entry for the task: no owner assigned or read, one ALERT,
+    # the job still finishes (Joey, 14 Dec 2026).
+    fake = display_job(env, tmp_path, certified_by={})
+
+    code, lines = run_cli(capsys, BOOK)
+
+    assert code == 0
+    assert [line for line in lines if line.startswith("ALERT")] == [
+        owner_mismatch("Residential Analysis")
+    ]
+    assert notes_of(lines) == [booked_line("tsk_400001")]
+    assert fake.stage_owners == []
+    assert fake.stage_owner_reads == []
+    assert from_take(fake)[8:] == [*ONE_VARIATION_UNREAD, *NOTES_DONE, "closed"]
+    assert not STAGE_OWNER_ACTIONS & actions(fake)
+    summary = json.loads(lines[-1].removeprefix("RUN_SUMMARY "))
+    assert (summary["booked"], summary["partial"], summary["exit_code"]) == (1, 0, 0)
+
+
+@pytest.mark.parametrize(
+    ("residential_owner", "certified_by", "expected"),
+    [
+        ("Benson Hui", {"tsk_300002": "Lalji Valani"}, "Lalji Valani"),
+        ("Benson Hui", {"tsk_300002": "Fake Engineer"}, "Punit Kerai"),
+        ("Benson Hui", None, "Punit Kerai"),
+        # The task's Owner no longer decides (Joey, 14 Dec 2026).
+        ("Lalji Valani", {"tsk_300002": "Fake Engineer"}, "Punit Kerai"),
+    ],
+    ids=["certified-by-lalji", "certified-by-another", "not-read", "owner-lalji"],
 )
 def test_a_variation_owner_as_expected_books_with_no_alert(
-    residential_owner, expected, env, capsys, tmp_path
+    residential_owner, certified_by, expected, env, capsys, tmp_path
 ):
-    lookup = variation_lookup("123456", residential_owner=residential_owner)
+    lookup = variation_lookup(
+        "123456", residential_owner=residential_owner, certified_by=certified_by
+    )
     fake = one_job(env, tmp_path, note_a=variation_note_a(lookup=lookup))
     fake.stage_owner_shown = [expected]
 
@@ -551,23 +660,26 @@ def test_a_variation_owner_as_expected_books_with_no_alert(
     assert notes_of(lines) == [booked_line("tsk_400001")]
     assert fake.stage_owner_reads == [expected]
     assert not [line for line in lines if line.startswith("ALERT")]
+    # Summit Homes Group: checked only, never assigned.
+    assert fake.stage_owners == []
+    assert not STAGE_OWNER_ACTIONS & actions(fake)
 
 
 @pytest.mark.parametrize(
-    ("residential_owner", "shown"),
+    ("certified_by", "shown"),
     [
-        ("Lalji Valani", "Punit Kerai"),
-        ("Benson Hui", "Lalji Valani"),
-        ("Benson Hui", "Site Works Allocation Pool"),
-        ("Benson Hui", ""),
-        ("Benson Hui", "Benson Hui"),
+        ({"tsk_300002": "Lalji Valani"}, "Punit Kerai"),
+        ({"tsk_300002": "Fake Engineer"}, "Lalji Valani"),
+        (None, "Site Works Allocation Pool"),
+        (None, ""),
+        ({"tsk_300002": "Fake Engineer"}, "Fake Engineer"),
     ],
-    ids=["lalji-s-task-shows-punit", "other", "a-pool", "empty", "the-task-s-owner"],
+    ids=["lalji-s-task-shows-punit", "other", "a-pool", "empty", "the-certifier"],
 )
 def test_a_variation_owner_not_as_expected_alerts_and_the_job_still_finishes(
-    residential_owner, shown, env, capsys, tmp_path
+    certified_by, shown, env, capsys, tmp_path
 ):
-    lookup = variation_lookup("123456", residential_owner=residential_owner)
+    lookup = variation_lookup("123456", certified_by=certified_by)
     fake = one_job(env, tmp_path, note_a=variation_note_a(lookup=lookup))
     fake.stage_owner_shown = [shown]
 
@@ -580,9 +692,7 @@ def test_a_variation_owner_not_as_expected_alerts_and_the_job_still_finishes(
     assert notes_of(lines) == [booked_line("tsk_400001")]
     # Nothing pressed on the owner; V4 and V5 as for any booked job.
     assert from_take(fake)[8:] == [*ONE_VARIATION, *NOTES_DONE, "closed"]
-    assert not {"open_stage_owner", "select_stage_owner", "submit_stage_owner"} & (
-        actions(fake)
-    )
+    assert not STAGE_OWNER_ACTIONS & actions(fake)
     assert fake.notes[NOTE_B].assignee == "Benson Hui"
     summary = json.loads(lines[-1].removeprefix("RUN_SUMMARY "))
     assert (summary["booked"], summary["partial"], summary["exit_code"]) == (1, 0, 0)
@@ -591,7 +701,8 @@ def test_a_variation_owner_not_as_expected_alerts_and_the_job_still_finishes(
 def test_case_a_alerts_once_per_variation_whose_owner_is_not_as_expected(
     env, capsys, tmp_path
 ):
-    # A pool-owned Site Classification: Punit Kerai expected on both.
+    # A pool-owned Site Classification, no Stage Table read: Punit Kerai
+    # expected on both.
     pool = "Site Works Allocation Pool"
     lookup = variation_lookup("123456", case_a=True, site_owner=pool)
     fake = one_job(env, tmp_path, note_a=case_a_note_a(lookup=lookup))

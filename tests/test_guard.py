@@ -129,6 +129,9 @@ def test_allowlist_is_spec_section_5_plus_the_spec_additions():
         "back_to_project": "select",
         "open_project_documents": "click",
         "open_project_tasks": "click",
+        # Agent 3's peek reads a target task's Stage Table (read only; Joey,
+        # 14 Dec 2026), pinned to the task view's "Stage Table" button
+        "open_stage_table": "click",
         # Agent 3's Variation and stage owner (task 10.1; screen-map rows
         # 35-39), each pinned to its one target
         "open_variation_form": "click",
@@ -993,6 +996,53 @@ def test_w2_actions_on_any_other_target_are_refused_without_acting(
     target = locate(page)
     assert refusal(guard, action, page.locator("section"), target, value) == reason
     assert page.locator("[data-clicked], [data-changed]").count() == 0
+
+
+# Agent 3's peek (Joey, 14 Dec 2026): the task view's "Stage Table" tab
+# button, read only; never another tab button of the task view.
+
+TASK_VIEW_PAGE = """
+<section><h3>TSK_300002 PLN_20001 Fake Company Lot 1 Fake Street</h3>
+  <select><option>-- Select Task --</option>
+    <option selected>(tsk_300002) [Residential Analysis]</option></select>
+  <button onclick="this.dataset.clicked='yes'">Certify Form</button>
+  <button onclick="this.dataset.clicked='yes'">Stage Table</button>
+  <button onclick="this.dataset.clicked='yes'">Communication</button>
+  <button onclick="this.dataset.clicked='yes'">Documents</button>
+  <table><tbody><tr>
+    <td onclick="this.dataset.clicked='yes'">Stage Table</td>
+  </tr></tbody></table>
+</section>
+"""
+
+
+def test_open_stage_table_clicks_the_stage_table_button(page, guard):
+    page.set_content(TASK_VIEW_PAGE)
+    target = page.get_by_role("button", name="Stage Table", exact=True)
+
+    guard.act("open_stage_table", page.locator("section"), target)
+
+    assert clicked(target)
+    assert guard.history == [("open_stage_table", "done")]
+
+
+@pytest.mark.parametrize(
+    "locate",
+    [
+        lambda p: p.get_by_role("button", name="Certify Form", exact=True),
+        lambda p: p.get_by_role("button", name="Documents", exact=True),
+        lambda p: p.get_by_role("cell", name="Stage Table", exact=True),
+    ],
+    ids=["certify-form", "documents", "a-cell-reading-stage-table"],
+)
+def test_open_stage_table_on_anything_but_its_button_is_refused(page, guard, locate):
+    page.set_content(TASK_VIEW_PAGE)
+
+    assert (
+        refusal(guard, "open_stage_table", page.locator("section"), locate(page))
+        == Refusal.WRONG_ELEMENT
+    )
+    assert page.locator("[data-clicked]").count() == 0
 
 
 # Task 4.4 (row 20): W4's select in Choose Project is the result's pln cell
