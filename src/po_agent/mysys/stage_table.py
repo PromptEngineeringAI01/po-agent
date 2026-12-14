@@ -98,24 +98,29 @@ def _cells(row: Locator) -> list[str]:
 def _certifiers(window: Locator) -> tuple[str, ...] | None:
     """The distinct Completed By of the Stage Table's Certify Analysis
     rows, sorted (a blank one is ""); None while the one table with a
-    Completed By header is not shown."""
+    Completed By header, and at least one stage row (as many cells as the
+    header), is not shown: a header alone names nobody, its rows may come
+    later (PR review, 14 Dec 2026)."""
     heading = window.page.locator("th, td").filter(
         has_text=re.compile(rf"^\s*{COMPLETED_BY}\s*$")
     )
     table = window.locator("table").filter(has=heading)
     if table.count() != 1:
         return None
-    columns: tuple[int, int] | None = None
+    header: list[str] | None = None
+    stages = 0
     people: set[str] = set()
     for row in table.locator("tr").all():
         cells = _cells(row)
-        if columns is None:
+        if header is None:
             if STAGE in cells and COMPLETED_BY in cells:
-                columns = (cells.index(STAGE), cells.index(COMPLETED_BY))
+                header = cells
             continue
-        stage, person = columns
-        if len(cells) > max(columns) and cells[stage] == CERTIFY_ANALYSIS:
-            people.add(cells[person])
-    if columns is None:
+        if len(cells) != len(header):
+            continue
+        stages += 1
+        if cells[header.index(STAGE)] == CERTIFY_ANALYSIS:
+            people.add(cells[header.index(COMPLETED_BY)])
+    if header is None or not stages:
         return None
     return tuple(sorted(people))
