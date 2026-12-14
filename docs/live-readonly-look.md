@@ -12,7 +12,7 @@ Checked can't write: **not required** (Joey, 2 Dec 2026). His check found write 
 2. **Check it can't write.** Best: give a test-site user the same role and try Assign, Link and Create New Task there; MySys must refuse each. On live, signed in as `AgentReadOnly`, only look: a project window shows no Create New Task, a Note window no Assign, Link or Solved; if one shows, fix the role and don't press it. Open one Note and check its status and assignee are unchanged. Then write the date in the "Checked can't write" line above (a small docs PR).
 3. **If MySys shows another name** for the signed-in user than `AgentReadOnly`, add it to the Account line; until then Claude stops at its account check.
 4. **Sign in in the pane:** if the pane is signed in to live as any other account (an Agent account from the 10 Nov lookups or V.0), sign out of it first. Then sign in as `AgentReadOnly`. Again whenever the sign-in expires; Claude asks when it sees the login page.
-5. **Install the hook change** (`tasks/live-readonly-look.patch`, below) in your own PR. Until it is merged the pane can't open live.
+5. **Install the hook change** (below). Done: it is on `main`, and its patch file was removed on 14 Dec 2026.
 
 Claude uses none of this until steps 4 and 5 are done (step 2 is not required since 2 Dec 2026, Joey: the line above).
 
@@ -28,7 +28,7 @@ Claude uses none of this until steps 4 and 5 are done (step 2 is not required si
 
 ## The hook change (Joey's to apply)
 
-`.claude/hooks/` is Joey's to change by hand, so the change comes as a tested patch: `tasks/live-readonly-look.patch` (`guard_browser.py` and `tests/test_hooks.py`; no `settings.json` change). Apply it on a branch from `main` and run the hook tests:
+Applied: the change is on `main` (`guard_browser.py` and `tests/test_hooks.py`; no `settings.json` change), and `tasks/live-readonly-look.patch` was removed on 14 Dec 2026. How it was applied, as history:
 
 ```powershell
 git switch -c chore/live-readonly-hook main
