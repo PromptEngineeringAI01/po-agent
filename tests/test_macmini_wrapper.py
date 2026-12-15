@@ -1385,9 +1385,10 @@ def test_no_clients_kill_pattern_matches_another_clients_browsers(tmp_path):
             assert (match.returncode == 0) == (name == other), (name, other)
 
 
-def test_agent3_plist_runs_at_five_past_on_weekdays():
+def test_agent3_plist_runs_at_five_past_and_17_50_on_weekdays():
     # Joey, 10 Dec 2026: 07:05-17:05 Monday-Friday Perth, the first run of
-    # each hour (it was :50); Summit at :20, B1 at :40.
+    # each hour (it was :50); Summit at :20, B1 at :40. Joey, 15 Dec 2026:
+    # one more run at 17:50, for Notes that arrive after 17:05.
     with VARIATION_PLIST.open("rb") as file:
         plist = plistlib.load(file)
 
@@ -1399,11 +1400,11 @@ def test_agent3_plist_runs_at_five_past_on_weekdays():
         "summit_variation",
     ]
     entries = plist["StartCalendarInterval"]
-    assert len(entries) == 55
+    assert len(entries) == 60
     assert all(set(entry) == {"Weekday", "Hour", "Minute"} for entry in entries)
     assert {(e["Weekday"], e["Hour"], e["Minute"]) for e in entries} == set(
         itertools.product(range(1, 6), range(7, 18), (5,))
-    )
+    ) | {(day, 17, 50) for day in range(1, 6)}
     for key in ("StandardOutPath", "StandardErrorPath"):
         assert plist[key].startswith("/Users/poagent/Library/Logs/po-agent/")
     assert "RunAtLoad" not in plist

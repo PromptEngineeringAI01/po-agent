@@ -13,7 +13,7 @@ There are three agents: **B1 Homes** (Agent 1), **Summit Home** (Agent 2) and **
 | When | What | Cadence |
 |---|---|---|
 | After every `production` tag move | Step 0, then each agent's section after its **first** run after the move (the first :05, :20 and :40) | every move (Joey, 15 Dec 2026) |
-| Routine | Step 0 once a day, after the last run of the day (17:45 or later); an agent's section only when Step 0 shows ATTENTION for it | daily, weekdays (Joey, 15 Dec 2026) |
+| Routine | Step 0 once a day, after the last run of the day (Agent 3's 17:50: 18:00 or later; if it still says `running since`, look again at about 18:15); an agent's section only when Step 0 shows ATTENTION for it | daily, weekdays (Joey, 15 Dec 2026) |
 | Routine, MySys | One booking per agent checked in MySys (each section's "In MySys") | weekly, Fridays (Joey, 15 Dec 2026) |
 
 A run that had nothing to book proves only that the run starts and finishes. A change to how a booking is made is proven by the first run that books with it: keep checking each hour's run until one does.
@@ -64,7 +64,7 @@ Use `"summit"` or `"summit_variation"` for the others.
 for j in po-agent po-agent.summit po-agent.summit_variation; do echo $j; launchctl print gui/$(id -u)/au.com.prompteng.$j | grep -m1 'state = '; plutil -p ~/Library/LaunchAgents/au.com.prompteng.$j.plist | grep -m1 Minute; done
 ```
 
-Today: `"Minute" => 40` (B1), `20` (Summit), `5` (Agent 3), weekdays 07:xx to 17:xx Perth. Before Joey's reload of 10 Dec 2026 they were 7, 30 and 50; if the copies still say those, the reload hasn't happened (`docs/macmini-setup.md` section 8, Changing the run minutes), and the runs come at the old minutes. The status command's `slots today:` and `missed:` read the same copies.
+Today: `"Minute" => 40` (B1), `20` (Summit), `5` (Agent 3), weekdays 07:xx to 17:xx Perth; the command prints only each copy's first minute, so Agent 3's extra 17:50 start doesn't show (`docs/macmini-setup.md` section 8, Agent 3's 17:50 run, has the line that shows it). Before Joey's reload of 10 Dec 2026 they were 7, 30 and 50; if the copies still say those, the reload hasn't happened (`docs/macmini-setup.md` section 8, Changing the run minutes), and the runs come at the old minutes. The status command's `slots today:` and `missed:` read the same copies.
 
 **The trace of one run** (the agent's steps, ids only): take the `run_id` from that run's `RUN_SUMMARY`, then
 
@@ -94,7 +94,7 @@ grep <run_id> ~/Library/Logs/po-agent/trace/$(date +%F).jsonl
 
 ## Agent 3, Summit variations
 
-- **Runs:** :05, 07:05 to 17:05 Perth, weekdays, the first run of each hour (:50 before Joey's reload). Job `au.com.prompteng.po-agent.summit_variation`. One job per run (cap 1).
+- **Runs:** :05, 07:05 to 17:05 Perth, weekdays, the first run of each hour (:50 before Joey's reload), and once more at 17:50 (decisions, 15 Dec 2026, Agent 3 at 17:50). Job `au.com.prompteng.po-agent.summit_variation`. One job per run (cap 1).
 - **Nothing to book (healthy), among its lines:** `INFO  logged in`, `INFO  note pool filters set`, `INFO  note pool read: <rows> rows, 0 eligible`, `POOL {"note_ids": [...]}` (the ids of the rows it read; ids only), `RUN_SUMMARY {... "client": "summit_variation", ... "booked": 0, ... "exit_code": 0}`. No hold re-check line: Agent 3 doesn't have one.
 - **Booked (healthy):** one `NOTE` on Note A's id, `"outcome": "booked"`, `task_id` the new Variation (two joined by `/` for a re-certification with a site report); `RUN_SUMMARY` `"booked": 1, "partial": 0, "exit_code": 0`. No `"name": "booked"` trace event (Agent 3 has no hold re-check); in the trace its Variation steps carry an empty `step` (`null`), so read the `name`s and outcomes.
 - **Untouched (healthy):** `NOTE {... "outcome": "untouched", "reason": "<REASON>"}` on Note A's id (`NOTE_TAKEN`, `NOT_RECERTIFICATION`, `TASK_NOT_FOUND`, `NO_REQUEST_BODY`, `OWNER_UNKNOWN`, ...): neither Note was taken; the admins book the Variation as before.

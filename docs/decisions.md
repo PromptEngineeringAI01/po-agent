@@ -76,6 +76,17 @@ After `tasks/plan.md` is approved (the freeze point), add a dated entry here for
 - **Tests changed (Must never #8, this entry):** `tests/test_verify_pr.py`: `test_safety_sensitive_files_are_flagged_for_review` and `test_live_host_in_its_files_and_the_test_host_pass` change ask-first files, so their expected FAILs gain those lines; nothing is removed.
 - **Where:** `SPEC.md` -> Boundaries, Ask Joey first; `docs/workflow.md` build loop step 7; `docs/rule-audit.md`; `.claude/skills/start-task/`. `.claude/skills/verify-pr/` is Joey's and needs no change: it already treats every FAIL as Important and asks him.
 
+## 15 Dec 2026 - Agent 3 at 17:50: one more scheduled run each weekday (Joey, to the advisor: "加 17:50", from his "make sure all the tasks are created when the notes arrive on that day"; changes when Agent 3 runs; loosens nothing)
+
+- **Why:** Agent 3's last run was 17:05, so a Note that arrived later waited for the next weekday's 07:05 run.
+- **Change:** Agent 3's plist (`au.com.prompteng.po-agent.summit_variation`) gains Hour 17 Minute 50 for Weekday 1-5: 12 runs a day, 60 a week. Its :05 runs, the Summit and B1 plists, the run window, the caps and the wrapper are unchanged. A Note that arrives after the 17:50 run has read the list still waits for 07:05.
+- **After 18:00:** the run window (07:00-18:00) is checked once, at the run's start (`cli.py`), never again before a job, so the 17:50 run goes on past 18:00 and finishes the job it is on. What ends it is the cap, `max_run_minutes` (12, checked before each job: no new job after about 18:02), then the wrapper's 20-minute kill (about 18:10); both count from the agent's start, so a slow setup moves them later. If its setup (fetch, `uv sync`, a Chromium download) takes over 10 minutes, the run starts outside the window, books nothing and exits 0.
+- **Beside B1's 17:40 run:** the two can overlap, safely: separate run locks, MySys accounts, Playwright browser folders and kill patterns, and download folders. They share the checkout, so the `production` tag still moves only when no run is going.
+- **Healthchecks.io:** nothing to change. The cron (`5 7-17 * * 1-5`, grace 40 minutes) doesn't expect the 17:50 ping; the extra ping only marks the check up, and the next one expected is still the next weekday's 07:05. So a missed 17:50 run sends no email; the status command's `missed:` shows it from 18:00. A failed one still opens its alert issue.
+- **Live check:** Step 0 "after the day's last run" is now 18:00 or later (was 17:45; the entry below).
+- **How it reaches launchd:** Joey reloads Agent 3's job alone from `origin/main` (`docs/macmini-setup.md` section 8, Agent 3's 17:50 run); no tag move needed.
+- **Tests changed (this PR's `test:` commit, CLAUDE.md Must never #8):** Agent 3's plist test in `tests/test_macmini_wrapper.py` (renamed; 60 starts) and the committed-plist slots in `tests/test_macmini_status.py`. `scripts/macmini_status.py` reads the slots from the plist and needed no change; the GitHub heartbeat covers B1 only.
+
 ## 15 Dec 2026 - Live check: a fixed procedure and its cadence (Joey, to the advisor, confirming the proposed cadence; process only; the agent's behaviour is unchanged; loosens nothing)
 
 - **What:** `docs/live-check.md` is the one procedure for confirming the three live agents work (B1 Homes, Summit Home, Agent 3), replacing ad-hoc instructions after each release. Read-only: the status command, `runs.log`, the trace, the job plists and a read-only look at a booking in MySys with Joey's own account.

@@ -81,7 +81,7 @@ These come from the intent, the ADR gates and the engineering security-review ch
 
 - **Claude API:** one schema-bound call per eligible PO (≤50 a week). Measure the actual tokens and AUD per PO during the trial; that number goes to the CEO (ADR action item 4).
 - **Host:** the Mac Mini is already bought; about A$3/month for power (estimate); no hosting bill.
-- **Compute:** one short headless run per hour, 11 runs per weekday per client (B1 07:40-17:40, Summit 07:20-17:20, Agent 3 07:05-17:05).
+- **Compute:** one short headless run per hour, 11 runs per weekday per client (B1 07:40-17:40, Summit 07:20-17:20, Agent 3 07:05-17:05 and a 12th at 17:50).
 - **Fallback:** `reader_mode = deterministic-only` removes the Claude cost entirely (see spec concern C4 for the address-reader gap).
 
 ## Reuse for the next automations
