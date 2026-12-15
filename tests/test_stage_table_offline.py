@@ -25,6 +25,7 @@ import json
 from collections.abc import Iterator
 
 import pytest
+from fakes.browser import BOOKING_LOAD_MS, set_load_timeout
 from playwright.sync_api import Browser, Page
 from pydantic import ValidationError
 
@@ -272,7 +273,11 @@ def test_a_stage_table_showing_its_header_and_no_stage_row_is_not_read(page, gua
     assert read(page, guard, (RA,), {"tsk_300002": []}) == ()
 
 
-def test_stage_rows_shown_after_the_header_are_waited_for(page, guard):
+def test_stage_rows_shown_after_the_header_are_waited_for(page, guard, monkeypatch):
+    # The rows land 1.8 s after the click: the 2 s short wait left a loaded
+    # CI box no room (CI, 14 Dec 2026), so this test waits as live does, for
+    # longer than the rows take (decisions, 15 Dec 2026).
+    set_load_timeout(monkeypatch, BOOKING_LOAD_MS)
     got = read(page, guard, (RA,), {"tsk_300002": LALJI}, late_ms=1500)
 
     assert got == (StageCertifier(task_no="tsk_300002", completed_by="Lalji Valani"),)
