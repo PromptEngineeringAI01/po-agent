@@ -1399,6 +1399,8 @@ def test_an_older_copy_whose_solve_fails_stays_with_agent_3_at_v6(
     assert notes_of(lines) == [booked_line("tsk_400001")]
     kind, alert = alert_of(lines)
     assert (kind, alert["note_id"], alert["step"]) == ("PARTIAL_WRITE", NOTE_B2, "V6")
+    # Not "Variation job not finished": the job is booked, only the copy isn't.
+    assert alert["detail"].startswith("older copy not finished")
     assert not [c for c in fake.calls if c.startswith("return")]
     assert fake.notes[NOTE_B2].assignee == VARIATION_AGENT
     assert f"take {NOTE_A2}" not in fake.calls
