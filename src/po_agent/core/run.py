@@ -111,7 +111,8 @@ from po_agent.mysys.guard import ActionGuard
 # Run-output values only, not skip reasons (SPEC.md -> Code style).
 DECIDE_ONLY = "DECIDE_ONLY"
 NOTE_TAKEN = "NOTE_TAKEN"
-JOB_SENT_TWICE = "JOB_SENT_TWICE"  # Agent 3 (decisions, 15 Dec 2026)
+# Agent 3: a job with older copies that could not be remembered (15 Dec 2026).
+JOB_SENT_TWICE = "JOB_SENT_TWICE"
 # The booker's steps from the Submit click on (4.2): with one of these types,
 # the task may exist in MySys. W2's before_write errors (KillSwitch, a config
 # error) also say W2 but are other types and come before the click.
@@ -164,18 +165,20 @@ def _read_eligible(
     client: Client,
     filters: NotePoolFilters,
     summary: output.RunSummary,
+    ignored: frozenset[str] = frozenset(),
 ) -> tuple[Job, ...]:
     """The run's one Note Pool read: the client's step 0 on every row, its
     jobs counted (a job of two Notes once, task 10.3) and printed. A second
     page is never read, so it stops the run before
     any Note is taken: MorePages, ALERT MORE_PAGES, exit 1 (7.2; decisions,
     5 Nov 2026). In run modes the stale-Note read, a superset, stops first.
-    A client that filters by Source reads the Source column too (9.11)."""
+    A client that filters by Source reads the Source column too (9.11).
+    `ignored`: Note IDs the client never sees (Agent 3's older copies)."""
     if filters.source is None:  # B1: the read as before there were two clients
         listing = driver.read_note_pool(guard, panel)
     else:
         listing = driver.read_note_pool(guard, panel, with_source=True)
-    found = client.jobs(listing.rows)
+    found = client.jobs([row for row in listing.rows if row.note_id not in ignored])
     summary.seen = len(listing.rows)
     summary.eligible = len(found)
     output.info(
@@ -371,6 +374,13 @@ def _note_loop(
     path = client.write_path()
     if not (path == TASK or (path == VARIATION and isinstance(client, TwoNoteClient))):
         raise ConfigError("Variation booker not built")
+    ignored: frozenset[str] = frozenset()
+    if isinstance(client, TwoNoteClient):
+        # Not known which older copies to ignore: one could be booked again.
+        known = trace.superseded() if trace is not None else None
+        if known is None:
+            raise ConfigError("trace not readable: older copies not known")
+        ignored = known
     guard = ActionGuard()
     log = RunLog(summary.run_id, guard, logs, trace)
     run_as = account(config, profile)
@@ -406,7 +416,7 @@ def _note_loop(
                 controls.stale_note_stop(guard, panel, agent)
             driver.set_note_pool_filters(guard, panel, filters)
             output.info("note pool filters set")
-            found = _read_eligible(guard, panel, client, filters, summary)
+            found = _read_eligible(guard, panel, client, filters, summary, ignored)
             ordered = controls.run_order(config, found, started, profile)
             try:
                 # The opening guard actions (login, Note Pool, filters):
@@ -431,9 +441,6 @@ def _note_loop(
                             left=len(ordered) - done,
                         )
                     break
-                if job.sent_twice:  # never opened: a person sorts the copies
-                    output.note(_untouched(client, note, JOB_SENT_TWICE))
-                    continue
                 try:
                     with driver.note_downloads(page, downloads):
                         if job.request_note is not None:
@@ -1091,7 +1098,7 @@ def _peek_job(
             client,
             login,
             log,
-            note,
+            job,
             request,
             progress,
             decision,
@@ -1117,7 +1124,7 @@ def _take_job(
     client: Client,
     login: tuple[str, str, str],
     log: RunLog,
-    note: EligibleNote,
+    job: Job,
     request: EligibleNote,
     progress: _Progress,
     proceed: JobProceed,
@@ -1125,13 +1132,16 @@ def _take_job(
     profile: ClientProfile | None,
 ) -> output.Note:
     """SPEC.md -> Agent 3, The take: the kill switch re-read (KillSwitch:
-    nothing taken); Note B, then Note A: found again, "Assignee:" still
+    nothing taken); the job's older copies remembered in the trace, so no
+    later run books them (not possible: the job is "untouched"
+    JOB_SENT_TWICE); Note B, then Note A: found again, "Assignee:" still
     `---` as peeked, Agent 3 takes it (Summit's take: Send Email unticked
     and read back, one Assign, read back), Link to Project still shown.
     Either Note gone or changed: a Note already taken goes back and the
     job is "untouched" NOTE_TAKEN. Then the Variation writes (`_book_job`):
     a stop before the first Submit returns both Notes
     (`_return_after_stop`); from it on both stay with the agent."""
+    note = job.note
     if (proceed.note_id, proceed.request_note_id) != (note.note_id, request.note_id):
         raise WriteNotStarted("decision not for this job", note_id=note.note_id)
     agent = account(config, profile).agent
@@ -1140,6 +1150,12 @@ def _take_job(
         config.site, config_dir, check, client=client_name(profile)
     )
     gate.before_take(note.note_id)
+    if job.older_copies:
+        if log.trace is None or not log.trace.supersede(job.older_copies):
+            return _untouched(client, note, JOB_SENT_TWICE)
+        output.info(
+            "older copies ignored from now on: {count}", count=len(job.older_copies)
+        )
     for each in (request, note):
         window = driver.find_listed_note(guard, page, *login, each.note_id)
         same = (

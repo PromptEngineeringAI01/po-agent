@@ -52,12 +52,12 @@ class VariationClient:
 
     def jobs(self, rows: Sequence[NotePoolRow]) -> tuple[Job, ...]:
         # One job per pair, latest sent Note A first: the run's eligible
-        # count counts pairs. One sent twice is never opened (run.py).
+        # count counts pairs.
         return tuple(
             Job(
                 note=pair.po_note,
                 request_note=pair.request_note,
-                sent_twice=pair.sent_twice,
+                older_copies=pair.older_copies,
             )
             for pair in eligibility.pairs(
                 rows,

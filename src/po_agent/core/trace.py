@@ -14,7 +14,16 @@ A booking (run mode, after W5) is one `booked` event that also carries the
 task's pln, task number, internal number, site and client, each a closed
 type (decisions, 11 Nov 2026, hold re-check; client: task 9.5): the same
 values as the run output's NOTE line, never more. Every other event has
-none of these keys. At the start of each run, `recent_bookings(site,
+none of these keys.
+
+Agent 3 only (Joey, 15 Dec 2026, "just book the latest one, ignore the
+duplicate one"): before it books a job sent more than once, one `superseded`
+event per older copy, its Note ID. `superseded()` reads them back from every
+file kept, so no later run books an older copy. Unlike the rest of the
+trace, these are needed: `supersede()` says whether they were really
+written, and `superseded()` says when they can't be read (None).
+
+At the start of each run, `recent_bookings(site,
 client)` reads that site's and client's back from the files of today and
 the previous working day (test and live, B1 and Summit share the Mac
 Mini's trace folder; an event without a client is B1's), so the run can
@@ -28,6 +37,7 @@ the trace never stops a run: an OSError is dropped.
 
 import re
 import time
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -68,6 +78,7 @@ CHECKS = frozenset(
         "run_end",
         "booked",
         "hold_check",
+        "superseded",
     }
 )
 NAMES = CHECKS | frozenset(ALLOWLIST)
@@ -274,6 +285,41 @@ class Trace:
             site=site,
             client=client,
         )
+
+    def supersede(self, note_ids: Sequence[str]) -> bool:
+        """Remembers Notes as older copies of a job about to be booked. True
+        only when every one reads back, so a write that failed, or landed
+        on a damaged line, is never taken as done."""
+        for note_id in note_ids:
+            self.event(
+                note_id=note_id, step="decide", name="superseded", outcome="pass"
+            )
+        found = self.superseded()
+        return found is not None and set(note_ids) <= found
+
+    def superseded(self) -> frozenset[str] | None:
+        """Every Note ID remembered by `supersede`, from every file kept (90
+        days); a damaged line loses only itself. None: no trace, or a file
+        that can't be read, so what to ignore is not known."""
+        if self.path is None:
+            return None
+        found = set()
+        try:
+            for path in self.path.parent.iterdir():
+                if _FILE_NAME.fullmatch(path.name) is None:
+                    continue
+                for line in path.read_text("utf-8", errors="replace").splitlines():
+                    if '"superseded"' not in line:
+                        continue  # most lines: not worth parsing
+                    try:
+                        event = TraceEvent.model_validate_json(line)
+                    except ValidationError:
+                        continue
+                    if event.name == "superseded" and event.note_id is not None:
+                        found.add(event.note_id)
+        except OSError:
+            return None
+        return frozenset(found)
 
     def recent_bookings(self, site: str, client: str) -> tuple[Booking, ...]:
         """`site`'s and `client`'s booked events in today's file and the
