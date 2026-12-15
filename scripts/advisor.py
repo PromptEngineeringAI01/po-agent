@@ -3,7 +3,8 @@ output: `uv run scripts/advisor.py <subcommand>`.
 
 The advisor only orchestrates; redoing these by hand (gh calls, the
 mechanical half of /verify-pr, the alert watch, the tag commands) filled its
-context. Every subcommand prints at most 40 plain lines (`verify`: 9).
+context. Every subcommand prints at most 40 plain lines (`verify`: 9,
+plus one for each verify_pr FAIL after the first, so none hides).
 
 - `state`: print `private/advisor/state.md` (bullets `- **Label:** text`).
   `state set "<Label>" "<text>"` replaces that bullet (and its indented
@@ -492,12 +493,17 @@ def commits_line(log: str) -> str:
     return f"commits: {len(groups)} ({parts})"[:200]
 
 
-def verify_pr_line(out: str) -> str:
+def verify_pr_lines(out: str) -> list[str]:
+    """verify_pr's last line with the first FAIL, then every other FAIL, whole:
+    an ask-first FAIL stays until Joey's OK and must not hide another
+    (decisions, 15 Dec 2026)."""
     rows = [line.strip() for line in out.splitlines() if line.strip()]
     if not rows:
-        return "verify_pr: no output"
+        return ["verify_pr: no output"]
     fails = [r for r in rows if r.startswith("FAIL")]
-    return (rows[-1] + (f" | {fails[0]}" if fails else ""))[:200]
+    if not fails:
+        return [rows[-1][:200]]
+    return [f"{rows[-1]} | {fails[0]}", *fails[1:]]
 
 
 def risk_line(out: str) -> str:
@@ -526,7 +532,7 @@ def cmd_verify(
 
     def finish(reason: str) -> int:
         lines.append(f"not mergeable: {reason}")
-        emit(lines)
+        emit(lines, cap=len(lines))
         return 1
 
     if runner(["git", "fetch", "-q", "origin"])[0] != 0:
@@ -559,7 +565,7 @@ def cmd_verify(
     vcode, vout = runner(
         [sys.executable, str(SCRIPTS / "verify_pr.py"), sha, "--pr", str(number)]
     )
-    lines.append(verify_pr_line(vout))
+    lines += verify_pr_lines(vout)
 
     rcode, rout = runner([sys.executable, str(SCRIPTS / "risk.py"), sha])
     lines.append(risk_line(rout) if rcode == 0 else "risk: unknown (risk.py failed)")
@@ -617,10 +623,10 @@ def cmd_verify(
         return finish(f"mergeable is {mergeable}")
     if joey:
         lines.append("not mergeable here: touches guard/hooks/CI, Joey merges")
-        emit(lines)
+        emit(lines, cap=len(lines))
         return 1
     lines.append(merge_line(number, sha))
-    emit(lines)
+    emit(lines, cap=len(lines))
     return 0
 
 
