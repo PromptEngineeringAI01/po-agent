@@ -23,9 +23,13 @@ rows of page 1:
   same minute (Note As of one PO; Note Bs of one sender and title), the
   higher Note ID counts as the latest.
 - Booking the latest pair takes it off the list, so its older copies could
-  be a later run's job. The job names them (`older_copies`); the run
-  remembers them before it books and hides them from this list from then on
-  (Joey, 15 Dec 2026: "just book the latest one, ignore the duplicate one").
+  be a later run's job. The job names them (`older_copies`: the same full PO,
+  or the same request sender and title); the run remembers them before it
+  books and hides them from this list from then on (Joey, 15 Dec 2026: "just
+  book the latest one, ignore the duplicate one"). An older Note with another
+  PO or request is no duplicate: never ignored, and when it could be in a
+  second job beside the latest pair, the job is marked `two_jobs`, never
+  booked.
 - The chosen Note A and Note B must each read Project `---` and Assignee
   `---` (no first-run exception): a latest copy a person has picked up or
   linked leaves the job untouched, never an older copy booked instead.
@@ -85,11 +89,13 @@ class Pair(NamedTuple):
     """A job's two Notes: `po_note` Note A (the PO), `request_note` Note B
     (the amended report request). Each one's `internal_no` is the client
     ref, the Client Ref No. its project is searched by. `older_copies`: the
-    Note IDs of every other Note A and Note B listed for that client ref."""
+    Note IDs of the other listed copies of these two Notes. `two_jobs`: an
+    older pair that is not just copies could be a job too (`_other_pair`)."""
 
     po_note: EligibleNote
     request_note: EligibleNote
     older_copies: tuple[str, ...] = ()
+    two_jobs: bool = False
 
 
 def request_sender(source: str | None, domain: str) -> bool:
@@ -169,10 +175,34 @@ def _latest(
     return latest, pick
 
 
+def _other_pair(
+    po_copies: Sequence[NotePoolRow],
+    requests: Sequence[NotePoolRow],
+    note_a: NotePoolRow,
+    note_b: NotePoolRow,
+) -> bool:
+    """Any other Note A and Note B within the window, one of them not a copy
+    of the latest pair's: which request belongs to which PO is a person's to
+    say. One linked or assigned now counts too: it can be given back."""
+    for a in po_copies:
+        for b in requests:
+            if a is note_a or b is note_b:
+                continue
+            if _same_po(a) == _same_po(note_a) and (
+                _same_request(b) == _same_request(note_b)
+            ):
+                continue  # only copies: ignored once the latest is booked
+            sent_a, sent_b = sent_at(a.date), sent_at(b.date)
+            if sent_a and sent_b and abs(sent_a - sent_b) <= PAIR_WINDOW:
+                return True
+    return False
+
+
 def pairs(
     rows: Sequence[NotePoolRow], *, sender: str, request_domain: str
 ) -> tuple[Pair, ...]:
-    """Every job on the list, latest sent Note A first (module docstring).
+    """Every job on the list, latest sent Note A first (module docstring); the
+    caller books none marked `two_jobs`.
     `sender`: Note A's Source; `request_domain`: Note B's, "@" then the
     domain."""
     po_notes: dict[str, list[NotePoolRow]] = {}
@@ -194,10 +224,17 @@ def pairs(
             continue
         if abs(note_a[0] - note_b[0]) > PAIR_WINDOW:
             continue  # never an older copy inside the window instead
-        picked = (note_a[1].note_id, note_b[1].note_id)
-        listed = (copy.note_id for copy in (*copies, *asked))
-        older = tuple(note_id for note_id in listed if note_id not in picked)
-        found.append((note_a, note_b[1], ref, older))
+        older = tuple(
+            copy.note_id
+            for group, pick, same in (
+                (copies, note_a[1], _same_po),
+                (asked, note_b[1], _same_request),
+            )
+            for copy in group
+            if copy.note_id != pick.note_id and same(copy) == same(pick)
+        )
+        other = _other_pair(copies, asked, note_a[1], note_b[1])
+        found.append((note_a, note_b[1], ref, older, other))
     # Latest sent Note A first; one minute shared by two jobs: newer ID first.
     found.sort(
         key=lambda job: (job[0][0], len(job[0][1].note_id), job[0][1].note_id),
@@ -212,6 +249,7 @@ def pairs(
                 note_id=b.note_id, internal_no=ref, title=b.subject_note
             ),
             older_copies=older,
+            two_jobs=other,
         )
-        for (_, a), b, ref, older in found
+        for (_, a), b, ref, older, other in found
     )

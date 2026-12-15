@@ -113,6 +113,8 @@ DECIDE_ONLY = "DECIDE_ONLY"
 NOTE_TAKEN = "NOTE_TAKEN"
 # Agent 3: a job with older copies that could not be remembered (15 Dec 2026).
 JOB_SENT_TWICE = "JOB_SENT_TWICE"
+# Agent 3: another PO or request under the same client ref (15 Dec 2026).
+TWO_JOBS_LISTED = "TWO_JOBS_LISTED"
 # The booker's steps from the Submit click on (4.2): with one of these types,
 # the task may exist in MySys. W2's before_write errors (KillSwitch, a config
 # error) also say W2 but are other types and come before the click.
@@ -441,6 +443,9 @@ def _note_loop(
                             left=len(ordered) - done,
                         )
                     break
+                if job.two_jobs:  # never opened: a person says which is which
+                    output.note(_untouched(client, note, TWO_JOBS_LISTED))
+                    continue
                 try:
                     with driver.note_downloads(page, downloads):
                         if job.request_note is not None:

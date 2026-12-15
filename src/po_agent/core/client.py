@@ -74,11 +74,14 @@ class Job:
     Note B, the amended report request; SPEC.md -> Agent 3, Two Notes per
     job). Never the same Note twice. `older_copies` (Agent 3): the
     Note IDs of the job's older copies on the list, which the run remembers
-    before it books the job and ignores from then on (Joey, 15 Dec 2026)."""
+    before it books the job and ignores from then on (Joey, 15 Dec 2026).
+    `two_jobs` (Agent 3): a different older job may be listed beside it; the
+    run opens neither and prints one NOTE line for a person."""
 
     note: EligibleNote
     request_note: EligibleNote | None = None
     older_copies: tuple[str, ...] = ()
+    two_jobs: bool = False
 
     def __post_init__(self) -> None:
         if (
