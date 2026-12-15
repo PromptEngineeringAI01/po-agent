@@ -12,6 +12,9 @@ built before any booking code (D1).
   `max_notes_per_run`. Summit: its client file's `max_peeks_per_run` (Notes
   opened) and `max_notes_per_run` (bookings). Both: the site's
   `max_run_minutes`.
+- Run order (B1): the newest Notes first, then the older ones from a place
+  that moves on each hour, so Notes that keep skipping never hide the same
+  older ones every run (`run_order`).
 - Stale-Note stop (D6): `run` and `run --decide-only`, after login and
   before the eligible list is read; `spike` skips it.
 - Assignee check (3.6), before W1 and W4 only (D7): a fresh Note Pool read,
@@ -28,6 +31,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from playwright.sync_api import Locator, Page
 
+from po_agent.core.client import Job
 from po_agent.core.config import (
     ClientProfile,
     Config,
@@ -55,6 +59,14 @@ ASSIGNEE_CHECK_STEPS = ("W1", "W4")
 # Agent 3's Variation writes (task 10.10; SPEC.md -> Agent 3, The take and
 # the writes): V1-V3 per target task, V4 on Note A, V5 on Note B.
 VARIATION_STEPS = ("V1", "V2", "V3", "V4", "V5")
+
+# B1's run order: these go first in every run; the older ones take turns,
+# each hour starting this many further on. A run reaches about 15 Notes when
+# none is booked and the hold re-check is full, so one page of 50 comes round
+# within a day's 11 runs (decisions, 15 Dec 2026, B1 reaches every eligible
+# Note).
+NEWEST_FIRST = 10
+OLDER_STEP = 5
 
 AssigneeCheck = Callable[[str, str], None]
 
@@ -97,6 +109,32 @@ def cap_reached(
     if profile is None:
         return done >= config.max_notes_per_run
     return done >= profile.max_peeks_per_run or booked >= profile.max_notes_per_run
+
+
+def run_order(
+    config: Config,
+    jobs: tuple[Job, ...],
+    at: datetime,
+    profile: ClientProfile | None = None,
+) -> tuple[Job, ...]:
+    """The order a run works `jobs` in, given newest first. B1 (`profile`
+    None): the NEWEST_FIRST newest, then the older ones from a place set by
+    the hour in `run_window.tz`, round to the start; runs keep no state. An
+    older copy of a PO still waits for its newer one, which is the one
+    booked (SPEC.md -> Two Notes for one PO). A client file: its own order."""
+    newest, older = jobs[:NEWEST_FIRST], jobs[NEWEST_FIRST:]
+    if profile is not None or not older:
+        return jobs
+    hour = at.astimezone(ZoneInfo(config.run_window.tz)).hour
+    start = hour * OLDER_STEP % len(older)
+    passed, ahead = older[:start], older[start:]
+    newer_copies = {job.note.internal_no for job in passed}
+    return (
+        *newest,
+        *(job for job in ahead if job.note.internal_no not in newer_copies),
+        *passed,
+        *(job for job in ahead if job.note.internal_no in newer_copies),
+    )
 
 
 class KillSwitch(Exception):

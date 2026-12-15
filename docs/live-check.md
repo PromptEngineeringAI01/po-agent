@@ -76,7 +76,7 @@ grep <run_id> ~/Library/Logs/po-agent/trace/$(date +%F).jsonl
 
 ## B1 Homes (Agent 1)
 
-- **Runs:** :40, 07:40 to 17:40 Perth, weekdays (:07 before Joey's reload). Job `au.com.prompteng.po-agent`. Up to its run cap of Notes per run.
+- **Runs:** :40, 07:40 to 17:40 Perth, weekdays (:07 before Joey's reload). Job `au.com.prompteng.po-agent`. Every eligible Note its 12 minutes allow: the newest 10 first, then the older ones from a place that moves on each hour (`INFO  run cap reached: <n> notes left for the next run` is healthy; those come first within the next hours).
 - **Nothing to book (healthy), among its lines:** `INFO  logged in`, `INFO  hold re-check: <n> checked, 0 not on hold`, `INFO  note pool filters set`, `INFO  note pool read: <rows> rows, 0 eligible`, then `RUN_SUMMARY {... "client": "b1", ... "booked": 0, ... "exit_code": 0}`.
 - **Booked (healthy):** one `NOTE {"note_id": ..., "outcome": "booked", "po_number": "<no>/048", "pln": ..., "task_id": ...}` per booking, `RUN_SUMMARY` `"booked": <n>, "partial": 0, "exit_code": 0`, and in the trace one `"name": "booked"` event with the same pln and task.
 - **Skipped (healthy):** `NOTE {... "outcome": "skipped", "reason": "<REASON>"}`; the Note went back to the PO Allocation Pool and nothing was written to a project. **Expected:** `PROJECT_NOT_FOUND` until the office creates the project; the Note is tried again every run, so it can show in the status command as `repeated: PROJECT_NOT_FOUND` and `ATTENTION - needs a person: PROJECT_NOT_FOUND`. That is fine while the project doesn't exist yet; if it does, book it by hand (ops runbook 3.6). Other reasons (`NOT_B1`, `DUPLICATE_TASK`, `ADDRESS_MISMATCH`, ...) are business skips the admins book by hand as before.
