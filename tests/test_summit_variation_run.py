@@ -42,8 +42,9 @@ Values are fake; expected values are written out from SPEC.md and the plan.
 """
 
 import json
+import re
 import tempfile
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import keyring
 import pytest
@@ -1031,7 +1032,16 @@ def test_notes_not_returned_stay_with_agent_3_with_an_alert(env, capsys, tmp_pat
 
 
 def test_the_peek_cap_counts_jobs_and_names_them(env, capsys, tmp_path):
-    # max_peeks_per_run = 5 jobs (10 Notes; config/clients/summit_variation.toml).
+    # Its own cap of 5 jobs (10 Notes), not the committed one, which page 1's
+    # 50 rows never reach (decisions, 15 Dec 2026, Agent 3 cap raise).
+    file = tmp_path / "config" / "clients" / "summit_variation.toml"
+    text, count = re.subn(
+        r"(?m)^max_peeks_per_run = \d+",
+        "max_peeks_per_run = 5",
+        file.read_text("utf-8"),
+    )
+    assert count == 1
+    file.write_text(text, "utf-8")
     notes, rows = {}, []
     for job in range(6):
         ref = f"12345{job}"
@@ -1048,6 +1058,120 @@ def test_the_peek_cap_counts_jobs_and_names_them(env, capsys, tmp_path):
     assert len(notes_of(lines)) == 5
     assert "INFO  run cap reached: 1 jobs left for the next run" in lines
     assert len([c for c in fake.calls if c.startswith("find_again")]) == 10
+
+
+# Two eligible pairs on one list, the second job's Notes, PO and project its
+# own (decisions, 15 Dec 2026, Agent 3 cap raise). The first job is the newest.
+NOTE_A2 = "500012"
+NOTE_B2 = "500011"
+PO2 = "654321/020/01"
+
+
+def two_jobs(env, tmp_path, **second) -> FakeMySys:
+    """The usual case-b job and an older case-a job for another project, whose
+    Note A takes `second`'s changes."""
+    older = case_a_note_a(
+        PO2,
+        lookup=variation_lookup("654321", pln="pln_20002", case_a=True),
+        **second,
+    )
+    notes = {
+        NOTE_A2: older,
+        NOTE_B2: variation_note_b("654321", body="Fake second request"),
+        NOTE_A: variation_note_a(),
+        NOTE_B: variation_note_b(),
+    }
+    rows = (
+        *variation_rows(
+            NOTE_A2,
+            NOTE_B2,
+            po=PO2,
+            sent="1 Dec 2026 08:00",
+            requested="1 Dec 2026 08:10",
+        ),
+        *variation_rows(NOTE_A, NOTE_B),
+    )
+    return fake_mysys(env, tmp_path, notes, rows)
+
+
+def test_one_run_books_every_eligible_pair_at_the_committed_caps(env, capsys, tmp_path):
+    # Joey, 15 Dec 2026: "make sure all the tasks are created when the notes
+    # arrive on that day".
+    fake = two_jobs(env, tmp_path)
+
+    code, lines = run_cli(capsys, BOOK)
+
+    assert code == 0
+    second = {
+        **booked_line("tsk_400002/tsk_400003"),
+        "note_id": NOTE_A2,
+        "po_number": PO2,
+        "pln": "pln_20002",
+    }
+    assert notes_of(lines) == [booked_line("tsk_400001"), second]
+    assert not [x for x in lines if x.startswith(("ALERT", "INFO  run cap"))]
+    # Each Variation carries its own job's PO, request text and PDF.
+    request = "Fake second request"
+    assert fake.variation_forms == [
+        ("tsk_300002", PO, REQUEST_BODY, summit_file(PO)),
+        ("tsk_300003", PO2, request, summit_file(PO2)),
+        ("tsk_300002", PO2, request, summit_file(PO2)),
+    ]
+    # The second job is opened only once the first is finished.
+    calls = after_list(fake)
+    last_of_first = max(
+        i for i, c in enumerate(calls) if c.split()[-1] in (NOTE_A, NOTE_B)
+    )
+    assert calls.index(f"find_again {NOTE_B2}") > last_of_first
+    assert writes(fake) == [
+        f"take {NOTE_B}",
+        f"take {NOTE_A}",
+        f"take {NOTE_B2}",
+        f"take {NOTE_A2}",
+    ]
+    assert fake.assigned_users == ["Benson Hui", "Benson Hui"]
+    assert [fake.notes[n].assignee for n in (NOTE_B, NOTE_B2)] == ["Benson Hui"] * 2
+    summary = json.loads(lines[-1].removeprefix("RUN_SUMMARY "))
+    assert (summary["eligible"], summary["booked"]) == (2, 2)
+    assert (summary["skipped"], summary["partial"]) == (0, 0)
+
+
+def test_a_second_job_s_stop_never_returns_the_first_job_s_notes(env, capsys, tmp_path):
+    # Stopped before its first Submit: only its own two Notes go back.
+    fake = two_jobs(env, tmp_path, fail_at="check_variation")
+
+    code, lines = run_cli(capsys, BOOK)
+
+    assert code == 1
+    assert notes_of(lines) == [booked_line("tsk_400001")]
+    kind, alert = alert_of(lines)
+    assert (kind, alert["note_id"]) == ("UNEXPECTED_SCREEN", NOTE_A2)
+    assert sorted(c for c in fake.calls if c.startswith("return")) == [
+        f"return {NOTE_B2}",
+        f"return {NOTE_A2}",
+    ]
+    assert fake.notes[NOTE_B].assignee == "Benson Hui"
+    summary = json.loads(lines[-1].removeprefix("RUN_SUMMARY "))
+    assert (summary["booked"], summary["partial"]) == (1, 0)
+
+
+def test_the_12_minutes_leave_the_second_job_for_the_next_run(env, capsys, tmp_path):
+    # config/live.toml: max_run_minutes = 12, the one cap that ends an Agent 3
+    # run early. The clock reaches it while the first job is being written.
+    fake = two_jobs(env, tmp_path)
+
+    def now():
+        late = any(c.startswith("submit_variation") for c in fake.calls)
+        return MONDAY_10_PERTH + timedelta(minutes=12 if late else 0)
+
+    env.setattr(controls, "now", now)
+
+    code, lines = run_cli(capsys, BOOK)
+
+    assert code == 0
+    assert notes_of(lines) == [booked_line("tsk_400001")]  # finished, not abandoned
+    assert "INFO  run cap reached: 1 jobs left for the next run" in lines
+    assert not [c for c in fake.calls if c.endswith((NOTE_A2, NOTE_B2))]
 
 
 def test_a_note_in_two_jobs_is_refused_before_any_note_is_opened(env, capsys, tmp_path):

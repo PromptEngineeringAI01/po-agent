@@ -9,7 +9,7 @@ SPEC.md -> Agent 3: Summit variations, The separate run; docs/decisions.md,
   any secret is read.
 - Its own secret pair `mysys_live_summit_variation_*`, run lock
   `state/run-live-summit_variation.lock`, download folders, kill switch
-  (site and client file), caps (`max_notes_per_run` jobs, 1) and MySys
+  (site and client file), caps (`max_notes_per_run` jobs, 50) and MySys
   account "Agent 3 (Summit Variations)", so the stale-Note stop reads Agent
   3's My Notes.
 - From 10.9 a summit_variation run past its kill switch starts its mode
@@ -207,10 +207,10 @@ def test_the_committed_file_loads_with_specs_values():
     # that owner at V3; on the other Summit companies it only checks it.
     assert profile.variation_owner_assigned_companies == ("Summit Homes Display",)
     assert profile.request_note_assignee == "Benson Hui"
-    assert profile.max_notes_per_run == 1  # jobs per run (Joey: "ok")
-    # Jobs peeked per run: a draft, set from the spike and decide-only
-    # (V.2, V.3), as Summit's S3; 5 jobs open 10 Notes, Summit's 10.
-    assert profile.max_peeks_per_run == 5
+    # No limit in practice (Joey, 15 Dec 2026: "set to no limit"): page 1's 50
+    # rows hold at most 25 jobs, so only the site's 12 minutes end a run early.
+    assert profile.max_notes_per_run == 50
+    assert profile.max_peeks_per_run == 50
 
 
 # --- validation: one test per rule ------------------------------------------------
@@ -580,9 +580,10 @@ def test_each_sweep_removes_only_its_own_client_s_folders(client, env, tmp_path)
     ("peeked", "booked", "expected"),
     [
         (0, 0, False),
-        (4, 0, False),
-        (5, 0, True),  # max_peeks_per_run: jobs peeked
-        (1, 1, True),  # max_notes_per_run: one job booked
+        (25, 25, False),  # every job page 1 can hold
+        (49, 49, False),
+        (50, 0, True),  # max_peeks_per_run: jobs peeked
+        (49, 50, True),  # max_notes_per_run: jobs booked
     ],
 )
 def test_agent_3_s_caps_come_from_its_client_file(env, peeked, booked, expected):
