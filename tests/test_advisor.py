@@ -570,6 +570,23 @@ def test_verify_pr_fail_blocks(adv, tmp_path, capsys):
     assert lines[-1] == "not mergeable: verify_pr.py failed"
 
 
+def test_verify_prints_every_verify_pr_fail_whole(adv, tmp_path, capsys):
+    # An ask-first FAIL stays until Joey's OK (decisions, 15 Dec 2026), so a
+    # second one must not hide behind it, nor a long path be cut off.
+    ask = "FAIL: needs Joey's OK before the merge (ask-first file): docs/x.md"
+    long = f"FAIL: em dash in an added line: docs/{'d' * 200}.md:3"
+    # More than the script's usual 40-line cap: none is dropped.
+    more = [long, *(f"FAIL: em dash in an added line: x.md:{n}" for n in range(50))]
+    out = "\n".join([ask, "REVIEW: x", *more, "verify_pr: 52 fail, 0 warn"])
+    fake = verify_fake(vpr=(1, out))
+    assert run(adv, ["verify", "290"], tmp_path, runner=fake) == 1
+    lines = capsys.readouterr().out.splitlines()
+    first = lines.index(f"verify_pr: 52 fail, 0 warn | {ask}")
+    assert lines[first + 1 : first + 1 + len(more)] == more
+    assert "REVIEW: x" not in lines
+    assert lines[-1] == "not mergeable: verify_pr.py failed"
+
+
 def test_verify_not_open_or_not_main(adv, tmp_path, capsys):
     fake = verify_fake(view=pr_view(state="MERGED"))
     assert run(adv, ["verify", "290"], tmp_path, runner=fake) == 1

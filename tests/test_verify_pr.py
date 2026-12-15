@@ -796,6 +796,26 @@ def test_ask_first_paths_are_resolved_then_matched_whole(path, asked):
     assert load_verify_pr().needs_joeys_ok(path) is asked
 
 
+@pytest.mark.parametrize("text", ["ASK_FILES = set()\n", "OTHER = {'docs/x.md'}\n"])
+def test_a_hook_with_no_ask_first_list_stops_the_script(tmp_path, text):
+    hook = tmp_path / "protect_paths.py"
+    hook.write_text(text, encoding="utf-8")
+    verify_pr = load_verify_pr()
+    with pytest.raises(verify_pr.ToolError, match="ASK_FILES"):
+        verify_pr.hook_ask_files(hook)
+
+
+def test_an_ask_first_file_that_came_from_main_needs_no_ok(tmp_path):
+    repo = make_repo(tmp_path, {"docs/macmini-setup.md": "old\n"})
+    commit(repo, "docs: x", {"docs/x.md": "x\n"})
+    git(repo, "switch", "-q", "main")
+    commit(repo, "docs: setup", {"docs/macmini-setup.md": "new\n"})
+    git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    git(repo, "switch", "-q", "feature")
+    git(repo, "merge", "-q", "--no-edit", "main")
+    assert run(repo, body("Low")) == (0, ["verify_pr: 0 fail, 0 warn"])
+
+
 # 2. A rewritten test needs its decisions entry (Must never 8).
 
 
