@@ -172,13 +172,14 @@ def section(out: str, client: str) -> str:
 
 
 def test_schedule_from_the_committed_plists(st):
-    # Joey, 10 Dec 2026: Agent 3 at :05, Summit at :20, B1 at :40.
+    # Joey, 10 Dec 2026: Agent 3 at :05, Summit at :20, B1 at :40; and
+    # 15 Dec 2026: Agent 3 once more at 17:50.
     b1 = st.slots_on(ROOT / "scripts" / f"{B1_LABEL}.plist", MONDAY)
     summit = st.slots_on(ROOT / "scripts" / f"{SUMMIT_LABEL}.plist", MONDAY)
     agent3 = st.slots_on(ROOT / "scripts" / f"{VARIATION_LABEL}.plist", MONDAY)
     assert b1 == [time(h, 40) for h in range(7, 18)]
     assert summit == [time(h, 20) for h in range(7, 18)]
-    assert agent3 == [time(h, 5) for h in range(7, 18)]
+    assert agent3 == [*(time(h, 5) for h in range(7, 18)), time(17, 50)]
     assert st.slots_on(ROOT / "scripts" / f"{B1_LABEL}.plist", SATURDAY) == []
 
 
