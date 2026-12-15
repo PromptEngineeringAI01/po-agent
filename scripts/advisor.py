@@ -10,8 +10,10 @@ context. Every subcommand prints at most 40 plain lines (`verify`: 9).
   continuation lines); a missing label is an error, `--add` appends a new one.
 - `log "<text>"`: append `- <YYYY-MM-DD HH:MM AWST> text` to
   `private/advisor/log.md`.
-- `startup`: first the workflow map (`WORKFLOW`: which skill each build-loop
-  step uses, outside the 40-line cap; decisions, 11 Dec 2026, workflow gates),
+- `startup`: first the detach steps (`DETACH`: the new advisor moves itself to
+  top level; decisions, 15 Dec 2026, detach the new advisor), then the workflow
+  map (`WORKFLOW`: which skill each build-loop step uses; decisions, 11 Dec
+  2026, workflow gates), both outside the 40-line cap so nothing cuts them,
   then open PRs (number, head sha 12, title), open `po-agent-alert` issues
   counted by client and type, the state, the last 5 log lines.
 - `alerts --since <ISO, or HH:MM [AWST] today>`: alert issues created since:
@@ -62,6 +64,16 @@ ROOT = SCRIPTS.parent
 LAPTOP_REPO = r"C:\Users\JoeyWu\po-agent"
 
 MAX_LINES = 40
+# A session started from another nests under it and is archived with it. The
+# script can't see the app's sessions, so it prints the steps, checks nothing.
+DETACH = (
+    "DO FIRST (not checked by this script): you are the new advisor. Call"
+    ' mcp__ccd_session_mgmt__get_session "self"; if it has a parentSessionId and'
+    ' detached is false, call mcp__ccd_session_mgmt__detach_session "self" now,'
+    " before anything else; don't pin it.",
+    "HANDING OVER: after start_session for the next advisor, call detach_session"
+    " on its id in the same turn, then report to Joey.",
+)
 # docs/workflow.md's build loop, step -> skill, for a fresh advisor.
 WORKFLOW = (
     "== workflow (docs/workflow.md; feat/fix only in a task worktree) ==",
@@ -362,6 +374,7 @@ def watch(
 
 
 def cmd_startup(runner: Runner, state_dir: Path) -> int:
+    emit(DETACH)
     emit(WORKFLOW)
     lines: list[str] = []
     prs = gh_json(
