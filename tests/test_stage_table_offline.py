@@ -27,6 +27,7 @@ from collections.abc import Iterator
 import pytest
 from fakes.browser import BOOKING_LOAD_MS, set_load_timeout
 from playwright.sync_api import Browser, Page
+from playwright.sync_api import Error as PlaywrightError
 from pydantic import ValidationError
 
 from po_agent.core.models import StageCertifier, TaskWithVariations
@@ -281,6 +282,27 @@ def test_stage_rows_shown_after_the_header_are_waited_for(page, guard, monkeypat
     got = read(page, guard, (RA,), {"tsk_300002": LALJI}, late_ms=1500)
 
     assert got == (StageCertifier(task_no="tsk_300002", completed_by="Lalji Valani"),)
+
+
+def test_a_read_that_fails_for_a_moment_is_read_again(page, guard, monkeypatch):
+    # A Playwright error inside one read (the table re-rendering on a slow
+    # MySys) is "not settled yet", as wait.settled asks of its read, never
+    # the task not read (PR 329's CI flake, 15 Dec 2026).
+    cells = stage_table._cells
+    calls = []
+
+    def fails_once(row):
+        calls.append(row)
+        if len(calls) == 1:
+            raise PlaywrightError("Element is not attached to the DOM")
+        return cells(row)
+
+    monkeypatch.setattr(stage_table, "_cells", fails_once)
+
+    got = read(page, guard, (RA,), {"tsk_300002": LALJI})
+
+    assert got == (StageCertifier(task_no="tsk_300002", completed_by="Lalji Valani"),)
+    assert actions(guard) == READ_ONE
 
 
 def test_two_certify_analysis_rows_with_different_people_are_not_read(page, guard):
