@@ -1221,12 +1221,17 @@ def test_a_job_sent_twice_is_booked_once_and_its_older_copies_ignored_for_good(
     assert writes(fake) == [f"take {NOTE_B}", f"take {NOTE_A}"]
     assert [row.note_id for row in fake.rows] == [NOTE_A2, NOTE_B2]
 
-    for later in (timedelta(hours=1), timedelta(days=1), timedelta(days=60)):
+    # Days 91 and 182: the trace file with the marks is cleaned up (90 days),
+    # and a long pause between two runs is the same.
+    ignored = f'INFO  older copies ignored, in the pool: {{"note_ids": ["{NOTE_A2}", '
+    for days in (0.04, 1, 60, 91, 182, 400):
+        later = timedelta(days=days)
         env.setattr(controls, "now", lambda later=later: MONDAY_10_PERTH + later)
         code, lines = run_cli(capsys, BOOK)
 
         assert code == 0
         assert notes_of(lines) == []
+        assert f'{ignored}"{NOTE_B2}"]}}' in lines
         summary = json.loads(lines[-1].removeprefix("RUN_SUMMARY "))
         assert (summary["seen"], summary["eligible"]) == (2, 0)
 
