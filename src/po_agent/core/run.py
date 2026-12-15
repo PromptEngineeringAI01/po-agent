@@ -193,6 +193,9 @@ def _read_eligible(
     )
     if isinstance(client, TwoNoteClient):  # Agent 3: which rows were seen
         output.pool(output.Pool(note_ids=[row.note_id for row in listing.rows]))
+        left = [row.note_id for row in listing.rows if row.note_id in ignored]
+        if left:
+            output.ignored(output.Pool(note_ids=left))
     if listing.pages > 1:
         raise MorePages("Note Pool has more pages: page 2 not read")
     return found
