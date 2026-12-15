@@ -804,12 +804,22 @@ def _stop(
         if not isinstance(error, Exception):
             raise error  # nothing written; the run's stop path names the job
         known = error if isinstance(error, PoAgentError) else None
+        reason = known.reason if known else None
+        field = known.field if known else None
+        if step == COPY_STEP:
+            raise WriteNotStarted(
+                "older copy not linked",
+                reason=reason,
+                field=field,
+                note_id=note_id,
+                step=step,
+            ) from error
         raise WriteNotStarted(
-            "older copy not linked" if step == COPY_STEP else "Variation not started",
-            reason=known.reason if known else None,
-            field=known.field if known else None,
+            "Variation not started",
+            reason=reason,
+            field=field,
             note_id=note_id,
-            step=step if step == COPY_STEP else "V1",
+            step="V1",
         ) from error
     if isinstance(error, PartialWrite) and error.step == step:
         raise error  # before_variation's, already named

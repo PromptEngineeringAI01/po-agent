@@ -1416,8 +1416,9 @@ def _solve_older_copies(
             variation.solve_note(
                 note_id, pln, guard, page, login, gate, agent, log, "V6"
             )
-        except SUBMITTED_TYPES as error:  # from its Link on
-            progress.submitted = error
+        except SUBMITTED_TYPES as error:
+            if error.step == "V6":  # from its Link on; a refusal before has none
+                progress.submitted = error
             raise
         progress.held = {}
         output.copy_solved(output.Pool(note_ids=[note_id]))
