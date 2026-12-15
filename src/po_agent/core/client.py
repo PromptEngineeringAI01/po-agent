@@ -241,6 +241,11 @@ class TwoNoteClient(Client, Protocol):
         """The user the other Note goes to once the job is booked (V5)."""
         ...
 
+    def same_pdf(self, one: bytes, other: bytes) -> bool:
+        """Two PDFs that say the same, by every reader's text; False when
+        one can't be read (an older copy of the job's Note, V6)."""
+        ...
+
     def decide_job(
         self,
         note: NoteSnapshot,

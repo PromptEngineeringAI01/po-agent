@@ -12,7 +12,7 @@ that prints; scripts/guard_check.py fails on `print` anywhere else in src/.
     NEXT  <fixed step> [Enter / n]      (demo only: waits for Joey's Enter)
 
 INFO messages are fixed templates whose only fill-ins are counts (and, in
-`ignored()`, Note ids through the Pool model). NOTE, ALERT and
+`ignored()` and `copy_solved()`, Note ids through the Pool model). NOTE, ALERT and
 RUN_SUMMARY are pydantic models with exactly the contract fields;
 identifier fields that don't look like an identifier are replaced by
 "<redacted>". An ALERT detail is a typed
@@ -42,7 +42,6 @@ InfoMessage = Literal[
     "run cap reached: {left} jobs left for the next run",  # Agent 3 (10.9)
     # Agent 3, before it books a job sent twice (Joey, 15 Dec 2026).
     "older copies ignored from now on: {count}",
-    "older copies linked and solved: {solved} of {count}",
     "hold re-check: {checked} checked, {lost} not on hold",
     "hold re-check cap reached: {left} tasks not checked",
     # W2 passed on the task's own block (issue 268; decisions, 7 Dec 2026).
@@ -181,6 +180,11 @@ def pool(line: Pool) -> None:
 def ignored(line: Pool) -> None:
     """Agent 3's older copies still in the pool (15 Dec 2026): ids only."""
     _emit(f"INFO  older copies ignored, in the pool: {_json(line)}")
+
+
+def copy_solved(line: Pool) -> None:
+    """One older copy Agent 3 Linked and Solved (15 Dec 2026): its id."""
+    _emit(f"INFO  older copy linked and solved: {_json(line)}")
 
 
 def alert(kind: AlertKind, line: Alert) -> None:

@@ -89,6 +89,11 @@ class VariationClient:
         # V5: Note B to the client file's user (SPEC.md -> The take and the writes).
         return self.profile.request_note_assignee
 
+    def same_pdf(self, one: bytes, other: bytes) -> bool:
+        a, b = readers.read(one), readers.read(other)
+        texts = [(a.plumber, b.plumber), (a.pypdf, b.pypdf)]
+        return all(x.split() and x.split() == y.split() for x, y in texts)
+
     def decide(
         self,
         snapshot: NoteSnapshot,
