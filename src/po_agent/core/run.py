@@ -67,6 +67,7 @@ import shutil
 from collections.abc import Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import NamedTuple
 
@@ -515,7 +516,7 @@ def _note_loop(
                     summary.skipped += 1
                 elif line.outcome == "booked":
                     summary.booked += 1
-                    if job.older_copies and config_dir is not None:
+                    if job.solve_copies and config_dir is not None:
                         _solve_older_copies(
                             guard,
                             page,
@@ -526,6 +527,7 @@ def _note_loop(
                             job,
                             str(line.pln),
                             progress,
+                            started,
                             downloads,
                             config_dir,
                             profile,
@@ -1326,9 +1328,11 @@ def _same_content(
         if request:
             body = driver.note_body(window, client.body_rule(""))
             names = driver.attachment_names(window)
-            return body.split() == progress.request_body.split() and sorted(
-                names
-            ) == sorted(progress.request_names)
+            return (
+                body.split() == progress.request_body.split()
+                and sorted(names) == sorted(progress.request_names)
+                and all(names)
+            )
         with driver.note_downloads(page, downloads):
             pdf = driver.download_pdf(guard, page, window)
         return pdf is not None and client.same_pdf(progress.pdf, pdf.data)
@@ -1346,6 +1350,7 @@ def _solve_older_copies(
     job: Job,
     pln: str,
     progress: _Progress,
+    started: datetime,
     downloads: Path,
     config_dir: Path,
     profile: ClientProfile | None,
@@ -1357,7 +1362,9 @@ def _solve_older_copies(
     All are read first, and none is taken unless every one is free and has the
     booked Note's content: Solving hides a Note, and one that is different may
     need the others. A different one gets an "untouched" line, OTHER_REQUEST
-    or OTHER_PDF, for a person.
+    or OTHER_PDF, for a person. No copy is started after max_run_minutes: the
+    wrapper's kill would leave it half done. What is left stays ignored and
+    listed in every run.
 
     A stop before a copy's Link gives it back; from then on it stays with the
     agent (PARTIAL_WRITE, V6). The job is booked and printed either way, and
@@ -1366,8 +1373,8 @@ def _solve_older_copies(
         raise ConfigError("older copies need a two-Note client")
     older_pos = [n for n in job.older_copies if n not in job.older_requests]
     copies = (*job.older_requests, *older_pos)
-    duplicates = True
-    for note_id in copies:
+    duplicates = not controls.out_of_time(config, started)
+    for note_id in copies if duplicates else ():
         progress.note_id = note_id
         request = note_id in job.older_requests
         window = _free_copy(guard, page, login, log, note_id)
@@ -1392,6 +1399,8 @@ def _solve_older_copies(
         config.site, config_dir, check, client=client_name(profile)
     )
     for note_id in copies:
+        if controls.out_of_time(config, started):
+            return
         progress.note_id = note_id
         gate.before_take(note_id)
         window = _free_copy(guard, page, login, log, note_id)
@@ -1407,7 +1416,7 @@ def _solve_older_copies(
             variation.solve_note(
                 note_id, pln, guard, page, login, gate, agent, log, "V6"
             )
-        except BaseException as error:
+        except SUBMITTED_TYPES as error:  # from its Link on
             progress.submitted = error
             raise
         progress.held = {}

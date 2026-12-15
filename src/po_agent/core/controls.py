@@ -93,6 +93,11 @@ def run_enabled(config: Config, profile: ClientProfile | None) -> bool:
     return config.enabled and (profile is None or profile.enabled)
 
 
+def out_of_time(config: Config, started: datetime) -> bool:
+    """The site's max_run_minutes have passed since `started`."""
+    return now() - started >= timedelta(minutes=config.max_run_minutes)
+
+
 def cap_reached(
     config: Config,
     started: datetime,
@@ -106,7 +111,7 @@ def cap_reached(
     max_notes_per_run on Notes started. A client file: its max_peeks_per_run
     on Notes opened and its max_notes_per_run on bookings. The site's
     max_run_minutes for every client."""
-    if now() - started >= timedelta(minutes=config.max_run_minutes):
+    if out_of_time(config, started):
         return True
     if profile is None:
         return done >= config.max_notes_per_run

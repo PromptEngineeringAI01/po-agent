@@ -77,6 +77,7 @@ from po_agent.mysys.guard import (
     Refused,
 )
 
+COPY_STEP = "V6"  # an older copy of a booked job's Note
 NEW_VARIATION = "New Variation"
 SAME_AS_PROJECT = "Same as Project"
 NOT_CHOSEN = booking.NOT_CHOSEN  # "Choose...": PO Contact untouched
@@ -706,10 +707,13 @@ def solve_note(
     """V4 (Note A; case c's V5, Note B; V6, an older copy the run loop took
     after the booking): the Note found again and still the
     agent's, then B1's W4 and W5 on it: Linked to the pln, Solved, each
-    with its read-backs; it stays with the agent."""
+    with its read-backs; it stays with the agent. At V6 nothing is written for
+    the copy before its Link, so a stop until then gives it back."""
+    submitted = step != COPY_STEP
     try:
-        controls.before_variation(note_id, step, submitted=True)
+        controls.before_variation(note_id, step, submitted=submitted)
         window = _still_held(guard, page, login, agent, note_id)
+        submitted = True
         booking.link_project(
             guard, page, window, pln, log=log, note_id=note_id, step=step
         )
@@ -719,7 +723,7 @@ def solve_note(
         driver.gone_from_pending(guard, page, *login, note_id)
         _flush(log, note_id, step)
     except BaseException as error:  # noqa: BLE001 - Ctrl+C too; this raises
-        _stop(page, error, note_id, step, submitted=True)
+        _stop(page, error, note_id, step, submitted=submitted)
 
 
 def _note_b(
@@ -789,9 +793,10 @@ def _stop(
     page: Page, error: BaseException, note_id: str, step: str, *, submitted: bool
 ) -> NoReturn:
     """Closes the browser context, then raises: before the first Submit,
-    WriteNotStarted step V1 (KillSwitch, GuardRefusal, ConfigError and a
-    Ctrl+C keep their type); from it on, PartialWrite with `step`, except
-    AccuracyBreach and GuardRefusal, which keep their type."""
+    WriteNotStarted step V1, or before an older copy's Link, step V6
+    (KillSwitch, GuardRefusal, ConfigError and a Ctrl+C keep their type);
+    from it on, PartialWrite with `step`, except AccuracyBreach and
+    GuardRefusal, which keep their type."""
     _close_context(page)
     if not submitted:
         if isinstance(error, KillSwitch | GuardRefusal | ConfigError):
@@ -800,11 +805,11 @@ def _stop(
             raise error  # nothing written; the run's stop path names the job
         known = error if isinstance(error, PoAgentError) else None
         raise WriteNotStarted(
-            "Variation not started",
+            "older copy not linked" if step == COPY_STEP else "Variation not started",
             reason=known.reason if known else None,
             field=known.field if known else None,
             note_id=note_id,
-            step="V1",
+            step=step if step == COPY_STEP else "V1",
         ) from error
     if isinstance(error, PartialWrite) and error.step == step:
         raise error  # before_variation's, already named

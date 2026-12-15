@@ -90,13 +90,15 @@ class Pair(NamedTuple):
     (the amended report request). Each one's `internal_no` is the client
     ref, the Client Ref No. its project is searched by. `older_copies`: the
     Note IDs of the other listed copies of these two Notes;
-    `older_requests`: those that are Note Bs. `two_jobs`: an
+    `older_requests`: those that are Note Bs; `solve_copies`: none of them
+    may be another job's (`_only_copies`). `two_jobs`: an
     older pair that is not just copies could be a job too (`_other_pair`)."""
 
     po_note: EligibleNote
     request_note: EligibleNote
     older_copies: tuple[str, ...] = ()
     older_requests: tuple[str, ...] = ()
+    solve_copies: bool = False
     two_jobs: bool = False
 
 
@@ -200,6 +202,25 @@ def _other_pair(
     return False
 
 
+def _only_copies(
+    po_copies: Sequence[NotePoolRow], requests: Sequence[NotePoolRow]
+) -> bool:
+    """Every listed Note of the client ref is a copy of one PO Note or one
+    request, and every request has a PO Note within the window. A request
+    never says which PO it is for, so with another PO listed, or perhaps
+    still to come, an older one may be that PO's: ignored, never Solved."""
+    if len({_same_po(a) for a in po_copies}) != 1:
+        return False
+    if len({_same_request(b) for b in requests}) != 1:
+        return False
+    sent = [when for a in po_copies if (when := sent_at(a.date)) is not None]
+    return all(
+        (when := sent_at(b.date)) is not None
+        and any(abs(when - a) <= PAIR_WINDOW for a in sent)
+        for b in requests
+    )
+
+
 def pairs(
     rows: Sequence[NotePoolRow], *, sender: str, request_domain: str
 ) -> tuple[Pair, ...]:
@@ -238,7 +259,8 @@ def pairs(
             )
         )
         other = _other_pair(copies, asked, note_a[1], note_b[1])
-        found.append((note_a, note_b[1], ref, older_pos, older_requests, other))
+        solve = bool(older_pos + older_requests) and _only_copies(copies, asked)
+        found.append((note_a, note_b[1], ref, older_pos, older_requests, solve, other))
     # Latest sent Note A first; one minute shared by two jobs: newer ID first.
     found.sort(
         key=lambda job: (job[0][0], len(job[0][1].note_id), job[0][1].note_id),
@@ -254,7 +276,8 @@ def pairs(
             ),
             older_copies=older_pos + older_requests,
             older_requests=older_requests,
+            solve_copies=solve,
             two_jobs=other,
         )
-        for (_, a), b, ref, older_pos, older_requests, other in found
+        for (_, a), b, ref, older_pos, older_requests, solve, other in found
     )
