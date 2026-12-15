@@ -1136,6 +1136,7 @@ def test_the_same_po_sent_again_after_its_booking_is_a_duplicate_in_a_later_run(
     run_summit(env, capsys, AT_1000_PERTH)
     assert submits(fake) == ["submit 462001"]
     # The next run: the booked Note left the pool; a fresh copy came in.
+    env.setattr(run.driver, "recheck_hold", lambda *_: "on_hold")
     fake.notes["462005"] = summit_note()
     fake.rows = (summit_row("462005", title=summit_titled()),)
 
