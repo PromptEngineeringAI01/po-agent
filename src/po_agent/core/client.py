@@ -72,13 +72,16 @@ class Job:
     writes book (`note`: B1's and Summit's only Note; Agent 3's Note A, the
     PO) and, for a job of two Notes, the other one (`request_note`: Agent 3's
     Note B, the amended report request; SPEC.md -> Agent 3, Two Notes per
-    job). Never the same Note twice. `sent_twice` (Agent 3): an older copy of
-    the whole job is listed too; the run opens neither and prints one NOTE
-    line for a person (decisions, 15 Dec 2026)."""
+    job). Never the same Note twice. `older_copies` (Agent 3): the
+    Note IDs of the job's older copies on the list, which the run remembers
+    before it books the job and ignores from then on (Joey, 15 Dec 2026).
+    `two_jobs` (Agent 3): a different older job may be listed beside it; the
+    run opens neither and prints one NOTE line for a person."""
 
     note: EligibleNote
     request_note: EligibleNote | None = None
-    sent_twice: bool = False
+    older_copies: tuple[str, ...] = ()
+    two_jobs: bool = False
 
     def __post_init__(self) -> None:
         if (
