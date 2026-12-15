@@ -19,7 +19,10 @@ rows of page 1:
   job's; the older copies stay untouched. Note As with different POs
   under one client ref are one group: the latest PO wins (Joey, 1 Dec
   2026). Two at the latest Date, or a copy whose Date can't be read: the
-  whole group untouched.
+  whole group untouched. One exception (Joey, 15 Dec 2026): Note As of one
+  PO in the same minute, with one Note B listed for the client ref: the
+  higher Note ID counts as the latest. With more Note Bs the tie stands: the
+  copies left behind would pair again in the next run.
 - The chosen Note A and Note B must each read Project `---` and Assignee
   `---` (no first-run exception): a latest copy a person has picked up or
   linked leaves the job untouched, never an older copy booked instead.
@@ -118,16 +121,33 @@ def sent_at(cell: str | None) -> datetime | None:
         return None
 
 
-def _latest(copies: Sequence[NotePoolRow]) -> tuple[datetime, NotePoolRow] | None:
+def _higher_id(tied: Sequence[NotePoolRow]) -> list[NotePoolRow]:
+    """Of Note As sent in the same minute, the one with the higher Note ID,
+    as a number; all of them (still a tie) when they are not copies of one
+    PO, or an ID is not a number or is listed twice."""
+    if len({title_po(copy.subject_note) for copy in tied}) != 1:
+        return list(tied)
+    if not all(re.fullmatch(r"[0-9]+", copy.note_id) for copy in tied):
+        return list(tied)
+    highest = max(int(copy.note_id) for copy in tied)
+    return [copy for copy in tied if int(copy.note_id) == highest]
+
+
+def _latest(
+    copies: Sequence[NotePoolRow], *, id_breaks_tie: bool = False
+) -> tuple[datetime, NotePoolRow] | None:
     """The one copy sent last, if it is untouched (Project and Assignee
     `---`); None when there is no copy, any copy's Date can't be read, two
-    share the latest Date, or the latest is linked or assigned."""
+    share the latest Date (`id_breaks_tie`: unless `_higher_id` tells them
+    apart), or the latest is linked or assigned."""
     dated = [(sent_at(copy.date), copy) for copy in copies]
     known = [(when, copy) for when, copy in dated if when is not None]
     if not known or len(known) != len(dated):
         return None
     latest = max(when for when, _ in known)
     newest = [copy for when, copy in known if when == latest]
+    if id_breaks_tie:
+        newest = _higher_id(newest)
     if len(newest) != 1:
         return None
     pick = newest[0]
@@ -154,8 +174,10 @@ def pairs(
                 requests.setdefault(ref, []).append(row)
     found = []
     for ref, copies in po_notes.items():
-        note_a = _latest(copies)
-        note_b = _latest(requests.get(ref, ()))
+        asked = requests.get(ref, ())
+        # Two Note Bs: the copies left behind would be the next run's pair.
+        note_a = _latest(copies, id_breaks_tie=len(asked) == 1)
+        note_b = _latest(asked)
         if note_a is None or note_b is None:
             continue
         if abs(note_a[0] - note_b[0]) > PAIR_WINDOW:

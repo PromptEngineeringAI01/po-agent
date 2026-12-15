@@ -66,6 +66,16 @@ Source of truth for decisions behind `docs/intent.md`, `SPEC.md` (MVP) and `docs
 
 After `tasks/plan.md` is approved (the freeze point), add a dated entry here for every change to what the agent does in MySys or prints in its run output, and for anything that loosens a safety control, in the same commit as the `SPEC.md` changes (`tasks/plan.md` only when a task's plan changes; 5 Nov 2026). Tightening a dev-tooling rule needs only a clear commit message (24 Oct 2026, below).
 
+## 15 Dec 2026 - Agent 3 same-minute PO copies: the higher Note ID is the second one (Joey, to the advisor, on its recommendation to take the higher Note ID: "改，處理編號較大的那封?", taken as a yes; changes which Notes Agent 3 pairs; loosens the same-minute tie of the 1 Dec 2026 Note Pool list entry)
+
+- **Why:** Summit sometimes sends one PO twice; Joey's rule is "book the second one only, leave the first one" (30 Nov 2026). The list's Date has minutes only, so two copies in one minute were a tie and the job was never booked (1 Dec 2026, Claude's safe side: "the latest can't be known"). One of the five real sample jobs has two copies in one minute (not proven that both were on the same list).
+- **Change (`summit_variation/eligibility.py`):** when the latest Note As share one minute and the same full PO, the one with the higher Note ID, compared as a number, counts as the latest sent. Everything after that is as for a later copy: it must itself read Project `---` and Assignee `---`, and pair within 2 hours; the lower ID is left untouched in the pool for a person, never opened, never booked in its place.
+- **Supersedes:** for these copies only, the 1 Dec 2026 "same-minute tie leaves the group untouched" and A3-5's "not the highest Note ID": the Date still decides first, the ID only inside one minute.
+- **Safe side, Joey to confirm:** the tie is broken only when exactly one Note B is on the list for that client ref. With two, booking one pair would leave a second whole pair, which the next run would book again (no duplicate check against MySys: A3-1); the job stays untouched, as before.
+- **Still a tie, untouched as before:** two Note Bs in one minute; Note As with different POs under one client ref in one minute; an ID that isn't a number, or one ID listed twice.
+- **Booked twice?** Not in one run: one client ref gives one job. Not by the next run from what is left: the lower copy has no Note B, so it is unpaired. A new Note B for the same client ref arriving within 2 hours of the lower copy would pair with it: the same as today for copies sent at different times, unchanged here.
+- **Tests:** `tests/test_summit_variation_pairing.py` (the old tie test's Note A half now expects the higher ID; new limits), `tests/test_summit_variation_run.py` (two runs over two copies: one booking, the lower one never opened). The guard, config, B1 and Summit (Agent 2) are unchanged.
+
 ## 15 Dec 2026 - Detach the new advisor: the first lines of `advisor.py startup` (Joey: "move advisor 24 outside current advisor. put this into check or claude.md, this mistakes happened 8 times"; process only; the agent's behaviour is unchanged; loosens nothing)
 
 - **Why:** a session started from another nests under it in the app's sidebar and is archived with it, so each new advisor has to be detached to top level. A memory note said so and was missed eight times.
