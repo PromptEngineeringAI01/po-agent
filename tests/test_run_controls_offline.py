@@ -253,6 +253,31 @@ def test_notes_that_keep_skipping_never_hide_the_older_ones(
     assert all(v.assignee == POOL for v in fake.notes.values())
 
 
+def test_21_notes_with_no_project_all_fit_in_one_run(env, mysys, capsys, monkeypatch):
+    # Decisions, 15 Dec 2026, project check before the take: a search that
+    # clears the one before took about 10 s on the test site (decisions, 12
+    # Nov 2026, kept "No record found."); 15 s here, with the reload.
+    _, config_dir, clock = env
+    _write_config(config_dir, **{"max_notes_per_run = 10": "max_notes_per_run = 50"})
+    fake = mysys(
+        {str(300001 + i): FakeNote(f"{2600001 + i}B", projects=0) for i in range(21)}
+    )
+    search = fake.find_project
+
+    def slow_search(*args):
+        clock.at += timedelta(seconds=15)
+        return search(*args)
+
+    monkeypatch.setattr(run.driver, "find_project", slow_search)
+
+    assert cli.main(["run", "--site", "test", "--decide-only"]) == 0
+
+    lines = lines_of(capsys)
+    assert [n["reason"] for n in notes_of(lines)] == ["PROJECT_NOT_FOUND"] * 21
+    assert not [x for x in lines if "run cap reached" in x]
+    assert all(v.taken == 0 for v in fake.notes.values())
+
+
 # --- kill switch mid-run ------------------------------------------------------------
 
 

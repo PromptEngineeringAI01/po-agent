@@ -3,6 +3,7 @@
 ## Sub-features
 
 - Pick: eligible Notes in the agent's pool (test: Agent Pool; live: PO Allocation Pool) + Locked, `[B1 Homes] Order <internal no>/048`, the newest 10 first, then the older ones from a place that moves on each hour.
+- Project check: search the project by the internal number first; none -> `skipped PROJECT_NOT_FOUND`, the Note never opened or taken (`driver.find_project`; `tests/seam2/test_run_loop_offline.py::test_a_note_whose_project_is_missing_is_never_opened_or_taken`).
 - Decide: take the Note, two code readers (pdfplumber, pypdf) must agree on the PO PDF, the project is found by internal number (`/048`, company B1 Homes), its address matches the PDF's, no Compaction Test task for it yet.
 - Book (W1-W5): Compaction Test task on the project with the PO PDF in Documents, On Hold, Note linked to the project and Solved; every write read back.
 - Skip: return the Note to the pool by Assign (never Unassign), with its reason.
@@ -33,7 +34,7 @@ An admin drops a B1 `/048` PO email into the pool. Within the hour (B1's run min
 
 ## Actions (screen, guard target, code, proof)
 
-Columns and the shared steps (login, pool read, stale-Note stop, caps, guard): `README.md`. Flow: take the Note -> decide (readers, project, address, duplicate) -> book W1-W5, or return to the pool. Code: `b1/client.py`, `b1/decision.py`, `core/run.py::_one_note`, `mysys/booker.py`.
+Columns and the shared steps (login, pool read, stale-Note stop, caps, guard): `README.md`. Flow: project check (none -> skipped, not taken) -> take the Note -> decide (readers, project, address, duplicate) -> book W1-W5, or return to the pool. Code: `b1/client.py`, `b1/decision.py`, `core/run.py::_one_note`, `mysys/booker.py`.
 
 | Action / outcome | Screen, guard target | Code | Offline test | Drive line | Live |
 |---|---|---|---|---|---|
