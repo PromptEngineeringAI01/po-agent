@@ -7,8 +7,11 @@ of Note A's PDF (B1's `PdfTexts`), the project lookup as a callable (its
 Agent 3 Tasks read, 10.6, included), Summit's company table and Agent 3's
 client file. It applies SPEC's table in order: already linked, attachment,
 the PDF rows (10.4's `check_pdf`), PO number, company, then (one lookup)
-project, target tasks, Variation button and stage owner. One case per row
-and per case (decide_cases.toml); fake values only; zero false PROCEED.
+project, target tasks, Variation button and stage owner. Each target's
+Variation owner comes from its task's Stage Table as the lookup read it
+(Joey, 14 Dec 2026), assigned on Summit Homes Display, checked on the other
+Summit companies. One case per row and per case (decide_cases.toml); fake
+values only; zero false PROCEED.
 """
 
 import tomllib
@@ -132,7 +135,13 @@ def tasks_of(case: dict[str, Any]) -> tuple[TaskWithVariations, ...]:
 def lookup_of(case: dict[str, Any]) -> MySysLookup:
     base = _RAW["lookup"]
     tasks = tasks_of(case)
+    # The Stage Table read (Joey, 14 Dec 2026), as plain values: the shared
+    # model checks them; left out: no Stage Table read.
+    certified = (
+        {"certified_by": tuple(case["certified_by"])} if "certified_by" in case else {}
+    )
     return MySysLookup(
+        **certified,
         search_rows=tuple(
             SearchRow(**row) for row in case.get("search_rows", base["search_rows"])
         ),
@@ -183,6 +192,7 @@ def _targets(result: VariationProceed) -> list[dict[str, str]]:
             "task_no": target.task.task_no,
             "name": target.task.name,
             "stage_owner": target.stage_owner,
+            "owner_step": target.owner_step,
         }
         for target in result.targets
     ]
@@ -379,6 +389,46 @@ def test_a_near_miss_proceed_is_refused(case_id: str, changes: dict[str, Any]) -
 
 
 @pytest.mark.parametrize(
+    ("task", "stage_owner", "owner_step"),
+    [
+        # An owner to check or assign names someone; an alert names nobody
+        # (Joey, 14 Dec 2026).
+        (_task(), "", "assign"),
+        (_task(), "  ", "assign"),
+        (_task(), "Punit Kerai", "alert"),
+        (_task(), " ", "alert"),
+        (_task(), "Punit Kerai", "set"),
+        (_task(), "Punit Kerai", ""),
+    ],
+    ids=[
+        "assign-nobody",
+        "assign-blank",
+        "alert-naming-someone",
+        "alert-blank",
+        "unknown-step",
+        "empty-step",
+    ],
+)
+def test_a_near_miss_owner_step_is_refused(
+    task: TaskWithVariations, stage_owner: str, owner_step: str
+) -> None:
+    with pytest.raises(ValidationError):
+        VariationTarget(task=task, stage_owner=stage_owner, owner_step=owner_step)
+
+
+def test_a_target_s_owner_step_is_check_unless_given() -> None:
+    assert VariationTarget(task=_task(), stage_owner="Punit Kerai").owner_step == (
+        "check"
+    )
+    assigned = VariationTarget(
+        task=_task(), stage_owner="Lalji Valani", owner_step="assign"
+    )
+    assert (assigned.stage_owner, assigned.owner_step) == ("Lalji Valani", "assign")
+    alerted = VariationTarget(task=_task(), stage_owner="", owner_step="alert")
+    assert (alerted.stage_owner, alerted.owner_step) == ("", "alert")
+
+
+@pytest.mark.parametrize(
     ("task", "stage_owner"),
     [
         (_task(variation_button=False), "Benson Hui"),
@@ -387,8 +437,6 @@ def test_a_near_miss_proceed_is_refused(case_id: str, changes: dict[str, Any]) -
         (_task(name="Site Start"), "Benson Hui"),
         (_task(), ""),
         (_task(), "  "),
-        # Site Classification's stage owner is its task's Owner.
-        (_task(task_no="tsk_400001", name=SITE, owner="Punit Kerai"), "Lalji Valani"),
         (_task(task_no="tsk_400001", name=SITE, owner=""), ""),
     ],
 )
@@ -406,34 +454,6 @@ def test_a_proceed_is_never_a_task_booking() -> None:
     result, _ = run(next(c for c in CASES if c["id"] == "case-b"))
     assert isinstance(result, VariationProceed)
     assert not isinstance(result, Proceed)
-
-
-# --- the Site Classification pool owner (decisions, 8 Dec 2026) -------------------
-
-POOL = "Site Works Allocation Pool"
-
-
-def _kept(case_id: str) -> list[bool]:
-    result, _ = run(next(case for case in CASES if case["id"] == case_id))
-    assert isinstance(result, VariationProceed)
-    return [target.keep_stage_owner for target in result.targets]
-
-
-def test_only_a_pool_owned_site_classification_keeps_its_stage_owner() -> None:
-    # Joey, 8 Dec 2026: "A 留給 pool": V3 presses nothing for the pool's
-    # Variation; an engineer's and Residential Analysis's are still set.
-    assert _kept("case-a-owner-the-site-works-pool") == [True, False]
-    assert _kept("case-b") == [False]
-    # Case c, as case a's Site Classification half (decisions, 9 Dec 2026).
-    assert _kept("case-c-owner-the-site-works-pool") == [True]
-    assert _kept("case-c") == [False]
-
-
-def test_a_kept_stage_owner_is_only_site_classification_s_own_owner() -> None:
-    site = _task(task_no="tsk_400001", name=SITE, owner=POOL)
-    assert VariationTarget(task=site, stage_owner=POOL, keep_stage_owner=True)
-    with pytest.raises(ValidationError):  # Residential Analysis is always set
-        VariationTarget(task=_task(), stage_owner="Benson Hui", keep_stage_owner=True)
 
 
 # --- Note B at V5 (decisions, 9 Dec 2026) ------------------------------------

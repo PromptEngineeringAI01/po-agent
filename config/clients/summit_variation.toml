@@ -13,9 +13,16 @@ source_filter = "support@prompteng.com.au"         # Note Pool Source filter (re
 sender = "noreply@summithomesgroup.com.au"         # Note A (the PO): Source column must equal this
 request_sender_domain = "@summithomes.com.au"      # Note B (the request): Source must end with this
 locked_filter = "Unlocked"
-site_classification_owners = ["Punit Kerai", "Lalji Valani"]   # case a's stage owner (Joey: "100%")
-site_classification_pool_owners = ["Site Works Allocation Pool"]   # a pool Owner: its stage owner left to it (Joey, 8 Dec 2026: "A 留給 pool")
-residential_stage_owner = "Benson Hui"
+site_classification_owners = ["Punit Kerai", "Lalji Valani"]   # a Site Classification Owner, else OWNER_UNKNOWN (Joey: "100%")
+site_classification_pool_owners = ["Site Works Allocation Pool"]   # a pool Owner is bookable too (Joey, 8 Dec 2026)
+# Each new Variation's owner (Joey, 14 Dec 2026): the task's Stage Table
+# "Certify Analysis" Completed By Lalji Valani -> Lalji Valani, anyone else
+# (or none) -> Punit Kerai. The MySys admin sets it and Agent 3 only checks it
+# (a wrong or empty one: ALERT OWNER_MISMATCH), except for these companies,
+# whose Variation owner Agent 3 assigns itself.
+variation_owner_kept = "Lalji Valani"
+variation_owner_default = "Punit Kerai"
+variation_owner_assigned_companies = ["Summit Homes Display"]
 request_note_assignee = "Benson Hui"
 max_notes_per_run = 1               # jobs booked per run (Joey: "ok"); raised only by its own PR
 max_peeks_per_run = 5               # jobs peeked per run (10 Notes); a draft, set from V.2 and V.3

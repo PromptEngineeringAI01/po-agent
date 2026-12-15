@@ -1,7 +1,7 @@
 """Agent 3's own models (task 10.7; SPEC.md -> Agent 3: Summit variations,
 Decision checks and skip reasons, The take and the writes)."""
 
-from typing import Self
+from typing import Literal, Self
 
 from pydantic import Field, model_validator
 
@@ -27,15 +27,16 @@ class VariationTarget(Frozen):
     """One task a Variation is booked on: the task exactly as the peek read
     it (number, name, status, Task Creator, Owner, Variation button and its
     Variation sub-rows; V1 rechecks them, V2 looks for a sub-row not there
-    then) and the stage owner its new Variation's Active Stage goes to (V3).
-    `keep_stage_owner`: the stage owner is a pool, the Site Classification
-    task's own Owner, and V3 only reads it, pressing nothing (Joey, 8 Dec
-    2026: "A 留給 pool"). Checked again here, so a malformed target can't
-    reach a write."""
+    then), the owner its new Variation's Active Stage should have (Joey,
+    14 Dec 2026) and what V3 does with it (`owner_step`): "check", read it
+    (the MySys admin sets it); "assign", set it (Summit Homes Display);
+    "alert", nothing pressed or read, an OWNER_MISMATCH alert (Display's
+    Stage Table not read: `stage_owner` is ""). Checked again here, so a
+    malformed target can't reach a write."""
 
     task: TaskWithVariations
-    stage_owner: str = Field(min_length=1)
-    keep_stage_owner: bool = False
+    stage_owner: str
+    owner_step: Literal["check", "assign", "alert"] = "check"
 
     @model_validator(mode="after")
     def _bookable(self) -> Self:
@@ -46,12 +47,11 @@ class VariationTarget(Frozen):
             raise ValueError("task status unknown or Cancelled")
         if not task.variation_button:
             raise ValueError("task shows no Variation button")
-        if not self.stage_owner.strip():
+        if self.owner_step == "alert":
+            if self.stage_owner != "":
+                raise ValueError("an alert names no stage owner")
+        elif not self.stage_owner.strip():
             raise ValueError("stage owner names nobody")
-        if task.name == SITE_CLASSIFICATION and self.stage_owner != task.owner:
-            raise ValueError("Site Classification's stage owner is not its Owner")
-        if self.keep_stage_owner and task.name != SITE_CLASSIFICATION:
-            raise ValueError("only Site Classification's stage owner is kept")
         return self
 
 

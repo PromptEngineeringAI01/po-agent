@@ -137,10 +137,13 @@ variation_button = false
 variations = []
 """
 
+# The Variation owner V3 expects (Joey, 14 Dec 2026): Lalji Valani on a task
+# whose Certify Analysis he completed, Punit Kerai on any other (here no
+# Stage Table read).
 TARGET_B = """[[case.expect_targets]]
 task_no = "tsk_300001"
 name = "Residential Analysis"
-stage_owner = "Benson Hui"
+stage_owner = "Punit Kerai"
 """
 EXPECT_B = (
     """expect = "PROCEED"
@@ -191,8 +194,9 @@ variation_button = true
 variations = []
 """
 
-# SPEC: case a books Site Classification & Footing Details first (stage to
-# its Owner), then Residential Analysis (stage to Benson Hui).
+# SPEC: case a books Site Classification & Footing Details first, then
+# Residential Analysis; neither task's Stage Table read, so Punit Kerai is
+# expected on both Variations.
 TARGET_SITE = """[[case.expect_targets]]
 task_no = "tsk_300011"
 name = "Site Classification & Footing Details"
@@ -201,7 +205,7 @@ stage_owner = "Punit Kerai"
 TARGET_RESIDENTIAL = """[[case.expect_targets]]
 task_no = "tsk_300012"
 name = "Residential Analysis"
-stage_owner = "Benson Hui"
+stage_owner = "Punit Kerai"
 """
 EXPECT_A = (
     """expect = "PROCEED"
@@ -267,7 +271,7 @@ def test_the_cases_are_decided_and_the_report_holds_no_value(tmp_path) -> None:
         (CLEAN, 'expect_pln = "pln_20001"', 'expect_pln = "pln_20009"'),
         (CLEAN, 'expect_case = "b"', 'expect_case = "a"'),
         (CLEAN, 'task_no = "tsk_300001"', 'task_no = "tsk_300002"'),
-        (CLEAN, 'stage_owner = "Benson Hui"', 'stage_owner = "Lalji Valani"'),
+        (CLEAN, 'stage_owner = "Punit Kerai"', 'stage_owner = "Lalji Valani"'),
         (
             CASE_A,
             'stage_owner = "Punit Kerai"',
@@ -320,6 +324,29 @@ def test_a_proceed_with_another_po_than_the_file_names_is_a_false_proceed(
     (folder / "pdfs" / other).write_bytes(PDFS[NAME_1])
     run = evaluate_cases(folder)
     assert false_proceeds(run.cases) == 1
+
+
+# The Residential Analysis task's Stage Table as read: its Certify Analysis
+# completed by Lalji Valani (Joey, 14 Dec 2026).
+CERTIFIED_B = """[[case.lookup.certified_by]]
+task_no = "tsk_300001"
+completed_by = "Lalji Valani"
+"""
+
+
+def test_a_case_s_stage_table_read_decides_the_expected_owner(tmp_path) -> None:
+    # Owner "Fake Engineer", certified by Lalji Valani: Lalji Valani.
+    certified = (
+        notes(NAME_1, PO_1)
+        + EXPECT_B.replace(
+            'stage_owner = "Punit Kerai"', 'stage_owner = "Lalji Valani"'
+        )
+        + LOOKUP_B
+        + CERTIFIED_B
+    )
+    run = evaluate_cases(fake_private(tmp_path, certified, (NAME_1,)))
+    assert false_proceeds(run.cases) == 0
+    assert "as expected: 1 of 1" in seam_report_lines(run)
 
 
 def test_a_skip_the_case_doesnt_expect_is_reported_not_judged(tmp_path) -> None:

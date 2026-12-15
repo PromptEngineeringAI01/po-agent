@@ -10,7 +10,12 @@ Note B's client ref (as paired and as its list title reads); the title's and
 the PDF's company in Summit's table; then the one project lookup:
 Summit's project rule and Client Internal No., the three companies on one
 row, the target tasks, their Variation buttons and the Site Classification
-task's stage owner (cases a and c).
+task's Owner (cases a and c). Each target carries its new Variation's
+owner (Joey, 14 Dec 2026): `variation_owner_kept` when the task's Stage
+Table Certify Analysis person (the peek's `certified_by`) is exactly that
+name, else `variation_owner_default`; V3 assigns it for a company in
+`variation_owner_assigned_companies` (Summit Homes Display), else checks
+the owner the MySys admin set.
 The first failing check decides; anything uncertain is a skip. No
 duplicate check against MySys (SPEC: one PO can carry several Variation
 requests). Summit's title parts, project match and company table are
@@ -80,7 +85,7 @@ def decide(
     Note B's client ref (the job's list read, 10.5; its title must hold the
     same),
     both readers' text of Note A's PDF, Summit's
-    company table and Agent 3's client file (the stage owners). `lookup` is
+    company table and Agent 3's client file (the owners). `lookup` is
     the read-only project read in MySys, Agent 3's Tasks read included:
     called once, and only when every Note, PDF, PO and company check before
     it passes."""
@@ -134,19 +139,20 @@ def decide(
         tasks.append(task)
     if not all(task.variation_button for task in tasks):
         return _skip(SkipReason.NO_VARIATION_BUTTON)
+    certifiers = {read.task_no: read.completed_by for read in found.certified_by}
+    assigned = project_row.name in profile.variation_owner_assigned_companies
     targets = []
     for task in tasks:
-        owner, keep = profile.residential_stage_owner, False
-        if task.name == SITE_CLASSIFICATION:
-            # An engineer gets the stage (V3 sets it); a pool keeps it (V3
-            # only reads it; Joey, 8 Dec 2026: "A 留給 pool"). Exact names.
-            keep = task.owner in profile.site_classification_pool_owners
-            if not keep and task.owner not in profile.site_classification_owners:
-                return _skip(SkipReason.OWNER_UNKNOWN)
-            owner = task.owner
-        targets.append(
-            VariationTarget(task=task, stage_owner=owner, keep_stage_owner=keep)
+        # Site Classification's Owner: one of its engineers or pools, exact
+        # names (Joey, 1 and 8 Dec 2026), else nothing is booked. It no
+        # longer names the Variation's owner (kept, safe side, 14 Dec 2026).
+        known = (
+            *profile.site_classification_owners,
+            *profile.site_classification_pool_owners,
         )
+        if task.name == SITE_CLASSIFICATION and task.owner not in known:
+            return _skip(SkipReason.OWNER_UNKNOWN)
+        targets.append(_owner_target(task, certifiers, assigned, profile))
     return VariationProceed(
         note_id=note.note_id,
         request_note_id=request.note_id,
@@ -161,3 +167,26 @@ def decide(
         # V5: Note B to the client file's user (case c: Solved instead).
         request_assignee=profile.request_note_assignee,
     )
+
+
+def _owner_target(
+    task: TaskWithVariations,
+    certifiers: dict[str, str],
+    assigned: bool,
+    profile: VariationProfile,
+) -> VariationTarget:
+    """Joey, 14 Dec 2026: the task's Stage Table "Certify Analysis"
+    Completed By exactly `variation_owner_kept` -> that name, anyone else,
+    no row or blank -> `variation_owner_default`; both tasks alike. An
+    assigned company's (Summit Homes Display) V3 assigns it; its Stage
+    Table not read: nothing assigned, an alert (safe side, Joey to
+    confirm). Every other company's V3 checks it; not read: the default."""
+    certified = certifiers.get(task.task_no)
+    if certified is None and assigned:
+        return VariationTarget(task=task, stage_owner="", owner_step="alert")
+    owner = profile.variation_owner_default
+    if certified == profile.variation_owner_kept:
+        owner = profile.variation_owner_kept
+    if assigned:
+        return VariationTarget(task=task, stage_owner=owner, owner_step="assign")
+    return VariationTarget(task=task, stage_owner=owner, owner_step="check")

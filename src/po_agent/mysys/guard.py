@@ -119,6 +119,9 @@ ALLOWLIST: dict[str, Kind] = {
     "open_stage_owner": Kind.CLICK,  # its value: the owner it shows
     "select_stage_owner": Kind.SELECT,
     "submit_stage_owner": Kind.CLICK,
+    # Agent 3's peek (Joey, 14 Dec 2026; row 19): a target task's Stage Table
+    # tab, read for its Certify Analysis person; pinned below.
+    "open_stage_table": Kind.CLICK,
 }
 
 # Matched lowercased, as substrings: "cancel" also catches "Undo Cancellation",
@@ -223,6 +226,7 @@ CLICK_TARGETS: dict[str, tuple[str, str | None]] = {
     "submit_variation": ("button", "Submit"),
     "open_variation_detail": ("cell", None),
     "submit_stage_owner": ("button", "Submit"),
+    "open_stage_table": ("button", "Stage Table"),
 }
 # A CLICK action whose one target's whole text (whitespace collapsed) is
 # exactly this: a Project menu item has no role or name of its own.

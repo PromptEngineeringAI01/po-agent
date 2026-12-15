@@ -158,10 +158,16 @@ class FakeMySys:
     variation_no: int = 400001
     taker: str | None = None  # the agent the last take named
     # What the writes were given: (task, PO Number, Note, file name) per
-    # form filled, each stage owner set and each user Note B went to.
+    # form filled and each user Note B went to. V3 (Joey, 14 Dec 2026): on
+    # a Summit Homes Display job the run assigns each Variation's owner
+    # (`stage_owners`, the owner given per assign); on any other Summit
+    # company it only reads it: each read of the new Variation's Active
+    # Stage owner records the owner the run expected, and shows the next of
+    # `stage_owner_shown`, or, with none left, that expected owner.
     variation_forms: list = field(default_factory=list)
     stage_owners: list = field(default_factory=list)
-    stage_kept: list = field(default_factory=list)  # V3 kept: owners read
+    stage_owner_reads: list = field(default_factory=list)
+    stage_owner_shown: list = field(default_factory=list)
     assigned_users: list = field(default_factory=list)
     variation_tasks: dict = field(default_factory=dict)  # task number -> task
 
@@ -715,18 +721,22 @@ class FakeMySys:
         self._step("check_detail")  # PO Number, Notes, Client Documents (row 37)
 
     def set_stage_owner(self, guard, page, window, owner):
-        # Active Stage's owner -> Assign Stage Owner for Stage (rows 38-39).
+        # V3 on a Summit Homes Display job: Active Stage's owner -> Assign
+        # Stage Owner for Stage, the owner chosen, Submit (rows 38-39; Joey,
+        # 14 Dec 2026).
         self._step("stage_owner")
         self._acted(
             guard, "open_stage_owner", "select_stage_owner", "submit_stage_owner"
         )
         self.stage_owners.append(owner)
 
-    def keep_stage_owner(self, page, window, owner):
-        # V3 for a pool-owned Site Classification: the Active Stage owner
-        # read, nothing pressed (decisions, 8 Dec 2026).
-        self._step("stage_owner_kept")
-        self.stage_kept.append(owner)
+    def read_stage_owner(self, page, window, expected):
+        # V3 on any other Summit company: the new Variation's Active Stage
+        # owner read, nothing pressed (screen-map row 38; Joey, 14 Dec 2026:
+        # the admin sets it).
+        self._step("stage_owner_read")
+        self.stage_owner_reads.append(expected)
+        return self.stage_owner_shown.pop(0) if self.stage_owner_shown else expected
 
     def assign_to_user(self, guard, window, agent, user, log, note_id, step):
         # V5: one Assign to a user, --Select Pool--; "Assignee:" reads the
@@ -796,7 +806,7 @@ VARIATION_NAMES = (
     "open_variation_detail",
     "check_variation_detail",
     "set_stage_owner",
-    "keep_stage_owner",
+    "read_stage_owner",
 )
 # The booker's MySys steps (4.5).
 BOOKER_DRIVER_NAMES = (
@@ -1015,20 +1025,27 @@ def variation_lookup(
     case_a: bool = False,
     site_owner: str = "Punit Kerai",
     residential: bool = True,
+    residential_owner: str = "Benson Hui",
+    company: str = SUMMIT_COMPANY,
+    certified_by: dict[str, str] | None = None,
 ) -> MySysLookup:
-    """One Summit project by Client Ref No. whose Residential Analysis task
-    is finished and shows its Variation button (screen-map row 35), read
-    once as every task and as Agent 3's Tasks read (task 10.6). With
-    `case_a`, a finished Site Classification & Footing Details task too,
-    Owner `site_owner` (Punit Kerai, one of SPEC's two, unless given), with
-    an older Variation. Without `residential`, no Residential Analysis
-    task (case c needs none)."""
+    """One Summit project of `company` by Client Ref No. whose Residential
+    Analysis task (tsk_300002, Owner `residential_owner`) is finished and
+    shows its Variation button (screen-map row 35), read once as every task
+    and as Agent 3's Tasks read (task 10.6). With
+    `case_a`, a finished Site Classification & Footing Details task too
+    (tsk_300003), Owner `site_owner` (Punit Kerai, one of SPEC's two, unless
+    given), with an older Variation. Without `residential`, no Residential
+    Analysis task (case c needs none). `certified_by`: task number ->
+    Completed By of its Stage Table's Certify Analysis row as the peek read
+    it ("" none or blank; Joey, 14 Dec 2026); a task left out was not read;
+    None: no Stage Table read at all."""
     task = TaskWithVariations(
         task_no="tsk_300002",
         name=RESIDENTIAL,
         status="Certification Passed",
         task_creator="Fake Creator",
-        owner="Benson Hui",
+        owner=residential_owner,
         variation_button=True,
         variations=(),
     )
@@ -1050,10 +1067,19 @@ def variation_lookup(
     tasks = (task, site) if case_a else (task,)
     if not residential:
         tasks = tuple(t for t in tasks if t.name != RESIDENTIAL)
+    # The Stage Table read as plain values: the shared model checks them.
+    certified = (
+        {}
+        if certified_by is None
+        else {
+            "certified_by": tuple(
+                {"task_no": task_no, "completed_by": name}
+                for task_no, name in certified_by.items()
+            )
+        }
+    )
     return MySysLookup(
-        search_rows=(
-            SearchRow(pln=pln, client_ref_no=client_ref, company=SUMMIT_COMPANY),
-        ),
+        search_rows=(SearchRow(pln=pln, client_ref_no=client_ref, company=company),),
         more_pages=False,
         project_internal_no=client_ref,
         project_tasks=tuple(
@@ -1066,6 +1092,7 @@ def variation_lookup(
             for t in tasks
         ),
         variation_tasks=tasks,
+        **certified,
     )
 
 
@@ -1120,15 +1147,16 @@ def variation_rows(
     po: str = VARIATION_PO,
     sent: str = "1 Dec 2026 09:00",
     requested: str = "1 Dec 2026 09:10",
+    company: str = SUMMIT_COMPANY,
 ) -> tuple[NotePoolRow, NotePoolRow]:
     """Note A's and Note B's Note Pool rows, both unassigned and unlinked,
     with the list's Source and Date (SPEC.md -> Agent 3, Two Notes per
-    job)."""
+    job); Note A's title names `company`."""
     ref = po.split("/")[0]
     return (
         NotePoolRow(
             note_id=note_a,
-            subject_note=summit_titled(po),
+            subject_note=summit_titled(po, company),
             project=UNASSIGNED,
             assignee=UNASSIGNED,
             source=VARIATION_SENDER,

@@ -27,10 +27,15 @@ fake but the staff names SPEC lets us commit (Benson Hui, Punit Kerai).
   AccuracyBreach. Its detail, opened from its own details row, shows the
   PO Number, Note B's body (whitespace collapsed) and the PDF once; a
   value not as booked is AccuracyBreach.
-- V3: the Active Stage owner opens Assign Stage Owner; the one option whose
-  text before its last " (" is exactly the owner is chosen and read back,
-  the Pool left at its placeholder, Submit; the owner read back. No such
-  option or two: PartialWrite, nothing chosen or submitted.
+- V3 (Joey, 14 Dec 2026): on a Summit Homes Display job the owner is
+  assigned: the Active Stage owner, a new stage's default, opens Assign
+  Stage Owner; the one option whose text before its last " (" is exactly
+  the owner is chosen and read back, the Pool left at its placeholder,
+  Submit; the owner read back. No such option or two: PartialWrite,
+  nothing chosen or submitted. An owner already reading the wanted one:
+  nothing pressed. On any other Summit company the Active Stage owner is
+  only read and returned as shown, "" when empty or not found; nothing is
+  pressed, the Assign Stage Owner dialog never opens.
 - V5: Note B to a user only when the user is exactly once in the user list;
   otherwise nothing is pressed. (Its Send Email page tests were dropped,
   decisions 3 Dec 2026; the shared control keeps its own tests.)
@@ -592,13 +597,25 @@ def test_a_detail_that_fills_in_after_it_shows_is_read_once_settled(page, guard)
     assert actions(guard)[-1] == "open_variation_detail"
 
 
-# --- V3: the stage owner ------------------------------------------------------
+# --- V3: the stage owner (Joey, 14 Dec 2026) ------------------------------------
 
 
 def detail_of(page: Page, guard: ActionGuard, **fake: object) -> Locator:
     project = project_of(page, **fake)
     row = submitted(guard, page, project)
     return variation.open_variation_detail(guard, page, project, row.task_no, CREATOR)
+
+
+def test_v2_opens_a_new_sub_row_drawn_with_live_s_text_arrow(page, guard):
+    # Row 35: live's sub-row header text starts "↳ " (look of 3 Dec 2026).
+    detail_of(page, guard, arrow="↳")
+
+    assert body_data(page, "opened") == NEW
+    assert actions(guard)[-1] == "open_variation_detail"
+
+
+# Assigned: a Summit Homes Display job (restored from before 14 Dec 2026's
+# read-only V3).
 
 
 def test_v3_assigns_the_stage_to_the_owners_one_option_and_reads_it_back(page, guard):
@@ -654,14 +671,6 @@ def test_an_owner_not_once_among_the_options_is_a_partial_write_and_nothing_is_c
     assert body_data(page, "stage-submits") == "0"
 
 
-def test_v2_opens_a_new_sub_row_drawn_with_live_s_text_arrow(page, guard):
-    # Row 35: live's sub-row header text starts "↳ " (look of 3 Dec 2026).
-    detail_of(page, guard, arrow="↳")
-
-    assert body_data(page, "opened") == NEW
-    assert actions(guard)[-1] == "open_variation_detail"
-
-
 def test_v3_sets_the_owner_of_a_stage_reading_unassigned(page, guard):
     # Rows 19, 38: a new stage's owner reads "Unassigned"; the guard spares
     # that word for `open_stage_owner` only (decisions, 3 Dec 2026).
@@ -695,10 +704,23 @@ def test_v3_sets_the_owner_of_a_stage_reading_live_s_completed_layout(page, guar
     ]
 
 
+def test_v3_presses_nothing_when_the_owner_already_reads_as_wanted(page, guard):
+    # Joey, 14 Dec 2026: an Active Stage owner already exactly the owner is
+    # left as it is: no dialog, no Submit.
+    window = detail_of(page, guard, owner_before=OWNER)
+    done = actions(guard)
+
+    variation.set_stage_owner(guard, page, window, OWNER)
+
+    assert actions(guard) == done
+    assert body_data(page, "stage-opens") is None
+    assert body_data(page, "stage-submits") == "0"
+
+
 @pytest.mark.parametrize(
     "owner_before",
-    ["Fake Admin", OWNER, "Completed Layouts", "completed layout", "Unassigned user"],
-    ids=["someone", "the-owner-already", "longer", "lowercase", "unassigned-longer"],
+    ["Fake Admin", "Completed Layouts", "completed layout", "Unassigned user"],
+    ids=["someone", "longer", "lowercase", "unassigned-longer"],
 )
 def test_v3_never_opens_a_stage_owned_by_anyone_but_a_new_stage_default(
     owner_before, page, guard
@@ -724,46 +746,39 @@ def test_an_owner_not_read_back_after_submit_is_an_accuracy_breach(page, guard):
     assert stopped.value.field == "stage_owner"
 
 
-# --- V3 kept: a pool-owned Site Classification (decisions, 8 Dec 2026) ----------
-
-POOL = "Site Works Allocation Pool"
+# Read and checked, never set: any other Summit company.
 
 
-def test_v3_keeps_a_stage_reading_its_task_s_pool_and_presses_nothing(page, guard):
-    # Joey, 8 Dec 2026: "A 留給 pool": the new Variation starts with its
-    # task's Owner, the pool, and is left so.
-    window = detail_of(page, guard, owner_before=POOL)
+def test_v3_reads_the_expected_owner_and_presses_nothing(page, guard):
+    # The MySys admin sets the owner; V3 only reads it (row 38).
+    window = detail_of(page, guard, owner_before="Punit Kerai")
     done = actions(guard)
 
-    variation.keep_stage_owner(page, window, POOL)
+    assert variation.read_stage_owner(page, window, "Punit Kerai") == "Punit Kerai"
 
     assert actions(guard) == done
     assert body_data(page, "stage-opens") is None
 
 
-@pytest.mark.parametrize(
-    "owner_before",
-    [
-        "Unassigned",
-        "Completed Layout",
-        "Fake Admin",
-        "site works allocation pool",
-        "Site Works Allocation Pool 2",
-    ],
-    ids=["unassigned", "completed-layout", "someone", "lowercase", "longer"],
-)
-def test_v3_kept_stops_when_the_stage_is_not_the_pool_and_opens_nothing(
-    owner_before, page, guard
-):
-    # Safe side, Joey to confirm: assumed live gives the new Variation its
-    # task's Owner, as V.4 showed for Residential Analysis.
-    window = detail_of(page, guard, owner_before=owner_before)
+@pytest.mark.parametrize("shown", ["Completed Layout", "Fake Admin"])
+def test_v3_returns_another_owner_as_shown_and_presses_nothing(shown, page, guard):
+    window = detail_of(page, guard, owner_before=shown)
     done = actions(guard)
 
-    with pytest.raises(PartialWrite) as stopped:
-        variation.keep_stage_owner(page, window, POOL)
+    assert variation.read_stage_owner(page, window, "Punit Kerai") == shown
 
-    assert stopped.value.reason == "OWNER_NOT_DEFAULT"
+    assert actions(guard) == done
+    assert body_data(page, "stage-opens") is None
+
+
+def test_v3_reads_an_empty_owner_or_none_found_as_empty(page, guard):
+    window = detail_of(page, guard, owner_before="")
+    done = actions(guard)
+
+    assert variation.read_stage_owner(page, window, "Punit Kerai") == ""
+    # No Active Stage owner in the scope at all (the hidden form).
+    assert variation.read_stage_owner(page, page.locator("#form"), "Punit Kerai") == ""
+
     assert actions(guard) == done
     assert body_data(page, "stage-opens") is None
 

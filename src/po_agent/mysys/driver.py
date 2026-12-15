@@ -52,6 +52,7 @@ from po_agent.core.models import (
     ProjectTask,
     SearchRow,
     Skip,
+    StageCertifier,
     TaskWithVariations,
 )
 from po_agent.core.runlog import RunLog
@@ -1513,7 +1514,9 @@ def project_lookup(
 ) -> MySysLookup:
     """Steps 8-10's reads (see _lookup_and_window). `variation_targets`:
     Agent 3's target task names; the Tasks read then settles on them and
-    fills `variation_tasks` from the same rows (task 10.9)."""
+    fills `variation_tasks` from the same rows (task 10.9), and each live
+    task of those names gets its Stage Table's Certify Analysis person read
+    (`certified_by`; Joey, 14 Dec 2026), read only."""
     lookup, _ = _lookup_and_window(
         guard,
         page,
@@ -1523,6 +1526,7 @@ def project_lookup(
         internal_no,
         rule,
         variation_targets=variation_targets,
+        certifiers=bool(variation_targets),
     )
     return lookup
 
@@ -1634,6 +1638,7 @@ def _lookup_and_window(
     *,
     decided_pln: str | None = None,
     variation_targets: Sequence[str] = (),
+    certifiers: bool = False,
 ) -> tuple[MySysLookup, Locator | None]:
     """Steps 8-10's reads: reload (the Note window would cover the results,
     row 25), Project -> Projects, the demo's search (Enter), every row on
@@ -1643,8 +1648,13 @@ def _lookup_and_window(
     nothing is opened, the project fields stay empty and the window is
     None. With `decided_pln` (W1's reopen), a match
     that isn't it is WriteNotStarted before anything is opened. With
-    `variation_targets` (Agent 3's peek), settled_variation_tasks."""
-    from po_agent.mysys import booking  # booking imports this module
+    `variation_targets` (Agent 3's peek), settled_variation_tasks; with
+    `certifiers` too, each live target task's Stage Table read last
+    (`stage_table.certified_by`), after the project's own fields."""
+    from po_agent.mysys import (
+        booking,  # booking imports this module
+        stage_table,  # it imports this module
+    )
 
     reload_home(guard, page, base_url, username, password)
     panel = booking.open_projects(guard, page)
@@ -1676,17 +1686,30 @@ def _lookup_and_window(
         )
     else:  # B1's and Summit's read
         project_tasks = settled_project_tasks(project)
+    project_internal_no = booking.client_internal_no(project)
+    address = _labelled(project, "Address:")
+    # Row 07's Client block, only for a rule that takes its creator from it
+    # (Summit's Agent 2; decisions, 4 Dec 2026).
+    project_creator = (
+        _labelled(project, "Project Creator:") if rule.reads_project_creator else ""
+    )
+    certified_by: tuple[StageCertifier, ...] = ()
+    if certifiers:  # Agent 3's peek: read only (Joey, 14 Dec 2026)
+        live = [
+            task
+            for task in variation_tasks
+            if task.name in variation_targets
+            and task.status.strip() != task_table.CANCELLED
+        ]
+        certified_by = stage_table.certified_by(guard, page, project, pln, live)
     lookup = MySysLookup(
         search_rows=search_rows,
         more_pages=more_pages,
-        project_internal_no=booking.client_internal_no(project),
-        address=_labelled(project, "Address:"),
-        # Row 07's Client block, only for a rule that takes its creator
-        # from it (Summit's Agent 2; decisions, 4 Dec 2026).
-        project_creator=(
-            _labelled(project, "Project Creator:") if rule.reads_project_creator else ""
-        ),
+        project_internal_no=project_internal_no,
+        address=address,
+        project_creator=project_creator,
         project_tasks=project_tasks,
         variation_tasks=variation_tasks,
+        certified_by=certified_by,
     )
     return lookup, project

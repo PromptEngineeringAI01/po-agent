@@ -125,6 +125,13 @@ HOLD_LOST_DETAIL = {
     "not_on_hold": "booked task not on hold",
     "not_found": "booked task not found",
 }
+# Agent 3's V3 (Joey, 14 Dec 2026): a fixed detail per target task, never
+# page text; the owner names are not printed.
+OWNER_MISMATCH_DETAIL = {
+    task: f"Variation stage owner not as expected: {task}; set it by hand"
+    for task in ("Residential Analysis", "Site Classification & Footing Details")
+}
+OWNER_MISMATCH_ANY = "Variation stage owner not as expected; set it by hand"
 
 
 class Account(NamedTuple):
@@ -1163,7 +1170,11 @@ def _book_job(
     then the NOTE line "booked" with the new Variations' numbers joined by
     "/". From the first Submit on, the booker's own error is kept
     (`progress.submitted`): neither Note is returned. No trace booked
-    event: the hold re-check reads only Compaction Test bookings."""
+    event: the hold re-check reads only Compaction Test bookings. Each
+    Variation whose owner V3 did not read as expected gets one ALERT
+    OWNER_MISMATCH, step V3, whether the job then finishes or stops; it
+    stops nothing (Joey, 14 Dec 2026: the admin sets the owner, a person
+    fixes a wrong one by hand)."""
     if not isinstance(client, TwoNoteClient):
         raise ConfigError("a Variation job needs a two-Note client")
     state = variation.VariationState()
@@ -1184,6 +1195,16 @@ def _book_job(
         if state.submitted:
             progress.submitted = error
         raise
+    finally:
+        for task in state.owner_mismatches:
+            output.alert(
+                "OWNER_MISMATCH",
+                output.Alert(
+                    note_id=note.note_id,
+                    step="V3",
+                    detail=OWNER_MISMATCH_DETAIL.get(task, OWNER_MISMATCH_ANY),
+                ),
+            )
     progress.held = {}  # booked: Note A Solved, Note B with its user (case c: Solved)
     return output.Note(
         note_id=note.note_id,
