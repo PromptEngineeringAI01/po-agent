@@ -1423,6 +1423,29 @@ def test_copies_that_may_be_another_po_s_are_never_opened(env, capsys, tmp_path)
     assert not [c for c in fake.calls if c.endswith(f" {NOTE_B2}")]
 
 
+def test_a_second_request_with_one_po_note_stays_in_the_pool_and_is_listed(
+    env, capsys, tmp_path
+):
+    # The same words, within the 2 hours: perhaps another PO's request, whose
+    # PO Note has not come yet. Solved, nobody would see it.
+    fake = job_sent_again(env, tmp_path, **SENT_TWICE)
+    fake.rows = fake.rows[1:]  # one PO Note, two requests
+
+    code, lines = run_cli(capsys, BOOK)
+
+    assert code == 0
+    assert notes_of(lines) == [booked_line("tsk_400001")]
+    assert solved_copies(lines) == []
+    assert not [c for c in fake.calls if c.endswith(f" {NOTE_B2}")]
+    assert fake.notes[NOTE_B2].assignee == UNASSIGNED
+
+    pool_after(fake)
+    _, lines = run_cli(capsys, BOOK)
+
+    listed = f'{{"note_ids": ["{NOTE_B2}"]}}'
+    assert f"INFO  older copies ignored, in the pool: {listed}" in lines
+
+
 def test_attachments_with_no_readable_name_are_not_the_same(env, capsys, tmp_path):
     fake = job_sent_again(env, tmp_path, **SENT_TWICE)
     for note_id in (NOTE_B, NOTE_B2):

@@ -536,7 +536,22 @@ def test_copies_of_one_po_and_request_may_be_solved():
     ]
 
     assert solvable(rows) == [True]
-    assert solvable(rows[1:]) == [True]  # only the request sent twice
+    assert solvable([rows[0], *rows[2:]]) == [True]  # only the PO sent twice
+
+
+def test_more_requests_than_po_notes_leaves_the_copies_unsolved():
+    # One may be for another PO whose PO Note has not come yet.
+    rows = [
+        note_b("500002", "1 Dec 2026 08:40"),
+        note_a("500003", "1 Dec 2026 09:00"),
+        note_b("500004", "1 Dec 2026 09:10"),
+    ]
+
+    assert older(rows) == {"500002"}
+    assert solvable(rows) == [False]
+    again = note_a("500001", "1 Dec 2026 08:30")
+    third = note_b("500005", "1 Dec 2026 08:50")
+    assert solvable([again, third, *rows]) == [False]
 
 
 @pytest.mark.parametrize(
