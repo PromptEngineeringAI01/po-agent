@@ -54,9 +54,7 @@ COVERAGE = {
     # SPEC.md extras
     "cancelled-task-test": "Cancelled task, test config -> PROCEED",
     "cancelled-task-strict": "Cancelled task, not ignored -> DUPLICATE_TASK",
-    "task-other-po": "task for another PO, its PO not read -> DUPLICATE_TASK",
-    "task-other-po-read": "task read as carrying another PO -> PROCEED",
-    "task-same-po-read": "task read as carrying this PO -> DUPLICATE_TASK",
+    "task-other-po": "task for another PO -> DUPLICATE_TASK",
     "other-suffix-rows": "other-suffix rows plus one match -> PROCEED",
     "company-not-b1": "matching row, other Company -> PROJECT_NOT_FOUND",
     "house-no-postcode-state": "(#n), postcode and state -> PROCEED",
@@ -99,7 +97,6 @@ class Expect(_Closed):
     pln: str | None = None
     po_number: str | None = None
     existing_task_nos: tuple[str, ...] = ()
-    other_po_task_nos: tuple[str, ...] = ()
 
     @model_validator(mode="after")
     def _fields_fit_the_result(self) -> Self:

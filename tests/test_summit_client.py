@@ -155,6 +155,7 @@ def test_the_project_rule_reads_the_project_creator():
     # The driver reads the Project Creator only for a rule that asks for it
     # (Summit's Project Creator rows; W1's reopen compares it again).
     assert summit().project_rule().reads_project_creator is True
+    assert summit().project_rule().reads_task_pos is True
 
 
 def project_creator_proceed(creator: str = "Fake Project Creator") -> SummitProceed:

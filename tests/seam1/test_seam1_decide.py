@@ -91,7 +91,6 @@ def test_seam1_case_end_to_end(seam1_case: Seam1Case) -> None:
         assert result.pdf_file_name == note.attachment_names[0]
         assert result.pdf_bytes == PDF_BYTES
         assert result.existing_task_nos == expect.existing_task_nos
-        assert result.other_po_task_nos == expect.other_po_task_nos
 
 
 def test_seam1_case_never_carries_its_injected_text(seam1_case: Seam1Case) -> None:

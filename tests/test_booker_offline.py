@@ -63,6 +63,7 @@ import importlib.util
 import json
 import re
 from collections.abc import Iterator
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -1055,20 +1056,18 @@ HELD = ("tsk_200000", "On-hold Notes: ON HOLD UNTIL CALL UP")
 OTHER_PO = "2600001B/049"
 
 
-def peek(served: tuple[Page, tuple[str, str, str]], guard: ActionGuard):
-    """Step 8-11 on the fake page: the project read by the driver, judged by
-    B1's decision engine."""
+def peek(served: tuple[Page, tuple[str, str, str]], guard: ActionGuard) -> Proceed:
+    """The project read by the driver with a rule that reads the live tasks'
+    PO (Summit's does, B1's does not; Summit's decision on them: its seam 1),
+    as the Proceed such a client would book."""
     page, login = served
-    lookup = driver.project_lookup(
-        guard, page, *login, INTERNAL_NO, B1ProjectRule("test")
-    )
-    return decide(
-        CLEAN.note,
-        INTERNAL_NO,
-        readers.read(PDF),
-        lambda: lookup,
-        site="test",
-        duplicate_ignores_cancelled=True,
+    rule = replace(B1ProjectRule("test"), reads_task_pos=True)
+    lookup = driver.project_lookup(guard, page, *login, INTERNAL_NO, rule)
+    return proceed_for_p1().model_copy(
+        update={
+            "existing_task_nos": tuple(task.task_no for task in lookup.tasks),
+            "other_pos": lookup.task_pos,
+        }
     )
 
 
@@ -1084,7 +1083,6 @@ def test_a_second_compaction_is_booked_and_only_the_new_task_is_held(
     # Each live task opened and read, the Cancelled one never.
     read_one = ["open_new_task_detail", "back_to_project"]
     assert actions(guard) == REOPEN + read_one * 2
-    assert isinstance(proceed, Proceed)
     assert proceed.other_po_task_nos == (OLDER[0], HELD[0])
     guard.history = []
 
@@ -1102,21 +1100,24 @@ def test_a_second_compaction_is_booked_and_only_the_new_task_is_held(
     assert driver.settled_tasks(project)[OLDER[0]] == OLDER[1]
 
 
-@pytest.mark.parametrize(
-    "older_pos",
-    [
-        {OLDER[0]: "2600001B/048"},
-        {OLDER[0]: OTHER_PO, HELD[0]: "2600001B/048"},
-        {OLDER[0]: OTHER_PO, HELD[0]: "---"},
-    ],
-    ids=["same-po", "one-of-two-same-po", "one-of-two-no-po"],
-)
-def test_a_live_task_with_this_po_or_none_is_a_duplicate(serve, guard, older_pos):
-    tasks = [OLDER, HELD] if len(older_pos) == 2 else [OLDER]
+@pytest.mark.parametrize("older_po", ["2600001B/048", OTHER_PO])
+def test_b1_skips_any_live_task_and_never_opens_it(older_po, serve, guard):
+    # Joey, 15 Dec 2026: B1 keeps the strict rule.
+    page, login = serve(tasks=[OLDER], older_pos={OLDER[0]: older_po})
+    rule = B1ProjectRule("test")
 
-    decision = peek(serve(tasks=tasks, older_pos=older_pos), guard)
+    lookup = driver.project_lookup(guard, page, *login, INTERNAL_NO, rule)
 
-    assert decision == Skip(reason=SkipReason.DUPLICATE_TASK)
+    assert actions(guard) == REOPEN
+    assert lookup.task_pos == ()
+    assert decide(
+        CLEAN.note,
+        INTERNAL_NO,
+        readers.read(PDF),
+        lambda: lookup,
+        site="test",
+        duplicate_ignores_cancelled=True,
+    ) == Skip(reason=SkipReason.DUPLICATE_TASK)
 
 
 def test_a_task_live_at_w1_but_not_read_at_the_peek_is_write_not_started(
@@ -1127,7 +1128,6 @@ def test_a_task_live_at_w1_but_not_read_at_the_peek_is_write_not_started(
     proceed = peek(
         serve(tasks=[OLDER, CANCELLED], older_pos={OLDER[0]: OTHER_PO}), guard
     )
-    assert isinstance(proceed, Proceed)
     guard.history = []
     served = serve(tasks=[OLDER, (CANCELLED[0], "New Project")])
 
@@ -1145,7 +1145,6 @@ def test_an_older_task_whose_po_changed_by_w1_is_write_not_started(
 ):
     # Same task number, still live: only its PO Number tells.
     proceed = peek(serve(tasks=[OLDER], older_pos={OLDER[0]: OTHER_PO}), guard)
-    assert isinstance(proceed, Proceed)
     guard.history = []
     served = serve(tasks=[OLDER], older_pos={OLDER[0]: po_now})
 

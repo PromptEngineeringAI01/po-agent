@@ -1270,7 +1270,8 @@ def test_a_profile_counting_cancelled_tasks_skips_a_cancelled_duplicate(mysys, c
     assert (note["outcome"], note["reason"]) == ("skipped", "DUPLICATE_TASK")
 
 
-# Two or three compaction tasks under one PLN (decisions, 15 Dec 2026).
+# Two or three compaction tasks under one PLN (decisions, 15 Dec 2026): B1
+# keeps the strict rule (Joey), any live one is a duplicate.
 
 
 def with_live_task(po_number: str | None):
@@ -1297,21 +1298,8 @@ def with_live_task(po_number: str | None):
     )
 
 
-def test_a_project_with_another_compaction_po_is_booked(mysys, capsys):
-    note = FakeNote("2600001B", lookup=with_live_task("2600001B/049"))
-    fake = mysys({"300001": note})
-
-    assert book_run() == 0
-
-    (note_line,) = notes_of(output(capsys))
-    assert (note_line["outcome"], note_line["task_id"]) == ("booked", "tsk_200002")
-    assert fake.booked == {"2600001B": [("tsk_200002", "2600001B/048")]}
-
-
-@pytest.mark.parametrize("po_number", ["2600001B/048", None, "---"])
-def test_a_second_048_note_is_a_duplicate_and_goes_back_to_the_pool(
-    po_number, mysys, capsys
-):
+@pytest.mark.parametrize("po_number", [None, "2600001B/048", "2600001B/049"])
+def test_any_live_task_is_a_duplicate_for_b1_whatever_its_po(po_number, mysys, capsys):
     note = FakeNote("2600001B", lookup=with_live_task(po_number))
     fake = mysys({"300001": note})
 

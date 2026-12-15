@@ -22,7 +22,6 @@ from po_agent.core.models import (
     SearchRow,
     Skip,
     SkipReason,
-    TaskPo,
 )
 
 # Steps 2a-4 and the readers' agreement: a case that skips here never reaches
@@ -89,10 +88,7 @@ def test_seam1_case_lookup_steps(seam1_case: Seam1Case) -> None:
         return
     assert isinstance(project, str)
     duplicate = check_duplicate(
-        seam1_case.lookup.tasks,
-        config.duplicate_ignores_cancelled,
-        internal_no,
-        seam1_case.lookup.task_pos,
+        seam1_case.lookup.tasks, config.duplicate_ignores_cancelled
     )
     if expect.reason is SkipReason.DUPLICATE_TASK:
         assert duplicate == skip(SkipReason.DUPLICATE_TASK)
@@ -291,75 +287,6 @@ def test_one_live_task_among_cancelled_ones_is_a_duplicate() -> None:
         task("tsk_200003", "Cancelled"),
     )
     assert check_duplicate(tasks, True) == skip(SkipReason.DUPLICATE_TASK)
-
-
-# Two or three compaction tasks under one PLN (decisions, 15 Dec 2026): a live
-# task read as carrying another PO of this job doesn't block.
-
-
-def po_of(task_no: str, po_number: str) -> TaskPo:
-    return TaskPo(task_no=task_no, po_number=po_number)
-
-
-def test_live_tasks_all_read_with_another_po_pass() -> None:
-    tasks = (
-        task("tsk_200001", "Completed"),
-        task("tsk_200002", "Cancelled"),
-        task("tsk_200003", "On-hold Notes: fake"),
-    )
-    shown = (
-        po_of("tsk_200001", f"{INTERNAL_NO}/049"),
-        po_of("tsk_200003", f" {INTERNAL_NO}/050 "),
-    )
-    assert check_duplicate(tasks, True, INTERNAL_NO, shown) == (
-        "tsk_200001",
-        "tsk_200002",
-        "tsk_200003",
-    )
-
-
-@pytest.mark.parametrize(
-    "shown",
-    [
-        "{no}/048",  # this PO
-        " {no}/048 ",
-        "---",
-        "{no}",
-        "{no}/48",
-        "{no}/0048",
-        "{no}/O48",
-        "{no}-049",
-        "{no}/049 revised",
-        "{no}/048 & {no}/049",
-        "2600009B/049",  # another job's, or this job's mistyped
-        "2600009B/048",
-    ],
-)
-def test_a_task_whose_po_is_this_one_or_not_surely_another_is_a_duplicate(
-    shown: str,
-) -> None:
-    tasks = (task("tsk_200001", "Completed"),)
-    pos = (po_of("tsk_200001", shown.format(no=INTERNAL_NO)),)
-    assert check_duplicate(tasks, True, INTERNAL_NO, pos) == skip(
-        SkipReason.DUPLICATE_TASK
-    )
-
-
-def test_one_live_task_not_read_is_a_duplicate_whatever_the_others_show() -> None:
-    tasks = (task("tsk_200001", "Completed"), task("tsk_200002", "Completed"))
-    pos = (po_of("tsk_200001", f"{INTERNAL_NO}/049"),)
-    assert check_duplicate(tasks, True, INTERNAL_NO, pos) == skip(
-        SkipReason.DUPLICATE_TASK
-    )
-
-
-def test_a_cancelled_task_still_blocks_on_live() -> None:
-    # duplicate_ignores_cancelled = false; its PO is never read.
-    tasks = (task("tsk_200001", "Cancelled"), task("tsk_200002", "Completed"))
-    pos = (po_of("tsk_200002", f"{INTERNAL_NO}/049"),)
-    assert check_duplicate(tasks, False, INTERNAL_NO, pos) == skip(
-        SkipReason.DUPLICATE_TASK
-    )
 
 
 def test_every_existing_task_number_is_kept_for_w2() -> None:
