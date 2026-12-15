@@ -1136,6 +1136,39 @@ def test_one_run_books_every_eligible_pair_at_the_committed_caps(env, capsys, tm
     assert (summary["skipped"], summary["partial"]) == (0, 0)
 
 
+def test_two_copies_of_a_po_in_one_minute_are_booked_once_over_two_runs(
+    env, capsys, tmp_path
+):
+    # Joey, 15 Dec 2026: the higher Note ID is the second one, the one booked;
+    # the lower one is never opened, in this run or the next.
+    lower, higher = NOTE_A, "500003"
+    low_row, request_row = variation_rows(lower, NOTE_B)
+    high_row, _ = variation_rows(higher, NOTE_B)
+    notes = {
+        lower: variation_note_a(),
+        higher: variation_note_a(),
+        NOTE_B: variation_note_b(),
+    }
+    fake = fake_mysys(env, tmp_path, notes, (low_row, high_row, request_row))
+
+    code, lines = run_cli(capsys, BOOK)
+
+    assert code == 0
+    assert notes_of(lines) == [{**booked_line("tsk_400001"), "note_id": higher}]
+    assert writes(fake) == [f"take {NOTE_B}", f"take {higher}"]
+
+    # The next run: the booked copy is Solved and the request assigned, so
+    # neither is on the Unlocked, Pending list any more.
+    fake.rows = (low_row,)
+    code, lines = run_cli(capsys, BOOK)
+
+    assert code == 0
+    assert notes_of(lines) == []
+    assert len(fake.variation_forms) == 1
+    assert not [call for call in fake.calls if call.endswith(f" {lower}")]
+    assert fake.notes[lower].assignee == UNASSIGNED
+
+
 def test_a_second_job_s_stop_never_returns_the_first_job_s_notes(env, capsys, tmp_path):
     # Stopped before its first Submit: only its own two Notes go back.
     fake = two_jobs(env, tmp_path, fail_at="check_variation")

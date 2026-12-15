@@ -12,8 +12,10 @@ List level, no click. A job is two rows of page 1:
 - Both: Project `---` and Assignee `---`, no first-run exception.
 - Paired when Note B's client ref equals Note A's PO before its first `/`.
 - Repeats: the latest sent (the list's Date, the received time) is the
-  job's; a tie at the latest leaves all untouched. Unpaired Notes are
-  untouched. Latest sent Note A first.
+  job's. Copies of one PO tied at the latest minute: the higher Note ID, as
+  a number, when one Note B is listed (Joey, 15 Dec 2026); any other tie
+  leaves all untouched. Unpaired Notes are untouched. Latest sent Note A
+  first.
 
 Fake values only: fake sender, domain, companies, addresses, POs and client
 refs. Expected values are written out from SPEC.md, never computed.
@@ -348,23 +350,89 @@ def test_the_latest_sent_is_by_date_not_by_the_text_of_the_cell():
     assert ids(rows) == [("500003", "500001")]
 
 
-@pytest.mark.parametrize("which", ["a", "b"])
-def test_two_with_the_same_latest_date_and_time_leave_all_untouched(which):
-    if which == "a":
-        rows = [
-            note_a("500002", "1 Dec 2026 09:00"),
-            note_a("500003", "1 Dec 2026 09:00"),
-            note_a("500004", "1 Dec 2026 08:00"),
-            note_b("500001"),
-        ]
-    else:
-        rows = [
-            note_a("500002"),
-            note_b("500001", "1 Dec 2026 09:10"),
-            note_b("500005", "1 Dec 2026 09:10"),
-        ]
+def test_two_note_bs_with_the_same_latest_date_and_time_leave_all_untouched():
+    rows = [
+        note_a("500002"),
+        note_b("500001", "1 Dec 2026 09:10"),
+        note_b("500005", "1 Dec 2026 09:10"),
+    ]
 
     assert ids(rows) == []
+
+
+# Joey, 15 Dec 2026: two copies of one PO in the same minute, the higher Note
+# ID is the second one ("改，處理編號較大的那封?"; decisions, 15 Dec 2026).
+
+
+@pytest.mark.parametrize(
+    ("lower", "higher"),
+    [
+        ("500002", "500003"),
+        ("999999", "1000001"),  # as numbers: as text "999999" is the higher
+    ],
+)
+@pytest.mark.parametrize("higher_listed_first", [True, False])
+def test_of_two_copies_of_a_po_in_one_minute_the_higher_note_id_is_the_job_s(
+    lower, higher, higher_listed_first
+):
+    copies = [note_a(lower), note_a(higher)]
+    if higher_listed_first:
+        copies.reverse()
+
+    # One job only: the lower ID is never a second one in the same run.
+    assert ids([*copies, note_b("500001")]) == [(higher, "500001")]
+
+
+def test_the_note_id_decides_only_between_copies_at_the_latest_minute():
+    rows = [
+        note_a("500009", "1 Dec 2026 08:00"),  # older, the highest ID
+        note_a("500002", "1 Dec 2026 09:00"),
+        note_a("500003", "1 Dec 2026 09:00"),
+        note_b("500001"),
+    ]
+
+    assert ids(rows) == [("500003", "500001")]
+
+
+@pytest.mark.parametrize("cells", [{"project": "pln_100001"}, {"assignee": "Jane"}])
+def test_a_higher_id_copy_a_person_holds_leaves_the_job_untouched(cells):
+    # As a later copy a person holds: never the lower ID booked instead.
+    rows = [note_a("500002"), note_a("500003", **cells), note_b("500001")]
+
+    assert ids(rows) == []
+
+
+def test_different_pos_in_one_minute_under_one_client_ref_stay_untouched():
+    # Not copies of one PO: the ID says nothing about which is wanted.
+    other = TITLE_A.replace(PO, "123456/030/01")
+    rows = [note_a("500002"), note_a("500003", title=other), note_b("500001")]
+
+    assert ids(rows) == []
+
+
+def test_a_po_tie_with_two_requests_listed_stays_untouched():
+    # Booking the higher ID with the latest request would leave a whole
+    # second pair for the next run: the same PO booked twice.
+    rows = [
+        note_a("500002"),
+        note_a("500003"),
+        note_b("500001", "1 Dec 2026 09:10"),
+        note_b("500004", "1 Dec 2026 09:20"),
+    ]
+
+    assert ids(rows) == []
+
+
+@pytest.mark.parametrize("note_id", ["500002", "not-a-number"])
+def test_a_tie_whose_higher_note_id_can_t_be_told_stays_untouched(note_id):
+    rows = [note_a("500002"), note_a(note_id), note_b("500001")]
+
+    assert ids(rows) == []
+
+
+def test_the_lower_id_copy_left_alone_is_no_job():
+    # The next run's list: the booked Note A is Solved and its request taken.
+    assert ids([note_a("500002")]) == []
 
 
 def test_an_older_copy_is_never_used_when_the_latest_is_assigned_to_a_person():
