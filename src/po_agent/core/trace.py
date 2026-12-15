@@ -14,7 +14,17 @@ A booking (run mode, after W5) is one `booked` event that also carries the
 task's pln, task number, internal number, site and client, each a closed
 type (decisions, 11 Nov 2026, hold re-check; client: task 9.5): the same
 values as the run output's NOTE line, never more. Every other event has
-none of these keys. At the start of each run, `recent_bookings(site,
+none of these keys.
+
+Agent 3 only (Joey, 15 Dec 2026, "just book the latest one, ignore the
+duplicate one"): before it books a job sent more than once, one `superseded`
+event per older copy, its Note ID. `superseded()` reads them back from every
+file kept, and a file's marks are copied to today's before it is deleted, so
+no later run books an older copy. Unlike the rest of the trace, these are
+needed: `supersede()` says whether they were really written, and
+`superseded()` says when they can't be read (None).
+
+At the start of each run, `recent_bookings(site,
 client)` reads that site's and client's back from the files of today and
 the previous working day (test and live, B1 and Summit share the Mac
 Mini's trace folder; an event without a client is B1's), so the run can
@@ -28,6 +38,7 @@ the trace never stops a run: an OSError is dropped.
 
 import re
 import time
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -68,6 +79,7 @@ CHECKS = frozenset(
         "run_end",
         "booked",
         "hold_check",
+        "superseded",
     }
 )
 NAMES = CHECKS | frozenset(ALLOWLIST)
@@ -188,8 +200,8 @@ class Trace:
         self._last = time.monotonic()
 
     def start(self, directory: Path | None, today: date) -> None:
-        """Deletes the files older than RETENTION_DAYS, then writes to
-        today's file. No folder, no parent folder, or one that can't be
+        """Deletes the files older than RETENTION_DAYS (`_delete_old`), then
+        writes to today's file. No folder, no parent folder, or one that can't be
         read: no trace, and the run goes on."""
         if directory is None:
             return
@@ -197,12 +209,46 @@ class Trace:
             if not directory.parent.is_dir():
                 return
             directory.mkdir(exist_ok=True)
-            _delete_old(directory, today)
+            self.path = directory / f"{today.isoformat()}.jsonl"
+            self._delete_old(directory, today)
         except OSError:
+            self.path = None
             return
-        self.path = directory / f"{today.isoformat()}.jsonl"
         self.today = today
         self._last = time.monotonic()
+
+    def _delete_old(self, directory: Path, today: date) -> None:
+        oldest = today - timedelta(days=RETENTION_DAYS)
+        for path in list(directory.iterdir()):
+            found = _FILE_NAME.fullmatch(path.name)
+            if not found or not path.is_file() or path.is_symlink():
+                continue
+            try:
+                day = date.fromisoformat(found.group(1))
+            except ValueError:
+                continue
+            if day < oldest and self._carried_over(path):
+                try:
+                    path.unlink()
+                except OSError:
+                    continue  # one stuck file doesn't stop the trace
+
+    def _carried_over(self, old: Path) -> bool:
+        """Copies an old file's `superseded` marks into today's file: the
+        Notes may still be in the pool, whichever agent's run cleans up and
+        however long Agent 3 was off. False, so the file is kept, when they
+        don't read back; never raises."""
+        assert self.path is not None
+        try:
+            marks = _marks(old)
+            if not marks:
+                return True
+            there = _marks(self.path) if self.path.exists() else set()
+            for note_id in sorted(marks - there):
+                self._supersede(note_id)
+            return marks <= _marks(self.path)
+        except OSError:
+            return False
 
     def event(
         self,
@@ -275,6 +321,33 @@ class Trace:
             client=client,
         )
 
+    def supersede(self, note_ids: Sequence[str]) -> bool:
+        """Remembers Notes as older copies of a job about to be booked. True
+        only when every one reads back, so a write that failed, or landed
+        on a damaged line, is never taken as done."""
+        for note_id in note_ids:
+            self._supersede(note_id)
+        found = self.superseded()
+        return found is not None and set(note_ids) <= found
+
+    def _supersede(self, note_id: str) -> None:
+        self.event(note_id=note_id, step="decide", name="superseded", outcome="pass")
+
+    def superseded(self) -> frozenset[str] | None:
+        """Every Note ID remembered by `supersede`, from every file
+        kept; a damaged line loses only itself. None: no trace, or a file
+        that can't be read, so what to ignore is not known."""
+        if self.path is None:
+            return None
+        found: set[str] = set()
+        try:
+            for path in self.path.parent.iterdir():
+                if _FILE_NAME.fullmatch(path.name) is not None:
+                    found |= _marks(path)
+        except OSError:
+            return None
+        return frozenset(found)
+
     def recent_bookings(self, site: str, client: str) -> tuple[Booking, ...]:
         """`site`'s and `client`'s booked events in today's file and the
         previous working day's (Monday: Friday's), newest first, each task
@@ -319,18 +392,17 @@ def _booking(line: str, site: str, client: str) -> Booking | None:
     )
 
 
-def _delete_old(directory: Path, today: date) -> None:
-    oldest = today - timedelta(days=RETENTION_DAYS)
-    for path in directory.iterdir():
-        found = _FILE_NAME.fullmatch(path.name)
-        if not found or not path.is_file() or path.is_symlink():
-            continue
+def _marks(path: Path) -> set[str]:
+    """The Note IDs of one file's `superseded` events; a damaged line loses
+    only itself. A file that can't be read raises OSError."""
+    found = set()
+    for line in path.read_text("utf-8", errors="replace").splitlines():
+        if '"superseded"' not in line:
+            continue  # most lines: not worth parsing
         try:
-            day = date.fromisoformat(found.group(1))
-        except ValueError:
+            event = TraceEvent.model_validate_json(line)
+        except ValidationError:
             continue
-        if day < oldest:
-            try:
-                path.unlink()
-            except OSError:
-                continue  # one stuck file doesn't stop the trace
+        if event.name == "superseded" and event.note_id is not None:
+            found.add(event.note_id)
+    return found
