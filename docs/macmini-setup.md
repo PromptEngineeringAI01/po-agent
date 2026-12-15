@@ -90,7 +90,7 @@ System Settings → General → Software Update → **Automatic updates** (ⓘ):
 - **Check for updates**: on. **Download new updates when available**: on.
 - **Install macOS updates**: off. **Install application updates from the App Store**: off. **Install Security Responses and system files**: off.
 
-Nothing installs by itself, so nothing restarts the Mac during run hours. Joey (or the backup admin) installs updates **after 18:00 on a weekday or at the weekend**, at least monthly and within 7 days of a security update, then logs the admin account **out**, unlocks as `poagent`, locks the screen and checks the next run (section 10). After an update, check the settings above are still off.
+Nothing installs by itself, so nothing restarts the Mac during run hours. Joey (or the backup admin) installs updates **after 18:15 on a weekday (Agent 3's 17:50 run can go on past 18:00) or at the weekend**, at least monthly and within 7 days of a security update, then logs the admin account **out**, unlocks as `poagent`, locks the screen and checks the next run (section 10). After an update, check the settings above are still off.
 
 ## 6. Software for the agent
 
@@ -222,15 +222,28 @@ The status command on the day of the reload, counting only the slots after it:
 cd ~/po-agent && uv run --no-sync scripts/macmini_status.py --since $(date -r ~/Library/LaunchAgents/au.com.prompteng.po-agent.plist +%H:%M); echo "exit $?"
 ```
 
+**Agent 3's 17:50 run** (decisions, 15 Dec 2026, Agent 3 at 17:50): the same reload for Agent 3's job alone, once the PR is merged and no run is going. No tag move and no Healthchecks.io change. Loading after 17:50 starts nothing until the next weekday's 07:05.
+
+```bash
+pgrep -fl macmini-run.sh
+git -C ~/po-agent fetch --force --prune --prune-tags origin
+mkdir -p /tmp/po-agent-plists && git -C ~/po-agent show origin/main:scripts/au.com.prompteng.po-agent.summit_variation.plist > /tmp/po-agent-plists/au.com.prompteng.po-agent.summit_variation.plist
+plutil -lint /tmp/po-agent-plists/au.com.prompteng.po-agent.summit_variation.plist && grep -c '<integer>50</integer>' /tmp/po-agent-plists/au.com.prompteng.po-agent.summit_variation.plist
+launchctl bootout gui/$(id -u)/au.com.prompteng.po-agent.summit_variation; cp /tmp/po-agent-plists/au.com.prompteng.po-agent.summit_variation.plist ~/Library/LaunchAgents/ && launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/au.com.prompteng.po-agent.summit_variation.plist
+launchctl print gui/$(id -u)/au.com.prompteng.po-agent.summit_variation | grep -m1 'state = '; plutil -p ~/Library/LaunchAgents/au.com.prompteng.po-agent.summit_variation.plist | grep -c '"Minute" => 50'
+```
+
+Healthy: `pgrep` prints nothing; the `plutil -lint` line says `OK` and `5` (one 17:50 start per weekday) before anything is unloaded, else stop there; the last line prints a `state = ` line (the job is loaded) and `5`.
+
 **Run now** (the scheduled `run` mode, immediately): `launchctl kickstart gui/$(id -u)/au.com.prompteng.po-agent`
 
-**Spike and decide-only by hand:** as `poagent` in Terminal, `~/po-agent/scripts/macmini-run.sh spike test` (or `decide-only test`). Don't start a manual run within a few minutes of :05, :20 or :40.
+**Spike and decide-only by hand:** as `poagent` in Terminal, `~/po-agent/scripts/macmini-run.sh spike test` (or `decide-only test`). Don't start a manual run within a few minutes of :05, :20, :40 or 17:50.
 
 **The live order by hand (G.5-G.7; Joey only, at the Mac, never Claude):** `config/live.toml` is committed with `enabled = false`, so every live run does nothing until one PR flips it to `true` on `main`, just before G.5. **Then move the `production` tag to that PR's merge commit** (the commands under "Moving the production tag" above): the wrapper reads `enabled` from `main`, but the agent itself reads it from the tagged commit's `config/live.toml`, at the run start and before every write, so a tag left on a commit with `enabled = false` still stops every live run (`INFO  kill switch on: run not started`). Check the next `runs.log` shows `wrapper: running production <that commit>`. Then, as `poagent`: `~/po-agent/scripts/macmini-run.sh spike live` (G.5, read only), `~/po-agent/scripts/macmini-run.sh decide-only live` (G.6, books nothing), `~/po-agent/scripts/macmini-run.sh run live` (G.7, `max_notes_per_run = 1`: one watched PO per run). Paste the `runs.log` lines (and for G.7 the `grep <run_id>` trace lines) to the advisor. Each step has its own dated `docs/decisions.md` entry first.
 
 **When the job is loaded (decision D1, 16 Oct 2026):** after the S1 spike (M1), unload it (`launchctl bootout gui/$(id -u)/au.com.prompteng.po-agent`) and check `launchctl print` no longer finds it. Load it again only for the first bookings (plan task 4.6, unloaded again afterwards) and from M6 on. Until then a merge to `main` can't start a booking run, because nothing is scheduled; and since task 7.4 a merge doesn't change the code the job runs until the `production` tag moves.
 
-**On the Mac Mini, one run by hand at a time:** Agent 3's job (:05), Summit's (:20) and B1's (:40) share the checkout `~/po-agent`, and each agent run is stopped at 20 minutes, so scheduled runs rarely overlap: a slow setup (a Chromium download after a Playwright update) can make an Agent 3 run still be going at :20, 15 minutes after it started. That is safe unless the `production` tag moved in between, so move the tag only when no run is going (`pgrep -fl macmini-run.sh` prints nothing). Before any run by hand, as `poagent`, `pgrep -fl macmini-run.sh` must print nothing (it lists every client's wrapper run); never within a few minutes of :05, :20 or :40.
+**On the Mac Mini, one run by hand at a time:** Agent 3's job (:05), Summit's (:20) and B1's (:40) share the checkout `~/po-agent`, and each agent run is stopped at 20 minutes, so scheduled runs rarely overlap: a slow setup (a Chromium download after a Playwright update) can make an Agent 3 run still be going at :20, 15 minutes after it started, and Agent 3's 17:50 run can start while B1's 17:40 run is still going. That is safe unless the `production` tag moved in between, so move the tag only when no run is going (`pgrep -fl macmini-run.sh` prints nothing). Before any run by hand, as `poagent`, `pgrep -fl macmini-run.sh` must print nothing (it lists every client's wrapper run); never within a few minutes of :05, :20, :40 or 17:50.
 
 **One agent at a time:** one laptop test-site run at a time (seam-2 tests, `run`, `spike`): the cross-worktree lock keeps seam-2 pytest runs apart, and no laptop `run` or `spike` starts while another test-site run is going (the lock doesn't cover them); no manual Mac Mini test-site run while a laptop run is going. The Mac Mini's live job keeps running: it uses another site, account and secrets (Joey, 20 Nov 2026; decisions, 20 Nov 2026, one Send Email control).
 
@@ -247,7 +260,7 @@ cd ~/po-agent && uv run --no-sync scripts/macmini_status.py --since $(date -r ~/
 | Alerts | If any `ALERT` line or non-zero exit: an issue labelled `po-agent-alert` exists, and GitHub emailed you |
 | Heartbeat | The `po-agent-heartbeat` issue's body shows the last run's time and exit code; no `wrapper: heartbeat not sent` in `runs.log` |
 | Healthchecks.io | The check's page shows **up** and a last ping at the run's end; no `wrapper: healthchecks ping not configured` or `not sent` in `runs.log` |
-| Schedule | On a weekday, a `RUN_SUMMARY` at about 07:40, 08:40 … 17:40 and none outside; from S.5, also one with `"client": "summit"` at about 07:20 … 17:20; from V.5, also one with `"client": "summit_variation"` at about 07:05 … 17:05 (decisions, 10 Dec 2026, run minutes) |
+| Schedule | On a weekday, a `RUN_SUMMARY` at about 07:40, 08:40 … 17:40 and none outside; from S.5, also one with `"client": "summit"` at about 07:20 … 17:20; from V.5, also one with `"client": "summit_variation"` at about 07:05 … 17:05 (decisions, 10 Dec 2026, run minutes) and 17:50 (decisions, 15 Dec 2026, Agent 3 at 17:50) |
 
 There is **no state between runs** in the MVP (`SPEC.md` assumption 5): the agent reads nothing from earlier runs. `runs.log` is only the record for Joey; copy the `RUN_SUMMARY` and `NOTE` lines you need for the CEO note from it.
 
@@ -289,7 +302,7 @@ After an `ALERT ACCURACY_BREACH`, do both; Joey decides the restart once the cau
 
 Summit runs as its own run beside B1's (`SPEC.md` -> Client 2, The separate run): MySys account **Agent 2 (Summit Homes)**, its own Keychain items, kill switch (`enabled` in `config/clients/summit.toml`, with the site's), run lock, launchd job `au.com.prompteng.po-agent.summit` at **20 past** each hour (07:20-17:20 Monday-Friday Perth; Joey, 10 Dec 2026; 30 past from 24 Nov 2026) and Healthchecks.io check. B1's job, schedule and checks don't change.
 
-**Joey only, at the Mac as `poagent`** (zsh), in this order, each step with its own dated `docs/decisions.md` entry first; Claude never runs any of them (CLAUDE.md Must never #3). Before every run by hand: `pgrep -fl macmini-run.sh` prints nothing, and it is not within a few minutes of :05, :20 or :40. Until S.5 every Summit run logs `wrapper: healthchecks ping not configured`: expected.
+**Joey only, at the Mac as `poagent`** (zsh), in this order, each step with its own dated `docs/decisions.md` entry first; Claude never runs any of them (CLAUDE.md Must never #3). Before every run by hand: `pgrep -fl macmini-run.sh` prints nothing, and it is not within a few minutes of :05, :20, :40 or 17:50. Until S.5 every Summit run logs `wrapper: healthchecks ping not configured`: expected.
 
 **S.1 - secrets and pre-flight.** On the laptop first: move the `production` tag to a commit on `main` that holds tasks 9.1-9.15 (section 8, "Moving the production tag", with Claude's release summary), and watch the next B1 run on it. Then at the Mac, check the checkout is on that commit, then store Agent 2's pair (each command prompts; type the value, never paste it into a chat or a file) and check it:
 
@@ -364,11 +377,11 @@ Healthy: `date +%Z` prints `AWST` (anything else: fix the time zone first, secti
 
 ## 14. Agent 3, Summit variations: go-live steps V.1-V.5
 
-Agent 3 runs as its own run beside B1's and Summit's (`SPEC.md` -> Agent 3, The separate run), **live only**: MySys account **Agent 3 (Summit Variations)**, its own Keychain items, kill switch (`enabled` in `config/clients/summit_variation.toml`, with the site's), run lock (`state/run-live-summit_variation.lock`), launchd job `au.com.prompteng.po-agent.summit_variation` at **5 past** each hour (07:05-17:05 Monday-Friday Perth, the first run of each hour; Joey, 10 Dec 2026; 50 past from 30 Nov 2026) and Healthchecks.io check. A job is two Notes (the PO Note and its amended report Note, its title holding the word `AMENDED`), at most `max_notes_per_run = 1` job per run. B1's and Summit's jobs, schedules and checks don't change.
+Agent 3 runs as its own run beside B1's and Summit's (`SPEC.md` -> Agent 3, The separate run), **live only**: MySys account **Agent 3 (Summit Variations)**, its own Keychain items, kill switch (`enabled` in `config/clients/summit_variation.toml`, with the site's), run lock (`state/run-live-summit_variation.lock`), launchd job `au.com.prompteng.po-agent.summit_variation` at **5 past** each hour (07:05-17:05 Monday-Friday Perth, the first run of each hour; Joey, 10 Dec 2026; 50 past from 30 Nov 2026), and once more at 17:50 (Joey, 15 Dec 2026), and Healthchecks.io check. A job is two Notes (the PO Note and its amended report Note, its title holding the word `AMENDED`), at most `max_notes_per_run = 1` job per run. B1's and Summit's jobs, schedules and checks don't change.
 
 **Where its wrapper run differs (section 8):** `summit_variation` as the third argument; `enabled` read from `config/live.toml` and `config/clients/summit_variation.toml` on `origin/main` (both must say `true`); `--client summit_variation`; its own Chromium in `~/Library/Caches/ms-playwright-summit_variation`, and only `ms-playwright-summit_variation/` is killed (B1's `ms-playwright/` and Summit's `ms-playwright-summit/` patterns never match it, nor it theirs); header line `=== <time> macmini-run.sh <mode> live summit_variation ===` in the shared `runs.log` and `launchd.log`; alert issues `po-agent alert summit_variation <run_id, or "no run_id">`; Healthchecks item `healthchecks_ping_url_summit_variation`, never another client's; no GitHub heartbeat (it keeps meaning "B1 ran").
 
-**Joey only, at the Mac as `poagent`** (zsh), in this order, each step with its own dated `docs/decisions.md` entry first; Claude never runs any of them (CLAUDE.md Must never #3). Before every run by hand: `pgrep -fl macmini-run.sh` prints nothing, and it is not within a few minutes of :05, :20 or :40. Until V.5 every Agent 3 run logs `wrapper: healthchecks ping not configured`, and the status command (`docs/ops-runbook.md` 2a) shows `summit_variation` ATTENTION: expected.
+**Joey only, at the Mac as `poagent`** (zsh), in this order, each step with its own dated `docs/decisions.md` entry first; Claude never runs any of them (CLAUDE.md Must never #3). Before every run by hand: `pgrep -fl macmini-run.sh` prints nothing, and it is not within a few minutes of :05, :20, :40 or 17:50. Until V.5 every Agent 3 run logs `wrapper: healthchecks ping not configured`, and the status command (`docs/ops-runbook.md` 2a) shows `summit_variation` ATTENTION: expected.
 
 **V.1 - secrets and pre-flight.** On the laptop first: move the `production` tag to a commit on `main` that holds tasks 10.1-10.11 (section 8, "Moving the production tag", with Claude's release summary), and watch the next B1 and Summit runs on it. Then at the Mac, check the checkout is on that commit, then store Agent 3's pair (each command prompts; type the value, never paste it into a chat or a file) and check it:
 
