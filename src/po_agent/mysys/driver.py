@@ -1501,6 +1501,24 @@ def settled_variation_tasks(window: Locator, names: Sequence[str]) -> VariationR
     raise UnexpectedScreen("task table did not settle")
 
 
+def find_project(
+    guard: ActionGuard,
+    page: Page,
+    base_url: str,
+    username: str,
+    password: str,
+    internal_no: str,
+    rule: ProjectRule,
+) -> Skip | str:
+    """Step 8's search alone, before B1 takes the Note (decisions, 15 Dec
+    2026, project check before the take): the pln the client's `rule`
+    matches, else its Skip. Read only: no project is opened."""
+    _, search_rows, more_pages = _search_projects(
+        guard, page, base_url, username, password, internal_no
+    )
+    return rule.match(search_rows, more_pages, internal_no)
+
+
 def project_lookup(
     guard: ActionGuard,
     page: Page,
@@ -1627,6 +1645,37 @@ def recheck_hold(
     return booking.read_hold(window, booked.task_id)
 
 
+def _search_projects(
+    guard: ActionGuard,
+    page: Page,
+    base_url: str,
+    username: str,
+    password: str,
+    internal_no: str,
+) -> tuple[Locator, tuple[SearchRow, ...], bool]:
+    """Reload, Project -> Projects, the demo's search (Enter): the Projects
+    panel, every row on page 1, and whether there are more pages."""
+    from po_agent.mysys import booking  # booking imports this module
+
+    reload_home(guard, page, base_url, username, password)
+    panel = booking.open_projects(guard, page)
+    rows, pages = booking.search_project_rows(guard, page, panel, internal_no)
+    try:
+        search_rows = tuple(
+            SearchRow(
+                pln=row["Project No."],
+                client_ref_no=row["Client Ref No."],
+                company=row["Company"],
+                # Not shown: "", so the row is kept (Summit drops Cancelled).
+                status=row.get("Status", ""),
+            )
+            for row in rows
+        )
+    except KeyError:
+        raise UnexpectedScreen("Projects columns not recognised") from None
+    return panel, search_rows, pages > 1
+
+
 def _lookup_and_window(
     guard: ActionGuard,
     page: Page,
@@ -1656,23 +1705,9 @@ def _lookup_and_window(
         stage_table,  # it imports this module
     )
 
-    reload_home(guard, page, base_url, username, password)
-    panel = booking.open_projects(guard, page)
-    rows, pages = booking.search_project_rows(guard, page, panel, internal_no)
-    try:
-        search_rows = tuple(
-            SearchRow(
-                pln=row["Project No."],
-                client_ref_no=row["Client Ref No."],
-                company=row["Company"],
-                # Not shown: "", so the row is kept (Summit drops Cancelled).
-                status=row.get("Status", ""),
-            )
-            for row in rows
-        )
-    except KeyError:
-        raise UnexpectedScreen("Projects columns not recognised") from None
-    more_pages = pages > 1
+    panel, search_rows, more_pages = _search_projects(
+        guard, page, base_url, username, password, internal_no
+    )
     pln = rule.match(search_rows, more_pages, internal_no)
     if isinstance(pln, Skip):
         return MySysLookup(search_rows=search_rows, more_pages=more_pages), None
