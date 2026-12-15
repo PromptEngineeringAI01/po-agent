@@ -53,6 +53,7 @@ from po_agent.core.models import (
     SearchRow,
     Skip,
     StageCertifier,
+    TaskPo,
     TaskWithVariations,
 )
 from po_agent.core.runlog import RunLog
@@ -1516,7 +1517,9 @@ def project_lookup(
     Agent 3's target task names; the Tasks read then settles on them and
     fills `variation_tasks` from the same rows (task 10.9), and each live
     task of those names gets its Stage Table's Certify Analysis person read
-    (`certified_by`; Joey, 14 Dec 2026), read only."""
+    (`certified_by`; Joey, 14 Dec 2026), read only. Without them (B1,
+    Summit) each live Compaction Test task gets its PO Number read
+    (`task_pos`; decisions, 15 Dec 2026), read only too."""
     lookup, _ = _lookup_and_window(
         guard,
         page,
@@ -1527,6 +1530,7 @@ def project_lookup(
         rule,
         variation_targets=variation_targets,
         certifiers=bool(variation_targets),
+        compaction_pos=not variation_targets,
     )
     return lookup
 
@@ -1544,8 +1548,9 @@ def reopen_project(
     gone): the same reads as step 10, and the project must still be the
     one decided: the client's `rule` matches the Proceed's pln, its judge of
     the opened project (Client Internal No. for B1) passes, the settled
-    Compaction Test tasks are the Proceed's (none created meanwhile) and
-    the rule's recheck passes (Summit: a Project Creator row's Project
+    Compaction Test tasks are the Proceed's (none created meanwhile), the
+    live ones among them are those step 10 read with another PO, and the
+    rule's recheck passes (Summit: a Project Creator row's Project
     Creator unchanged, decisions 4 Dec 2026). Any mismatch -> WriteNotStarted."""
     lookup, window = _lookup_and_window(
         guard,
@@ -1561,9 +1566,11 @@ def reopen_project(
         raise WriteNotStarted("project not as decided", step="W1")
     if {task.task_no for task in lookup.tasks} != set(proceed.existing_task_nos):
         raise WriteNotStarted("project tasks changed since step 10", step="W1")
-    # Step 10 passed, so each was Cancelled; one live again (Undo
-    # Cancellation meanwhile) would make this booking a duplicate.
-    if task_table.live_tasks({t.task_no: t.status for t in lookup.tasks}):
+    # Step 10 passed, so each was Cancelled or read with another PO; a
+    # Cancelled one live again (Undo Cancellation meanwhile) was not read and
+    # could make this booking a duplicate.
+    live = task_table.live_tasks({t.task_no: t.status for t in lookup.tasks})
+    if not set(live) <= set(proceed.other_po_task_nos):
         raise WriteNotStarted("project tasks changed since step 10", step="W1")
     if not rule.recheck(lookup, proceed):
         raise WriteNotStarted("project changed since the decision", step="W1")
@@ -1639,6 +1646,7 @@ def _lookup_and_window(
     decided_pln: str | None = None,
     variation_targets: Sequence[str] = (),
     certifiers: bool = False,
+    compaction_pos: bool = False,
 ) -> tuple[MySysLookup, Locator | None]:
     """Steps 8-10's reads: reload (the Note window would cover the results,
     row 25), Project -> Projects, the demo's search (Enter), every row on
@@ -1650,10 +1658,14 @@ def _lookup_and_window(
     that isn't it is WriteNotStarted before anything is opened. With
     `variation_targets` (Agent 3's peek), settled_variation_tasks; with
     `certifiers` too, each live target task's Stage Table read last
-    (`stage_table.certified_by`), after the project's own fields."""
+    (`stage_table.certified_by`), after the project's own fields; with
+    `compaction_pos` (B1's and Summit's peek), each live Compaction Test
+    task's PO Number instead (`task_po.task_pos`). Both open tasks in the
+    project's window, so it is not to be used after them."""
     from po_agent.mysys import (
         booking,  # booking imports this module
         stage_table,  # it imports this module
+        task_po,  # it imports this module
     )
 
     reload_home(guard, page, base_url, username, password)
@@ -1702,6 +1714,13 @@ def _lookup_and_window(
             and task.status.strip() != task_table.CANCELLED
         ]
         certified_by = stage_table.certified_by(guard, page, project, pln, live)
+    task_pos: tuple[TaskPo, ...] = ()
+    if compaction_pos:  # B1's and Summit's peek: read only (15 Dec 2026)
+        statuses = {
+            t.task_no: t.status for t in project_tasks if t.name == COMPACTION_TEST
+        }
+        live_nos = task_table.live_tasks(statuses)
+        task_pos = task_po.task_pos(guard, page, project, pln, live_nos)
     lookup = MySysLookup(
         search_rows=search_rows,
         more_pages=more_pages,
@@ -1709,6 +1728,7 @@ def _lookup_and_window(
         address=address,
         project_creator=project_creator,
         project_tasks=project_tasks,
+        task_pos=task_pos,
         variation_tasks=variation_tasks,
         certified_by=certified_by,
     )

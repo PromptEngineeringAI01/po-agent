@@ -162,7 +162,7 @@ Heading **"pln_10001 B1 Homes Sample Lane, Sampleville WA 6000"** (with a `Clien
 | On hold | **Cancel**, **Un-Hold** | "On-hold Notes: ON HOLD UNTIL CALL UP" |
 | Cancelled | **Undo Cancellation** | "Cancelled" |
 
-**Read before any write (duplicate check):** every row whose header is "| Compaction Test". The project table shows the task number, type and status, **not the PO number**: to compare PO numbers the agent must open the task (open item).
+**Read before any write (duplicate check):** every row whose header is "| Compaction Test". The project table shows the task number, type and status, **not the PO number**: to compare PO numbers the agent opens each live task (row 19; decisions, 15 Dec 2026, a second compaction).
 The **Notes** tab lists linked Notes ("1 Notes"), each with its status and a **Manage Note** button (`getByRole('button', { name: 'Manage Note' })`).
 
 ### Row 08 · Create New Task (empty)
@@ -606,7 +606,7 @@ Each new action pinned as the existing ones are (`mysys/guard.py`): one visible 
 ## Open items
 
 1. ~~Duplicate Notes per PO~~ **Done:** the first copy processed is booked, any other skips `DUPLICATE_TASK` (`SPEC.md` → MySys screen rules → Note Pool).
-2. ~~Read back PO number and document after Submit~~ **Done (M0b.2, row 19):** PO number and Note on the task detail screen, the PDF in the project's Documents tab under the new task's section. The MVP's duplicate check still counts any non-Cancelled Compaction Test task (it doesn't open each task).
+2. ~~Read back PO number and document after Submit~~ **Done (M0b.2, row 19):** PO number and Note on the task detail screen, the PDF in the project's Documents tab under the new task's section. The duplicate check reads each live Compaction Test task's PO number the same way (decisions, 15 Dec 2026, a second compaction).
 3. **Note field and upload:** Note = the Note's body (`SPEC.md` → MySys screen rules). Upload: **Documents**, as the admin does (decisions, 12 Nov 2026; `SPEC.md` open question 11); the walkthrough's PO Documents never reaches the task. The upload is saved only by Submit (M0b.2).
 4. ~~Creator and PO Number~~ **Done:** one Creator field (row 08), set to Perth Scheduling; PO Number is not prefilled (row 24).
 5. ~~Link to Project search screens~~ **Done (M0b.2, row 20).**

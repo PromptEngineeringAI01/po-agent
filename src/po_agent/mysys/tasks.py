@@ -4,12 +4,13 @@
 """
 
 import re
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 
 from po_agent.core.errors import PartialWrite, UnexpectedScreen
 from po_agent.core.models import (
     COMPACTION_TEST,
     ProjectTask,
+    TaskPo,
     TaskWithVariations,
     VariationSubRow,
 )
@@ -178,6 +179,18 @@ def compaction_tasks(rows: Sequence[Sequence[str]]) -> dict[str, str]:
 def live_tasks(tasks: Mapping[str, str]) -> list[str]:
     """Compaction Test tasks that aren't Cancelled (test site, row 07)."""
     return [task for task, status in tasks.items() if status != CANCELLED]
+
+
+def all_other_pos(
+    task_nos: Sequence[str], task_pos: Sequence[TaskPo], is_other: Callable[[str], bool]
+) -> bool:
+    """Every one of `task_nos` was read, and each PO Number read for it is,
+    by the client's rule, surely another PO (decisions, 15 Dec 2026)."""
+    return all(
+        any(po.task_no == task_no for po in task_pos)
+        and all(is_other(po.po_number) for po in task_pos if po.task_no == task_no)
+        for task_no in task_nos
+    )
 
 
 def new_task(before: set[str], after: Mapping[str, str]) -> str:
