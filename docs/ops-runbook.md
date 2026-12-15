@@ -205,7 +205,7 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/au.com.prompteng.po-agen
 launchctl print gui/$(id -u)/au.com.prompteng.po-agent.summit_variation | head -30
 launchctl kickstart gui/$(id -u)/au.com.prompteng.po-agent.summit_variation
 ```
-The `kickstart` books (one job); skip it to wait for the next scheduled run (:05, or 17:50).
+The `kickstart` books (every eligible job its 12 minutes allow); skip it to wait for the next scheduled run (:05, or 17:50).
 
 ### 3.3 Find a Note and its project in MySys
 
