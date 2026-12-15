@@ -70,7 +70,7 @@ from fakes.mysys import (
 from keyring.backends.null import Keyring as NullKeyring
 
 from po_agent import cli
-from po_agent.core import controls, secrets
+from po_agent.core import controls, secrets, trace
 from po_agent.core.client import EligibleNote, Job
 from po_agent.core.config import CONFIG_DIR
 from po_agent.core.errors import GuardRefusal, UnexpectedScreen
@@ -1193,76 +1193,175 @@ def job_sent_again(env, tmp_path, *, sent: str, requested: str) -> FakeMySys:
     return fake_mysys(env, tmp_path, notes, rows)
 
 
-def test_a_job_sent_twice_is_never_booked_in_this_run_or_a_later_one(
+SENT_TWICE = {"sent": "1 Dec 2026 08:00", "requested": "1 Dec 2026 08:10"}
+
+
+def superseded(tmp_path) -> list[str]:
+    """The Note IDs the trace remembers as older copies."""
+    events = [
+        json.loads(line)
+        for path in (tmp_path / "trace").glob("*.jsonl")
+        for line in path.read_text("utf-8").splitlines()
+    ]
+    return sorted(e["note_id"] for e in events if e["name"] == "superseded")
+
+
+def test_a_job_sent_twice_is_booked_once_and_its_older_copies_ignored_for_good(
     env, capsys, tmp_path
 ):
-    # Decisions, 15 Dec 2026: booking the newer pair took it off the list, and
-    # the next run booked the older one. Now the job is left to a person, one
-    # NOTE line a run, no Note opened.
-    fake = job_sent_again(
-        env, tmp_path, sent="1 Dec 2026 08:00", requested="1 Dec 2026 08:10"
-    )
+    # Joey, 15 Dec 2026: "just book the latest one, ignore the duplicate one".
+    fake = job_sent_again(env, tmp_path, **SENT_TWICE)
 
-    for when in (
-        MONDAY_10_PERTH,
-        MONDAY_10_PERTH + timedelta(hours=1),
-        MONDAY_10_PERTH + timedelta(days=1),
-    ):
-        env.setattr(controls, "now", lambda when=when: when)
-        code, lines = run_cli(capsys, BOOK)
-        pool_after(fake)
-
-        assert code == 0
-        assert notes_of(lines) == [note_line("JOB_SENT_TWICE")]
-        assert not [x for x in lines if x.startswith("ALERT")]
-        summary = json.loads(lines[-1].removeprefix("RUN_SUMMARY "))
-        assert (summary["eligible"], summary["booked"]) == (1, 0)
-
-    assert fake.variation_forms == []
-    assert not writes(fake)
-    assert not [call for call in fake.calls if call.startswith("find_again")]
-
-
-def test_decide_only_says_the_same_of_a_job_sent_twice(env, capsys, tmp_path):
-    job_sent_again(env, tmp_path, sent="1 Dec 2026 08:00", requested="1 Dec 2026 08:10")
-
-    code, lines = run_cli(capsys, DECIDE_ONLY)
+    code, lines = run_cli(capsys, BOOK)
+    pool_after(fake)
 
     assert code == 0
-    assert notes_of(lines) == [note_line("JOB_SENT_TWICE")]
+    assert notes_of(lines) == [booked_line("tsk_400001")]
+    assert "INFO  older copies ignored from now on: 2" in lines
+    assert writes(fake) == [f"take {NOTE_B}", f"take {NOTE_A}"]
+    assert [row.note_id for row in fake.rows] == [NOTE_A2, NOTE_B2]
+
+    # Days 91 and 182: the trace file with the marks is cleaned up (90 days),
+    # and a long pause between two runs is the same.
+    ignored = f'INFO  older copies ignored, in the pool: {{"note_ids": ["{NOTE_A2}", '
+    for days in (0.04, 1, 60, 91, 182, 400):
+        later = timedelta(days=days)
+        env.setattr(controls, "now", lambda later=later: MONDAY_10_PERTH + later)
+        code, lines = run_cli(capsys, BOOK)
+
+        assert code == 0
+        assert notes_of(lines) == []
+        assert f'{ignored}"{NOTE_B2}"]}}' in lines
+        summary = json.loads(lines[-1].removeprefix("RUN_SUMMARY "))
+        assert (summary["seen"], summary["eligible"]) == (2, 0)
+
+    assert len(fake.variation_forms) == 1
+    assert not [c for c in fake.calls if c.split()[-1] in (NOTE_A2, NOTE_B2)]
 
 
-def test_a_job_sent_twice_leaves_the_run_s_other_job_to_be_booked(
+def test_a_request_sent_again_after_the_booking_never_pairs_with_an_older_po_copy(
     env, capsys, tmp_path
 ):
-    fake = two_jobs(env, tmp_path)
-    again_a, again_b = "500006", "500005"  # the newest job's older copies
-    fake.notes[again_a] = variation_note_a()
-    fake.notes[again_b] = variation_note_b()
-    fake.rows = (
-        *fake.rows,
-        *variation_rows(
-            again_a, again_b, sent="1 Dec 2026 08:30", requested="1 Dec 2026 08:40"
-        ),
-    )
+    fake = job_sent_again(env, tmp_path, **SENT_TWICE)
+    first_list = fake.rows
+    fake.rows = (first_list[0], *first_list[2:])  # the PO twice, one request
+
+    run_cli(capsys, BOOK)
+    fake.rows = first_list[:2]  # the older PO copy, and the request again
+    code, lines = run_cli(capsys, BOOK)
+
+    assert code == 0
+    assert notes_of(lines) == []
+    assert len(fake.variation_forms) == 1
+
+
+@pytest.mark.parametrize("argv", [BOOK, DECIDE_ONLY])
+def test_two_different_jobs_under_one_client_ref_are_left_to_a_person(
+    argv, env, capsys, tmp_path
+):
+    # The older PO Note is another PO: not a duplicate, so never ignored.
+    fake = job_sent_again(env, tmp_path, **SENT_TWICE)
+    other, *rest = fake.rows
+    po = other.subject_note.replace("123456/020/03", "123456/030/01")
+    assert po != other.subject_note
+    fake.rows = (other.model_copy(update={"subject_note": po}), *rest)
+
+    for _ in range(2):
+        code, lines = run_cli(capsys, argv)
+        assert code == 0
+        assert notes_of(lines) == [note_line("TWO_JOBS_LISTED")]
+
+    assert not writes(fake)
+    assert superseded(tmp_path) == []
+
+
+def test_a_job_whose_older_copies_cannot_be_remembered_is_not_booked(
+    env, capsys, tmp_path
+):
+    # The safe side: booking it would leave the older pair for a later run.
+    fake = job_sent_again(env, tmp_path, **SENT_TWICE)
+
+    def disk_full(*args, **kwargs):
+        raise OSError(28, "No space left on device")
+
+    env.setattr(trace, "open", disk_full, raising=False)  # its only write
 
     code, lines = run_cli(capsys, BOOK)
 
     assert code == 0
-    assert [(n["note_id"], n["outcome"], n["reason"]) for n in notes_of(lines)] == [
-        (NOTE_A, "untouched", "JOB_SENT_TWICE"),
-        (NOTE_A2, "booked", None),
+    assert notes_of(lines) == [note_line("JOB_SENT_TWICE")]
+    assert not writes(fake)
+    assert fake.variation_forms == []
+
+
+@pytest.mark.parametrize("trouble", ["no folder", "unreadable file"])
+@pytest.mark.parametrize("argv", [BOOK, DECIDE_ONLY])
+def test_a_trace_that_cannot_be_read_stops_agent_3_before_login(
+    argv, trouble, env, capsys, tmp_path
+):
+    # Which copies to ignore is not known: no job may be booked.
+    fake = one_job(env, tmp_path)
+    if trouble == "no folder":
+        live = tmp_path / "config" / "live.toml"
+        toml = live.read_text("utf-8").replace("/trace", "/missing/trace")
+        live.write_text(toml, "utf-8")
+    else:
+        (tmp_path / "trace" / "2026-11-27.jsonl").mkdir(parents=True)
+
+    code, lines = run_cli(capsys, argv)
+
+    assert code == 2
+    assert alert_of(lines)[0] == "CONFIG"
+    assert notes_of(lines) == []
+    assert fake.calls == []
+
+
+def test_decide_only_shows_the_latest_pair_and_remembers_nothing(env, capsys, tmp_path):
+    job_sent_again(env, tmp_path, **SENT_TWICE)
+
+    code, lines = run_cli(capsys, DECIDE_ONLY)
+
+    assert code == 0
+    assert notes_of(lines) == [note_line("DECIDE_ONLY", PLN)]
+    assert superseded(tmp_path) == []
+
+
+def test_a_latest_pair_that_is_skipped_leaves_nothing_remembered(env, capsys, tmp_path):
+    fake = job_sent_again(env, tmp_path, **SENT_TWICE)
+    fake.notes[NOTE_B] = variation_note_b(body="")
+
+    _, lines = run_cli(capsys, BOOK)
+
+    assert notes_of(lines) == [note_line("NO_REQUEST_BODY")]
+    assert superseded(tmp_path) == []
+
+
+def test_a_job_sent_twice_stopped_before_submit_is_the_latest_pair_again(
+    env, capsys, tmp_path
+):
+    # The older copies were remembered, the latest pair given back: the next
+    # run books the latest pair, never the older one.
+    fake = job_sent_again(env, tmp_path, **SENT_TWICE)
+    fake.notes[NOTE_A] = variation_note_a(fail_at="check_variation#1")
+
+    code, _ = run_cli(capsys, BOOK)
+    assert code == 1
+    assert superseded(tmp_path) == [NOTE_B2, NOTE_A2]
+    assert [fake.notes[n].assignee for n in (NOTE_A, NOTE_B)] == [UNASSIGNED] * 2
+
+    code, lines = run_cli(capsys, BOOK)
+
+    assert code == 0
+    assert [(n["note_id"], n["outcome"]) for n in notes_of(lines)] == [
+        (NOTE_A, "booked")
     ]
-    assert writes(fake) == [f"take {NOTE_B2}", f"take {NOTE_A2}"]
 
 
 def test_a_second_variation_request_on_the_same_po_still_books(env, capsys, tmp_path):
     # A3-1 (Joey, 30 Nov 2026): "the po number can be the same even it's
     # different variation request". The second request arrives once the first
     # is booked and off the list.
-    fake = job_sent_again(
-        env, tmp_path, sent="1 Dec 2026 08:00", requested="1 Dec 2026 08:10"
-    )
+    fake = job_sent_again(env, tmp_path, **SENT_TWICE)
     everything = fake.rows
     fake.rows = everything[:2]
 

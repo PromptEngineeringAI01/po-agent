@@ -283,3 +283,123 @@ def test_a_trace_that_cannot_be_set_up_or_written_leaves_the_run_unchanged(
     for lines in (first, second):
         assert not [x for x in lines if x.startswith("ALERT")]
         assert json.loads(lines[-1].removeprefix("RUN_SUMMARY "))["exit_code"] == 0
+
+
+# --- older copies Agent 3 ignores (Joey, 15 Dec 2026) -------------------------
+
+
+def test_superseded_notes_are_read_back_from_every_day_s_file(tmp_path):
+    folder = tmp_path / "trace"
+    earlier = trace.Trace("20260901T020000Z-aaaa")
+    earlier.start(folder, date(2026, 9, 1))
+    assert earlier.supersede(["500001", "500002"])
+    later = trace.Trace("20261102T020000Z-bbbb")
+    later.start(folder, date(2026, 11, 2))
+
+    assert later.superseded() == {"500001", "500002"}
+
+
+def test_a_damaged_line_loses_only_itself(tmp_path):
+    folder = tmp_path / "trace"
+    the_trace = trace.Trace("20261102T020000Z-aaaa")
+    the_trace.start(folder, date(2026, 11, 2))
+    assert the_trace.supersede(["500001"])
+    with open(folder / "2026-11-01.jsonl", "wb") as file:
+        file.write(b'{"name":"superseded","note_id":"5000\xff\n')
+
+    assert the_trace.superseded() == {"500001"}
+
+
+def test_a_note_id_that_cannot_be_written_is_not_remembered(tmp_path):
+    the_trace = trace.Trace("20261102T020000Z-aaaa")
+    the_trace.start(tmp_path / "trace", date(2026, 11, 2))
+
+    assert not the_trace.supersede(["500001", "not-an-id"])
+
+
+def test_with_no_trace_nothing_is_known_or_remembered(tmp_path):
+    the_trace = trace.Trace("20261102T020000Z-aaaa")
+    the_trace.start(tmp_path / "missing" / "trace", date(2026, 11, 2))
+
+    assert the_trace.superseded() is None
+    assert not the_trace.supersede(["500001"])
+
+
+def old_marks(folder: Path) -> Path:
+    """A file with one mark, 91 days before 2 Nov 2026."""
+    earlier = trace.Trace("20260803T020000Z-aaaa")
+    earlier.start(folder, date(2026, 8, 3))
+    assert earlier.supersede(["500001"])
+    assert earlier.path is not None
+    return earlier.path
+
+
+def test_superseded_notes_outlive_their_file(tmp_path):
+    # Whichever agent's run cleans up: the three share the folder.
+    old = old_marks(tmp_path / "trace")
+    later = trace.Trace("20261102T020000Z-bbbb")
+    later.start(tmp_path / "trace", date(2026, 11, 2))
+
+    assert not old.exists()
+    assert later.superseded() == {"500001"}
+
+
+def test_superseded_notes_outlive_a_second_90_days(tmp_path):
+    old_marks(tmp_path / "trace")
+    for day in (date(2026, 11, 2), date(2027, 2, 1), date(2027, 5, 3)):
+        later = trace.Trace("20261102T020000Z-bbbb")
+        later.start(tmp_path / "trace", day)
+
+        assert later.superseded() == {"500001"}
+        files = [path.name for path in (tmp_path / "trace").iterdir()]
+        assert files == [f"{day}.jsonl"]
+
+
+def disk_full(*args, **kwargs):
+    raise OSError(28, "No space left on device")
+
+
+def unreadable(path):
+    raise OSError(5, "Input/output error")
+
+
+def test_a_b1_run_s_cleanup_keeps_agent_3_s_marks(mysys, capsys, tmp_path):
+    # Agent 3 may be paused: B1 and Summit clean up the same folder.
+    old = old_marks(tmp_path / "po-agent" / "trace")
+    mysys({})
+
+    assert cli.main(["run", "--site", "test", "--decide-only"]) == 0
+
+    stdout_of(capsys)
+    assert not old.exists()
+    marks = [e["note_id"] for e in events_of(tmp_path) if e["name"] == "superseded"]
+    assert marks == ["500001"]
+
+
+@pytest.mark.parametrize(
+    ("name", "fails"), [("open", disk_full), ("_marks", unreadable)]
+)
+def test_marks_that_cannot_be_carried_over_keep_the_file_and_the_run_goes_on(
+    name, fails, mysys, env, capsys, tmp_path
+):
+    old = old_marks(tmp_path / "po-agent" / "trace")
+    mysys({})
+
+    with env.context() as patch:
+        patch.setattr(trace, name, fails, raising=False)
+        assert cli.main(["run", "--site", "test", "--decide-only"]) == 0
+
+    assert not [line for line in stdout_of(capsys) if line.startswith("ALERT")]
+    assert old.exists()
+
+
+def test_an_old_file_with_no_marks_is_deleted_with_nothing_carried_over(tmp_path):
+    folder = tmp_path / "trace"
+    earlier = trace.Trace("20260803T020000Z-aaaa")
+    earlier.start(folder, date(2026, 8, 3))
+    earlier.end(None)
+    later = trace.Trace("20261102T020000Z-bbbb")
+
+    later.start(folder, date(2026, 11, 2))
+
+    assert list(folder.iterdir()) == []
