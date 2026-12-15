@@ -237,16 +237,21 @@ class Proceed(Frozen):
     pdf_bytes: bytes = Field(min_length=1, repr=False)
     # The project's Compaction Test task numbers at step 10, for W2.
     existing_task_nos: tuple[Annotated[str, Field(pattern=r"^tsk_[0-9]+$")], ...]
-    # Those of them not Cancelled at step 10, each read with another PO: the
-    # only ones W1 may find live (decisions, 15 Dec 2026).
-    other_po_task_nos: tuple[str, ...] = ()
+    # Those of them not Cancelled at step 10, each with the other PO read on
+    # it: the only ones W1 may find live, and it reads each PO again
+    # (decisions, 15 Dec 2026).
+    other_pos: tuple[TaskPo, ...] = ()
     creator: str = Field(min_length=1)
 
     @model_validator(mode="after")
     def _other_po_tasks_exist(self) -> Self:
         if not set(self.other_po_task_nos) <= set(self.existing_task_nos):
-            raise ValueError("other_po_task_nos are not existing_task_nos")
+            raise ValueError("other_pos are not of existing_task_nos")
         return self
+
+    @property
+    def other_po_task_nos(self) -> tuple[str, ...]:
+        return tuple(po.task_no for po in self.other_pos)
 
     @property
     def document_names(self) -> tuple[str, ...]:

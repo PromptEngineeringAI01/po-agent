@@ -1567,9 +1567,13 @@ def reopen_project(
     one decided: the client's `rule` matches the Proceed's pln, its judge of
     the opened project (Client Internal No. for B1) passes, the settled
     Compaction Test tasks are the Proceed's (none created meanwhile), the
-    live ones among them are those step 10 read with another PO, and the
-    rule's recheck passes (Summit: a Project Creator row's Project
-    Creator unchanged, decisions 4 Dec 2026). Any mismatch -> WriteNotStarted."""
+    live ones among them are those step 10 read with another PO and still
+    show it (read again: a person may have corrected one to this PO, or put
+    a Variation under it), and the rule's recheck passes (Summit: a
+    Project Creator row's Project Creator unchanged, decisions 4 Dec
+    2026). Any mismatch -> WriteNotStarted."""
+    from po_agent.mysys import task_po  # it imports this module
+
     lookup, window = _lookup_and_window(
         guard,
         page,
@@ -1588,10 +1592,13 @@ def reopen_project(
     # Cancelled one live again (Undo Cancellation meanwhile) was not read and
     # could make this booking a duplicate.
     live = task_table.live_tasks({t.task_no: t.status for t in lookup.tasks})
+    decided = tuple(po for po in proceed.other_pos if po.task_no in live)
     if not set(live) <= set(proceed.other_po_task_nos):
         raise WriteNotStarted("project tasks changed since step 10", step="W1")
     if not rule.recheck(lookup, proceed):
         raise WriteNotStarted("project changed since the decision", step="W1")
+    if task_po.task_pos(guard, page, window, proceed.pln, live) != decided:
+        raise WriteNotStarted("project tasks changed since step 10", step="W1")
     return window
 
 

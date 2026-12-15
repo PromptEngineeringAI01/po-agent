@@ -1,7 +1,7 @@
 """The PO Number of each live Compaction Test task on the project, for B1's
 and Summit's duplicate check (decisions, 15 Dec 2026: two or three
 compaction tasks can sit under one PLN; docs/screen-map.md rows 07, 19).
-Read only, before any write.
+Read only, before any write: at step 10, and again at W1's reopen.
 
 The Tasks table doesn't show PO numbers, the task's own screen does. From
 the project window, per task: its details row's Task Creator cell opens it
@@ -37,10 +37,11 @@ def task_pos(
     read from the settled project window `project`. A task not read is left
     out, and so is every task after it (one is enough for a duplicate, and
     the window is then not known to be the project's): its screen not as
-    mapped or not shown within LOAD_TIMEOUT_MS, no PO Number, a Task Creator
-    cell the guard would refuse (asked first, so a blank one is a skip as
-    today and not an ALERT), or a Variation under it, which may be another
-    compaction with a PO of its own. A refused act goes through."""
+    mapped or not shown within LOAD_TIMEOUT_MS, the project not back after
+    it, no PO Number, a Task Creator cell the guard would refuse (asked
+    first, so a blank one is a skip as today and not an ALERT), or a
+    Variation under it, which may be another compaction with a PO of its
+    own. A refused act goes through."""
     found: list[TaskPo] = []
     try:
         rows = driver.task_rows(project)
@@ -56,8 +57,8 @@ def task_pos(
             po_number = None if window is None else _po_number(page, window, task_no)
             if window is None or not po_number:
                 break
-            found.append(TaskPo(task_no=task_no, po_number=po_number))
             project = booking.back_to_project(guard, page, window, pln)
+            found.append(TaskPo(task_no=task_no, po_number=po_number))
     except GuardRefusal:
         raise
     except (PoAgentError, PlaywrightError):

@@ -252,7 +252,7 @@ def decide(
         pdf_file_name=names[0],
         pdf_bytes=texts.data,
         existing_task_nos=tuple(task.task_no for task in found.tasks),
-        other_po_task_nos=live_task_nos(found),
+        other_pos=found.task_pos,
         creator=creator,
         original_assignee=original_assignee,
         project_creator=project_creator,

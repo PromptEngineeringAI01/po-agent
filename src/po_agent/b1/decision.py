@@ -305,8 +305,6 @@ def decide(
         pdf_file_name=checked.pdf_file_name,
         pdf_bytes=texts.data,
         existing_task_nos=task_nos,
-        other_po_task_nos=tuple(
-            task.task_no for task in found.tasks if task.status.strip() != CANCELLED
-        ),
+        other_pos=found.task_pos,
         creator=CREATOR,
     )
