@@ -35,11 +35,10 @@ finding:
   touching a reader or address rule with no `false PROCEED: 0` in its Testing
   section (or no body); a PR touching `core/output.py`, the guard,
   `scripts/guard_check.py` or `config/` that adds no `docs/decisions.md`
-  lines; a skip or xfail marker
-  (or a deselect marker, `SkipTest`, `collect_ignore`) in an added line of
-  a test file, in a merge commit or one not starting `test:`, or in a
-  `test:` commit of a PR that adds no `docs/decisions.md` lines (decisions,
-  14 Dec 2026).
+  lines; a skip or xfail marker (or a deselect marker, `SkipTest`,
+  `collect_ignore`) in an added line of a test file, in a merge commit or
+  one not starting `test:`, or in a `test:` commit of a PR that adds no
+  `docs/decisions.md` lines (decisions, 14 Dec 2026).
 - WARN: `uv.lock` or `pyproject.toml` changed (the PR must say Joey approved
   the dependency); no PR body given.
 - REVIEW: a safety-sensitive file changed (the LLM reads its diff); a skip
@@ -52,9 +51,10 @@ and case-folded, also unquoted when git C-quoted it (decisions, 14 Dec
 2026); the dormant rule and risk.py's levels still match it as given.
 
 The last line is `verify_pr: <n> fail, <n> warn`; exit 1 on any FAIL, 2 when
-git or gh fails. The PR body comes from `gh pr view <n> --json body` with
-`--pr`, or from a file with `--body-file`. Standard library, git and gh,
-plus LIVE_HOST from po_agent.core.config and scripts/real_data.py.
+git or gh fails or the hook has no `ASK_FILES`. The PR body comes from
+`gh pr view <n> --json body` with `--pr`, or from a file with
+`--body-file`. Standard library, git and gh, plus LIVE_HOST from
+po_agent.core.config and scripts/real_data.py.
 
 The live host is never written here: it comes from LIVE_HOST in
 po_agent.core.config (CLAUDE.md Must never #3). The Anthropic key's variable
@@ -63,6 +63,7 @@ name is built from parts, so this file never holds it whole.
 
 import argparse
 import fnmatch
+import functools
 import posixpath
 import re
 import runpy
@@ -353,10 +354,8 @@ JOEY_GLOBS = (".claude/settings*.json",)
 # The hooks ask Joey before Claude edits one of these, but they see only how it
 # is edited: a script run from Bash hides the path, so no prompt appears. Here
 # the PR's diff is the evidence. Read from the hook, the one list, which only
-# Joey changes; a missing hook or name stops the script, never an empty list
-# (decisions, 15 Dec 2026).
+# Joey changes (decisions, 15 Dec 2026).
 PROTECT_PATHS = Path(__file__).resolve().parents[1] / ".claude/hooks/protect_paths.py"
-ASK_FILES = tuple(sorted(runpy.run_path(str(PROTECT_PATHS))["ASK_FILES"]))
 SEAM_FILES = ("src/po_agent/b1/readers.py",)
 SEAM_GLOBS = ("src/po_agent/*/reader_rules.py", "src/po_agent/*/address.py")
 SEAM_LINE = "false PROCEED: 0"
@@ -399,9 +398,19 @@ def joey_merges(path: str) -> bool:
     return _matches(path, JOEY_FILES, JOEY_PREFIXES, JOEY_GLOBS)
 
 
+@functools.cache
+def hook_ask_files(hook: Path = PROTECT_PATHS) -> tuple[str, ...]:
+    """The hook's `ASK_FILES`; a missing hook, or a missing or empty list,
+    stops the script (exit 2), since no file would be asked about."""
+    found = runpy.run_path(str(hook)).get("ASK_FILES")
+    if not found:
+        raise ToolError(f"no ASK_FILES in {hook.name}")
+    return tuple(sorted(found))
+
+
 def needs_joeys_ok(path: str) -> bool:
     """SPEC Boundaries, Ask Joey first: a file the hooks ask about."""
-    return _matches(path, ASK_FILES)
+    return _matches(path, hook_ask_files())
 
 
 def needs_seam(path: str) -> bool:
