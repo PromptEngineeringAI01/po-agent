@@ -1169,6 +1169,122 @@ def test_two_copies_of_a_po_in_one_minute_are_booked_once_over_two_runs(
     assert fake.notes[lower].assignee == UNASSIGNED
 
 
+def pool_after(fake: FakeMySys) -> None:
+    """The Note Pool as the next run lists it: a Note the run took is no
+    longer Unlocked and Pending (screen-map row 31), so its row is gone."""
+    fake.rows = tuple(
+        row for row in fake.rows if fake.notes[row.note_id].assignee == UNASSIGNED
+    )
+
+
+def job_sent_again(env, tmp_path, *, sent: str, requested: str) -> FakeMySys:
+    """The usual job, and the same PO and client ref in a second, older pair
+    (NOTE_A2, NOTE_B2) sent at the times given."""
+    notes = {
+        NOTE_A2: variation_note_a(),
+        NOTE_B2: variation_note_b(),
+        NOTE_A: variation_note_a(),
+        NOTE_B: variation_note_b(),
+    }
+    rows = (
+        *variation_rows(NOTE_A2, NOTE_B2, sent=sent, requested=requested),
+        *variation_rows(NOTE_A, NOTE_B),
+    )
+    return fake_mysys(env, tmp_path, notes, rows)
+
+
+def test_a_job_sent_twice_is_never_booked_in_this_run_or_a_later_one(
+    env, capsys, tmp_path
+):
+    # Decisions, 15 Dec 2026: booking the newer pair took it off the list, and
+    # the next run booked the older one. Now the job is left to a person, one
+    # NOTE line a run, no Note opened.
+    fake = job_sent_again(
+        env, tmp_path, sent="1 Dec 2026 08:00", requested="1 Dec 2026 08:10"
+    )
+
+    for when in (
+        MONDAY_10_PERTH,
+        MONDAY_10_PERTH + timedelta(hours=1),
+        MONDAY_10_PERTH + timedelta(days=1),
+    ):
+        env.setattr(controls, "now", lambda when=when: when)
+        code, lines = run_cli(capsys, BOOK)
+        pool_after(fake)
+
+        assert code == 0
+        assert notes_of(lines) == [note_line("JOB_SENT_TWICE")]
+        assert not [x for x in lines if x.startswith("ALERT")]
+        summary = json.loads(lines[-1].removeprefix("RUN_SUMMARY "))
+        assert (summary["eligible"], summary["booked"]) == (1, 0)
+
+    assert fake.variation_forms == []
+    assert not writes(fake)
+    assert not [call for call in fake.calls if call.startswith("find_again")]
+
+
+def test_decide_only_says_the_same_of_a_job_sent_twice(env, capsys, tmp_path):
+    job_sent_again(env, tmp_path, sent="1 Dec 2026 08:00", requested="1 Dec 2026 08:10")
+
+    code, lines = run_cli(capsys, DECIDE_ONLY)
+
+    assert code == 0
+    assert notes_of(lines) == [note_line("JOB_SENT_TWICE")]
+
+
+def test_a_job_sent_twice_leaves_the_run_s_other_job_to_be_booked(
+    env, capsys, tmp_path
+):
+    fake = two_jobs(env, tmp_path)
+    again_a, again_b = "500006", "500005"  # the newest job's older copies
+    fake.notes[again_a] = variation_note_a()
+    fake.notes[again_b] = variation_note_b()
+    fake.rows = (
+        *fake.rows,
+        *variation_rows(
+            again_a, again_b, sent="1 Dec 2026 08:30", requested="1 Dec 2026 08:40"
+        ),
+    )
+
+    code, lines = run_cli(capsys, BOOK)
+
+    assert code == 0
+    assert [(n["note_id"], n["outcome"], n["reason"]) for n in notes_of(lines)] == [
+        (NOTE_A, "untouched", "JOB_SENT_TWICE"),
+        (NOTE_A2, "booked", None),
+    ]
+    assert writes(fake) == [f"take {NOTE_B2}", f"take {NOTE_A2}"]
+
+
+def test_a_second_variation_request_on_the_same_po_still_books(env, capsys, tmp_path):
+    # A3-1 (Joey, 30 Nov 2026): "the po number can be the same even it's
+    # different variation request". The second request arrives once the first
+    # is booked and off the list.
+    fake = job_sent_again(
+        env, tmp_path, sent="1 Dec 2026 08:00", requested="1 Dec 2026 08:10"
+    )
+    everything = fake.rows
+    fake.rows = everything[:2]
+
+    code, lines = run_cli(capsys, BOOK)
+
+    assert code == 0
+    assert [(n["note_id"], n["outcome"]) for n in notes_of(lines)] == [
+        (NOTE_A2, "booked")
+    ]
+
+    fake.rows = everything
+    pool_after(fake)
+    assert [row.note_id for row in fake.rows] == [NOTE_A, NOTE_B]
+    code, lines = run_cli(capsys, BOOK)
+
+    assert code == 0
+    assert [(n["note_id"], n["outcome"]) for n in notes_of(lines)] == [
+        (NOTE_A, "booked")
+    ]
+    assert len(fake.variation_forms) == 2
+
+
 def test_a_second_job_s_stop_never_returns_the_first_job_s_notes(env, capsys, tmp_path):
     # Stopped before its first Submit: only its own two Notes go back.
     fake = two_jobs(env, tmp_path, fail_at="check_variation")

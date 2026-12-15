@@ -112,6 +112,7 @@ from po_agent.mysys.guard import ActionGuard
 # Run-output values only, not skip reasons (SPEC.md -> Code style).
 DECIDE_ONLY = "DECIDE_ONLY"
 NOTE_TAKEN = "NOTE_TAKEN"
+JOB_SENT_TWICE = "JOB_SENT_TWICE"  # Agent 3 (decisions, 15 Dec 2026)
 # The booker's steps from the Submit click on (4.2): with one of these types,
 # the task may exist in MySys. W2's before_write errors (KillSwitch, a config
 # error) also say W2 but are other types and come before the click.
@@ -431,6 +432,9 @@ def _note_loop(
                             left=len(ordered) - done,
                         )
                     break
+                if job.sent_twice:  # never opened: a person sorts the copies
+                    output.note(_untouched(client, note, JOB_SENT_TWICE))
+                    continue
                 try:
                     with driver.note_downloads(page, downloads):
                         if job.request_note is not None:
@@ -607,11 +611,13 @@ def _hold_recheck(
     driver.reload_home(guard, page, *login)
 
 
-def _untouched(client: Client, note: EligibleNote) -> output.Note:
+def _untouched(
+    client: Client, note: EligibleNote, reason: str = NOTE_TAKEN
+) -> output.Note:
     return output.Note(
         note_id=note.note_id,
         outcome="untouched",
-        reason=NOTE_TAKEN,
+        reason=reason,
         po_number=client.po_number(note),
     )
 
