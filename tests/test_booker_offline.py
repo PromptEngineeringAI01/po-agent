@@ -1086,7 +1086,7 @@ def test_a_second_compaction_is_booked_and_only_the_new_task_is_held(
     assert actions(guard) == REOPEN + read_one * 2
     assert isinstance(proceed, Proceed)
     assert proceed.other_po_task_nos == (OLDER[0], HELD[0])
-    guard.history.clear()
+    guard.history = []
 
     task_no = run_book(served, guard, proceed, stop_after="W3")
 
@@ -1128,7 +1128,7 @@ def test_a_task_live_at_w1_but_not_read_at_the_peek_is_write_not_started(
         serve(tasks=[OLDER, CANCELLED], older_pos={OLDER[0]: OTHER_PO}), guard
     )
     assert isinstance(proceed, Proceed)
-    guard.history.clear()
+    guard.history = []
     served = serve(tasks=[OLDER, (CANCELLED[0], "New Project")])
 
     with pytest.raises(WriteNotStarted):
