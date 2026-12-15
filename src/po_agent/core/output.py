@@ -176,6 +176,11 @@ def pool(line: Pool) -> None:
     _emit(f"POOL  {_json(line)}")
 
 
+def ignored(line: Pool) -> None:
+    """Agent 3's older copies still in the pool (15 Dec 2026): ids only."""
+    _emit(f"INFO  older copies ignored, in the pool: {_json(line)}")
+
+
 def alert(kind: AlertKind, line: Alert) -> None:
     if kind not in get_args(AlertKind):
         raise ValueError("unknown ALERT kind")
