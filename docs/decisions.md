@@ -66,6 +66,12 @@ Source of truth for decisions behind `docs/intent.md`, `SPEC.md` (MVP) and `docs
 
 After `tasks/plan.md` is approved (the freeze point), add a dated entry here for every change to what the agent does in MySys or prints in its run output, and for anything that loosens a safety control, in the same commit as the `SPEC.md` changes (`tasks/plan.md` only when a task's plan changes; 5 Nov 2026). Tightening a dev-tooling rule needs only a clear commit message (24 Oct 2026, below).
 
+## 15 Dec 2026 - Live check: a fixed procedure and its cadence (Joey, to the advisor, confirming the proposed cadence; process only; the agent's behaviour is unchanged; loosens nothing)
+
+- **What:** `docs/live-check.md` is the one procedure for confirming the three live agents work (B1 Homes, Summit Home, Agent 3), replacing ad-hoc instructions after each release. Read-only: the status command, `runs.log`, the trace, the job plists and a read-only look at a booking in MySys with Joey's own account.
+- **Cadence (Joey, 15 Dec 2026):** Step 0 after every `production` tag move, then each agent's section after its first run after the move; Step 0 once each weekday after the day's last run (17:45 or later); every Friday, one booking per agent checked in MySys.
+- **Where:** `docs/live-check.md`; linked from `docs/ops-runbook.md` 2a.
+
 ## 15 Dec 2026 - Stage Table late-rows page test: waits 10 s, not 2 s (PR 329's CI flake; plus a read error read again; the agent's clicks and decisions are unchanged; loosens no assertion)
 
 - **The flake:** CI run 49271003908 failed `test_stage_rows_shown_after_the_header_are_waited_for` with `()` (not read). Its fake shows the header 300 ms after the Stage Table click and the rows 1500 ms later, 1.8 s; conftest's `short_waits` gives the read 2 s (`SHORT_LOAD_MS`). Probe (laptop, alone, not committed): the same test passes at a 2000 ms load wait and fails 3 of 3 at 1900, 1800 and 1700 ms, so a loaded `-n auto` box loses its ~0.1-0.2 s of room. The code was right: live waits 15 s from the click (`wait.LOAD_TIMEOUT_MS`).
