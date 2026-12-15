@@ -1250,6 +1250,26 @@ def test_a_request_sent_again_after_the_booking_never_pairs_with_an_older_po_cop
     assert len(fake.variation_forms) == 1
 
 
+@pytest.mark.parametrize("argv", [BOOK, DECIDE_ONLY])
+def test_two_different_jobs_under_one_client_ref_are_left_to_a_person(
+    argv, env, capsys, tmp_path
+):
+    # The older PO Note is another PO: not a duplicate, so never ignored.
+    fake = job_sent_again(env, tmp_path, **SENT_TWICE)
+    other, *rest = fake.rows
+    po = other.subject_note.replace("123456/020/03", "123456/030/01")
+    assert po != other.subject_note
+    fake.rows = (other.model_copy(update={"subject_note": po}), *rest)
+
+    for _ in range(2):
+        code, lines = run_cli(capsys, argv)
+        assert code == 0
+        assert notes_of(lines) == [note_line("TWO_JOBS_LISTED")]
+
+    assert not writes(fake)
+    assert superseded(tmp_path) == []
+
+
 def test_a_job_whose_older_copies_cannot_be_remembered_is_not_booked(
     env, capsys, tmp_path
 ):

@@ -469,6 +469,60 @@ def test_every_older_copy_is_named_whoever_holds_it_and_however_old():
     assert older(rows) == {"500001", "500002", "500005"}
 
 
+OTHER_PO = {"title": TITLE_A.replace(PO, "123456/030/01")}
+OTHER_REQUEST = {"title": TITLE_B_END}
+
+
+def two_jobs(rows: list[NotePoolRow]) -> list[bool]:
+    return [p.two_jobs for p in pairs(rows, sender=SENDER, request_domain=DOMAIN)]
+
+
+@pytest.mark.parametrize(
+    ("po_cells", "request_cells"),
+    [(OTHER_PO, {}), ({}, OTHER_REQUEST), (OTHER_PO, OTHER_REQUEST)],
+)
+def test_an_older_pair_that_is_not_a_copy_is_a_second_job(po_cells, request_cells):
+    # Another PO or another request under one client ref is no duplicate:
+    # never ignored, and never booked by a guess at which Notes belong together.
+    rows = [
+        note_a("500001", "1 Dec 2026 08:30", **po_cells),
+        note_b("500002", "1 Dec 2026 08:40", **request_cells),
+        note_a("500003", "1 Dec 2026 09:00"),
+        note_b("500004", "1 Dec 2026 09:10"),
+    ]
+
+    assert two_jobs(rows) == [True]
+    assert not older(rows) & {
+        note_id
+        for note_id, cells in (("500001", po_cells), ("500002", request_cells))
+        if cells
+    }
+
+
+def test_a_job_sent_twice_is_not_two_jobs():
+    rows = [
+        note_a("500001", "1 Dec 2026 08:30"),
+        note_b("500002", "1 Dec 2026 08:40"),
+        note_a("500003", "1 Dec 2026 09:00"),
+        note_b("500004", "1 Dec 2026 09:10"),
+    ]
+
+    assert two_jobs(rows) == [False]
+
+
+def test_an_older_different_po_with_no_request_is_left_and_not_ignored():
+    # Its own request may still come: it must be able to pair then.
+    rows = [
+        note_a("500001", "1 Dec 2026 08:30", **OTHER_PO),
+        note_a("500003", "1 Dec 2026 09:00"),
+        note_b("500004", "1 Dec 2026 09:10"),
+    ]
+
+    assert ids(rows) == [("500003", "500004")]
+    assert two_jobs(rows) == [False]
+    assert older(rows) == set()
+
+
 def test_another_job_s_notes_are_never_named():
     rows = [
         note_a("500001", "1 Dec 2026 08:30"),
