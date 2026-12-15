@@ -100,7 +100,16 @@ def _certifiers(window: Locator) -> tuple[str, ...] | None:
     rows, sorted (a blank one is ""); None while the one table with a
     Completed By header, and at least one stage row (as many cells as the
     header), is not shown: a header alone names nobody, its rows may come
-    later (PR review, 14 Dec 2026)."""
+    later (PR review, 14 Dec 2026). A read that fails (a Playwright error,
+    the table re-rendering) is None too, not settled yet, as wait.settled
+    asks (PR 329's CI flake, 15 Dec 2026)."""
+    try:
+        return _read_certifiers(window)
+    except (PoAgentError, PlaywrightError):
+        return None
+
+
+def _read_certifiers(window: Locator) -> tuple[str, ...] | None:
     heading = window.page.locator("th, td").filter(
         has_text=re.compile(rf"^\s*{COMPLETED_BY}\s*$")
     )
