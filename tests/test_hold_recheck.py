@@ -407,6 +407,26 @@ def test_a_held_task_is_rechecked_before_any_note_and_the_run_goes_on(
     assert summary_of(lines)["exit_code"] == 0
 
 
+@pytest.mark.parametrize("command", [book_run, decide_only])
+@pytest.mark.parametrize("day", [MONDAY, FRIDAY])
+def test_bytes_that_are_not_utf8_lose_only_their_own_line(
+    mysys, capsys, tmp_path, command, day
+):
+    # As a power cut can leave the day's file.
+    seed(tmp_path, day, booked(7), booked(8), booked(9))
+    path = trace_dir(tmp_path) / f"{day.isoformat()}.jsonl"
+    path.write_bytes(path.read_bytes().replace(b"tsk_200008", b"tsk_2000\xff8"))
+    fake = mysys({"300002": FakeNote("2600001B", names=())})  # NO_PDF
+
+    assert command() == 0
+
+    lines = stdout_of(capsys)
+    assert rechecked(fake) == ["tsk_200009", "tsk_200007"]
+    assert "INFO  hold re-check: 2 checked, 0 not on hold" in lines
+    assert "find_again 300002" in fake.calls  # the run went on
+    assert alerts_of(lines) == []
+
+
 def test_the_recheck_reads_the_project_by_b1_s_project_rule(mysys, tmp_path):
     # Task 9.4 mutant row: the run's client gives the rule; B1's matches the
     # one B1 Homes row with the internal number (SPEC.md -> Project search).
