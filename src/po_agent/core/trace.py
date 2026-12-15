@@ -247,7 +247,7 @@ class Trace:
             for note_id in sorted(marks - there):
                 self._supersede(note_id)
             return marks <= _marks(self.path)
-        except OSError:
+        except (OSError, UnicodeError):
             return False
 
     def event(
@@ -335,8 +335,8 @@ class Trace:
 
     def superseded(self) -> frozenset[str] | None:
         """Every Note ID remembered by `supersede`, from every file
-        kept; a damaged line loses only itself. None: no trace, or a file
-        that can't be read, so what to ignore is not known."""
+        kept. None: no trace, or a file that can't be read or holds damaged
+        bytes (a mark may be under them), so what to ignore is not known."""
         if self.path is None:
             return None
         found: set[str] = set()
@@ -344,7 +344,7 @@ class Trace:
             for path in self.path.parent.iterdir():
                 if _FILE_NAME.fullmatch(path.name) is not None:
                     found |= _marks(path)
-        except OSError:
+        except (OSError, UnicodeError):
             return None
         return frozenset(found)
 
@@ -363,7 +363,7 @@ class Trace:
         for day in (self.today, previous):
             path = self.path.parent / f"{day.isoformat()}.jsonl"
             try:
-                lines = path.read_text("utf-8").splitlines()
+                lines = path.read_text("utf-8", errors="replace").splitlines()
             except OSError:
                 continue
             for line in reversed(lines):
@@ -393,10 +393,11 @@ def _booking(line: str, site: str, client: str) -> Booking | None:
 
 
 def _marks(path: Path) -> set[str]:
-    """The Note IDs of one file's `superseded` events; a damaged line loses
-    only itself. A file that can't be read raises OSError."""
+    """The Note IDs of one file's `superseded` events. A file that can't be
+    read raises OSError; bytes that aren't UTF-8 raise UnicodeError, since a
+    mark lost without a word is an older copy booked again."""
     found = set()
-    for line in path.read_text("utf-8", errors="replace").splitlines():
+    for line in path.read_text("utf-8").splitlines():
         if '"superseded"' not in line:
             continue  # most lines: not worth parsing
         try:
