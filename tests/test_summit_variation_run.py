@@ -1275,7 +1275,11 @@ def test_a_job_whose_older_copies_cannot_be_remembered_is_not_booked(
 ):
     # The safe side: booking it would leave the older pair for a later run.
     fake = job_sent_again(env, tmp_path, **SENT_TWICE)
-    env.setattr(trace.Trace, "event", lambda self, **event: None)  # writes fail
+
+    def disk_full(*args, **kwargs):
+        raise OSError(28, "No space left on device")
+
+    env.setattr(trace, "open", disk_full, raising=False)  # its only write
 
     code, lines = run_cli(capsys, BOOK)
 
