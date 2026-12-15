@@ -213,7 +213,9 @@ def test_proceed_is_frozen() -> None:
         {"pdf_bytes": b""},
         {"existing_task_nos": ("200001",)},
         # A task read with another PO is one of the project's (W1's recheck).
-        {"other_po_task_nos": ("tsk_200009",)},
+        {
+            "other_pos": (TaskPo(task_no="tsk_200009", po_number="2600001B/049"),),
+        },
         {"extra": "value"},
     ],
 )

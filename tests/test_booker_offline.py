@@ -1091,8 +1091,8 @@ def test_a_second_compaction_is_booked_and_only_the_new_task_is_held(
     task_no = run_book(served, guard, proceed, stop_after="W3")
 
     assert task_no == NEW_TASK
-    # The older tasks are not opened again, and their Hold is never pressed.
-    assert actions(guard) == REOPEN + FILL + W2 + W3
+    # W1 reads the older tasks' PO again; their Hold is never pressed.
+    assert actions(guard) == REOPEN + read_one * 2 + FILL + W2 + W3
     assert page.locator("body").get_attribute("data-opened") == NEW_TASK
     assert page.locator("body").get_attribute("data-held") == NEW_TASK
     assert confirmed(page) == 1
@@ -1135,6 +1135,25 @@ def test_a_task_live_at_w1_but_not_read_at_the_peek_is_write_not_started(
         run_book(served, guard, proceed)
 
     assert actions(guard) == REOPEN
+
+
+@pytest.mark.parametrize(
+    "po_now", ["2600001B/048", "2600001B/050", ""], ids=["this-po", "other", "blank"]
+)
+def test_an_older_task_whose_po_changed_by_w1_is_write_not_started(
+    po_now, serve, guard, search
+):
+    # Same task number, still live: only its PO Number tells.
+    proceed = peek(serve(tasks=[OLDER], older_pos={OLDER[0]: OTHER_PO}), guard)
+    assert isinstance(proceed, Proceed)
+    guard.history = []
+    served = serve(tasks=[OLDER], older_pos={OLDER[0]: po_now})
+
+    with pytest.raises(WriteNotStarted):
+        run_book(served, guard, proceed)
+
+    assert actions(guard)[: len(REOPEN)] == REOPEN
+    assert not set(FILL) & set(actions(guard)[len(REOPEN) :])
 
 
 @pytest.mark.parametrize(

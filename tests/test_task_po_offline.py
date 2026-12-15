@@ -42,11 +42,16 @@ def fake_project(
     creator: str = "Compactions",
     variation_under: str | None = None,
     shows_as: str | None = None,
+    opens: bool = True,
+    comes_back: bool = True,
+    po_after_ms: int = 0,
 ) -> str:
     """The project window with one live Compaction Test task per item of
     `pos` (task number -> its PO Number; None: its detail has no PO Number
     label). `variation_under`: that task has a Variation sub-row (row 35).
-    `shows_as`: every detail names this task instead."""
+    `shows_as`: every detail names this task instead. `opens`,
+    `comes_back`: whether the cell's click, and "-- Select Task --", do
+    anything. `po_after_ms`: the detail's PO Number line shows this late."""
 
     def rows_of(no: str) -> str:
         cell = f'<td onclick="openTask(&quot;{no}&quot;)">{html.escape(creator)}</td>'
@@ -63,7 +68,14 @@ def fake_project(
 
     options = "".join(f"<option>({no}) [Compaction Test]</option>" for no in pos)
     data = json.dumps(
-        {"pos": pos, "showsAs": shows_as, "rows": "".join(rows_of(no) for no in pos)}
+        {
+            "pos": pos,
+            "showsAs": shows_as,
+            "rows": "".join(rows_of(no) for no in pos),
+            "opens": opens,
+            "comesBack": comes_back,
+            "poAfterMs": po_after_ms,
+        }
     )
     return f"""
 <div id="project"><div>
@@ -79,6 +91,7 @@ const byId = (id) => document.getElementById(id);
 byId('task_rows').innerHTML = FAKE.rows;
 function openTask(clicked) {{
   document.body.dataset.opened = (document.body.dataset.opened || '') + clicked + ';';
+  if (!FAKE.opens) return;
   const task = FAKE.showsAs || clicked;
   byId('heading').textContent = 'TSK_' + task.slice(4) + ' PLN_{PLN[4:]} Fake Company Lot 1 Fake Street';
   byId('tabs').hidden = true;
@@ -88,12 +101,16 @@ function openTask(clicked) {{
     '<div><div><h3>Active Stage</h3></div><div><button>Complete</button></div></div>'
     + '<div><div><h3>' + task + ' [Compaction Test]</h3></div><div><ul>'
     + '<li><strong>Lodged By:</strong> <span>Fake Admin</span></li>'
-    + (po === null ? '' : '<li><strong>PO Number: </strong> <span>' + po + '</span></li>')
+    + (po === null ? '' : '<li id="po_line"' + (FAKE.poAfterMs ? ' hidden' : '') + '></li>')
     + '</ul></div></div>';
   byId('task_view').hidden = false;
+  if (po !== null) setTimeout(() => {{
+    byId('po_line').innerHTML = '<strong>PO Number: </strong> <span>' + po + '</span>';
+    byId('po_line').hidden = false;
+  }}, FAKE.poAfterMs);
 }}
 function chosen(value) {{
-  if (value !== '-- Select Task --') return;
+  if (value !== '-- Select Task --' || !FAKE.comesBack) return;
   byId('heading').textContent = '{PLN} Fake Company Lot 1 Fake Street';
   byId('task_view').hidden = true;
   byId('tabs').hidden = false;
@@ -158,6 +175,29 @@ def test_a_detail_naming_another_task_is_not_read(page, guard):
     got = read(page, guard, {FIRST: "123456/020/02"}, shows_as="tsk_300009")
 
     assert got == ()
+
+
+def test_a_po_number_shown_late_is_read(page, guard):
+    got = read(page, guard, {FIRST: "123456/020/01"}, po_after_ms=300)
+
+    assert got == (TaskPo(task_no=FIRST, po_number="123456/020/01"),)
+
+
+def test_a_task_that_does_not_open_is_not_read(page, guard):
+    got = read(page, guard, {FIRST: "123456/020/01"}, opens=False)
+
+    assert got == ()
+
+
+def test_a_task_after_which_the_project_does_not_come_back_is_not_read(page, guard):
+    # The window is then not the project's: neither the next task nor W1 may
+    # go on from it.
+    pos = {FIRST: "123456/020/01", SECOND: "123456/020/02"}
+
+    got = read(page, guard, pos, comes_back=False)
+
+    assert got == ()
+    assert opened(page) == f"{FIRST};"
 
 
 def test_a_task_with_a_variation_is_not_opened(page, guard):
