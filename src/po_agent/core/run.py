@@ -6,14 +6,15 @@ of Note IDs, so a Note skipped and returned to the pool isn't taken again in
 the same run. Output is counts, skip reasons and identifiers only
 (core/output.py).
 
-Decide-only, for each eligible Note, newest first by Note ID, up to
-max_notes_per_run: find it ("Finding a Note again": reload, All Pools, the
-exact ID) -> its Assignee is the pool, else NOTE_TAKEN and it is left alone
--> take it -> step 2a -> attachments -> download -> decide -> back to the
-pool -> one NOTE line. The only writes are the two Assigns; the booker is
-never called (Must never #7). Any error while the agent may hold a Note: the
-browser closes, one return in a fresh browser context, then the run stops
-(exit 1); if that return fails, the ALERT says the Note stays with the agent.
+Decide-only, for each eligible Note, up to max_notes_per_run, newest first
+by Note ID (B1: the older ones take turns, `controls.run_order`): find it
+("Finding a Note again": reload, All Pools, the exact ID) -> its Assignee is
+the pool, else NOTE_TAKEN and it is left alone -> take it -> step 2a ->
+attachments -> download -> decide -> back to the pool -> one NOTE
+line. The only writes are the two Assigns; the booker is never called
+(Must never #7). Any error while the agent may hold a Note: the browser
+closes, one return in a fresh browser context, then the run stops (exit 1); if
+that return fails, the ALERT says the Note stays with the agent.
 Before the list is read, the stale-Note stop (3.6, D6): a Pending Note
 still with the agent stops the run (exit 1). The run cap is checked before
 each Note is started (3.5); a KillSwitch from
@@ -357,7 +358,8 @@ def _note_loop(
     (`profile`, None for B1; task 9.5). A client file's client peeks
     (`_peek_note`, 9.12) and, in the run that books, takes a PROCEED only
     after it (9.13). The client's jobs are worked in its order (B1's and
-    Summit's newest first). Until built, any write path but the W1-W5
+    Summit's newest first; B1's older Notes take turns,
+    `controls.run_order`). Until built, any write path but the W1-W5
     booker stops before any login, unless it is the Variation path of a
     client that decides a job of two Notes (Agent 3, task 10.9); a job not
     on its client's path, or a Note in two jobs, stops before any Note is
@@ -403,7 +405,8 @@ def _note_loop(
                 controls.stale_note_stop(guard, panel, agent)
             driver.set_note_pool_filters(guard, panel, filters)
             output.info("note pool filters set")
-            ordered = _read_eligible(guard, panel, client, filters, summary)
+            found = _read_eligible(guard, panel, client, filters, summary)
+            ordered = controls.run_order(config, found, started, profile)
             try:
                 # The opening guard actions (login, Note Pool, filters):
                 # step 0, no Note, even when no Note follows (7.3 review).

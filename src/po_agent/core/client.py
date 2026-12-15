@@ -111,7 +111,8 @@ class Client(Protocol):
 
     def jobs(self, rows: Sequence[NotePoolRow]) -> tuple[Job, ...]:
         """List eligibility on every row, no click: the jobs in the order the
-        run works them, which the run keeps."""
+        run works them, which the run keeps (B1's older Notes take turns:
+        `controls.run_order`)."""
         ...
 
     def po_number(self, note: EligibleNote) -> str:

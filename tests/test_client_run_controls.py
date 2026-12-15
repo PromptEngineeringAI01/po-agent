@@ -38,6 +38,7 @@ from po_agent import cli
 from po_agent.b1.client import B1Client
 from po_agent.b1.models import B1Proceed
 from po_agent.core import controls, run, runlock, secrets
+from po_agent.core.client import EligibleNote, one_note_jobs
 from po_agent.core.config import CONFIG_DIR, load_config, parse_client
 from po_agent.core.errors import ConfigError, PartialWrite
 from po_agent.mysys.guard import ActionGuard
@@ -323,10 +324,47 @@ def test_summit_s_caps_come_from_its_client_file(env, opened, booked, expected):
     profile = summit_profile(max_notes_per_run=2, max_peeks_per_run=12)
 
     reached = controls.cap_reached(
-        live_config(), MONDAY_10_PERTH, opened, profile=profile, booked=booked
+        live_config(max_notes_per_run=10),
+        MONDAY_10_PERTH,
+        opened,
+        profile=profile,
+        booked=booked,
     )
 
     assert reached is expected
+
+
+def test_only_b1_s_older_notes_take_turns(env):
+    # Decisions, 15 Dec 2026, B1 reaches every eligible Note: Summit's and
+    # Agent 3's jobs keep their client's order.
+    jobs = one_note_jobs(
+        [EligibleNote(str(300001 + i), f"{2600001 + i}B") for i in range(21)]
+    )
+
+    kept = controls.run_order(live_config(), jobs, MONDAY_10_PERTH, summit_profile())
+
+    assert kept == jobs
+    assert controls.run_order(live_config(), jobs, MONDAY_10_PERTH) != jobs
+
+
+def test_a_po_s_newest_note_still_goes_before_its_older_copy():
+    # SPEC -> Two Notes for one PO: the newest copy is the one booked,
+    # wherever the hour starts the older Notes.
+    notes = [EligibleNote(str(300021 - i), f"{2600001 + i}B") for i in range(21)]
+    newer, older = notes[11], EligibleNote(notes[18].note_id, notes[11].internal_no)
+    notes[18] = older
+    jobs = one_note_jobs(notes)
+    first_older = set()
+
+    for hour in range(11):
+        at = MONDAY_10_PERTH + timedelta(hours=hour)
+        order = [job.note for job in controls.run_order(live_config(), jobs, at)]
+        assert order[:10] == notes[:10]
+        assert order.index(newer) < order.index(older)
+        assert sorted(order, key=notes.index) == notes
+        first_older.add(order[10])
+
+    assert len(first_older) > 5  # the start does move on
 
 
 @pytest.mark.parametrize(

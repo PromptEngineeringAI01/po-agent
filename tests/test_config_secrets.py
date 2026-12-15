@@ -216,8 +216,11 @@ def test_repo_live_config_loads_as_the_live_profile():
     # 2026, G.5), off after G.7's first run stopped at W2, on again with the
     # document Type fix (decisions, 11 Nov 2026, live document Type).
     assert config.enabled is True
-    # Hourly runs take up to 10 Notes (G.8; the watched G.7 runs took 1).
-    assert config.max_notes_per_run == 10  # decisions, 12 Nov 2026, G.8
+    # More than the one list page read (50 rows) can hold past the 12 minutes,
+    # so the minutes end a run, not the count (decisions, 15 Dec 2026, B1
+    # reaches every eligible Note).
+    assert config.max_notes_per_run == 50
+    assert config.max_run_minutes == 12
     assert config.stale_read == "my_notes"  # decisions, 10 Nov 2026, My Notes
     # The Documents block's upload is filed as Client Documents, as the
     # admin's tasks show (decisions, 12 Nov 2026, upload to Documents).

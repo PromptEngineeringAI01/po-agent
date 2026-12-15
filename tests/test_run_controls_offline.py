@@ -220,6 +220,39 @@ def test_the_note_cap_leaves_the_rest_for_the_next_run(env, mysys, capsys):
     assert "INFO  run cap reached: 2 notes left for the next run" in lines
 
 
+def test_notes_that_keep_skipping_never_hide_the_older_ones(
+    env, mysys, capsys, monkeypatch
+):
+    # Decisions, 15 Dec 2026, B1 reaches every eligible Note. 21 Notes that
+    # skip every hour, 48 s each, so 15 fit in the 12 minutes. The newest 10
+    # go first in every run; the 11 older ones start further on each hour,
+    # so no Note waits for good.
+    _, config_dir, clock = env
+    _write_config(config_dir, **{"max_notes_per_run = 10": "max_notes_per_run = 50"})
+    ids = [str(300021 - i) for i in range(21)]  # newest first
+    fake = mysys({n: FakeNote(f"26{n[1:]}B", names=()) for n in ids})
+    take = fake.take_note
+
+    def slow_take(*args):
+        clock.at += timedelta(seconds=48)
+        take(*args)
+
+    monkeypatch.setattr(run.driver, "take_note", slow_take)
+
+    worked = []
+    for hour in range(3):  # 10:00, 11:00 and 12:00 Perth
+        clock.at = MONDAY_10_PERTH + timedelta(hours=hour)
+        assert cli.main(["run", "--site", "test", "--decide-only"]) == 0
+        lines = lines_of(capsys)
+        assert "INFO  run cap reached: 6 notes left for the next run" in lines
+        worked.append([n["note_id"] for n in notes_of(lines)])
+
+    assert [notes[:10] for notes in worked] == [ids[:10]] * 3
+    assert [len(notes) for notes in worked] == [15, 15, 15]
+    assert {n for notes in worked for n in notes} == set(ids)
+    assert all(v.assignee == POOL for v in fake.notes.values())
+
+
 # --- kill switch mid-run ------------------------------------------------------------
 
 
