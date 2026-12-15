@@ -11,8 +11,9 @@ that prints; scripts/guard_check.py fails on `print` anywhere else in src/.
     RUN_SUMMARY {"run_id": ..., ...}
     NEXT  <fixed step> [Enter / n]      (demo only: waits for Joey's Enter)
 
-INFO messages are fixed templates whose only fill-ins are counts. NOTE,
-ALERT and RUN_SUMMARY are pydantic models with exactly the contract fields;
+INFO messages are fixed templates whose only fill-ins are counts (and, in
+`ignored()`, Note ids through the Pool model). NOTE, ALERT and
+RUN_SUMMARY are pydantic models with exactly the contract fields;
 identifier fields that don't look like an identifier are replaced by
 "<redacted>". An ALERT detail is a typed
 error's message (a fixed detail plus identifiers, core/errors.py) or a fixed

@@ -233,7 +233,7 @@ def set_po_number(guard: ActionGuard, task_form: Locator, po_number: str) -> Non
 **Run output (stdout) contract.** The Mac Mini's run log and alert issues are built from this, so it is short and holds no PDF text, addresses, Note bodies or Claude readings:
 
 ```text
-INFO  <progress message, no PO data>
+INFO  <progress message, no PO data>   (Agent 3's "older copies ignored, in the pool" adds {"note_ids": [...]}, ids only)
 NOTE  {"note_id": "...", "outcome": "booked|skipped|untouched|partial", "reason": "ADDRESS_MISMATCH",
        "field": "street", "po_number": "2609034B/048", "pln": "pln_66938", "task_id": "...",
        "tokens_in": 0, "tokens_out": 0, "cost_aud": 0.0}
