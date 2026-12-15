@@ -34,7 +34,9 @@ and Solved with B1's W4/W5 read-backs. V5, Note B: found again, "Assignee:"
 still the agent, assigned to the request user (`driver.assign_to_user`),
 then found again, "Assignee:" that user, and Linked to the pln, never
 Solved (decisions, 10 Dec 2026); case c, Linked and Solved as Note A at V4
-and left with the agent (decisions, 9 Dec 2026).
+and left with the agent (decisions, 9 Dec 2026). V6, once the job is booked:
+the run loop calls `solve_note` on each older copy of either Note it took
+(decisions, 15 Dec 2026).
 
 Stops: before the first Submit, the browser context is closed (the form is
 abandoned: nothing saved) and the error is WriteNotStarted step V1 (a
@@ -143,7 +145,7 @@ def book(
             state=state,
             log=log,
         )
-    _solve_note(proceed.note_id, proceed, guard, page, login, controls, agent, log)
+    solve_note(proceed.note_id, proceed.pln, guard, page, login, controls, agent, log)
     _note_b(proceed, guard, page, login, controls, agent, log)
     return tuple(state.variations)
 
@@ -690,9 +692,9 @@ def _owner_checked(log: RunLog | None, note_id: str, ok: bool) -> None:
 # V4 and V5: the two Notes
 
 
-def _solve_note(
+def solve_note(
     note_id: str,
-    proceed: JobProceed,
+    pln: str,
     guard: ActionGuard,
     page: Page,
     login: tuple[str, str, str],
@@ -701,14 +703,15 @@ def _solve_note(
     log: RunLog,
     step: str = "V4",
 ) -> None:
-    """V4 (Note A; case c's V5, Note B): the Note found again and still the
+    """V4 (Note A; case c's V5, Note B; V6, an older copy the run loop took
+    after the booking): the Note found again and still the
     agent's, then B1's W4 and W5 on it: Linked to the pln, Solved, each
     with its read-backs; it stays with the agent."""
     try:
         controls.before_variation(note_id, step, submitted=True)
         window = _still_held(guard, page, login, agent, note_id)
         booking.link_project(
-            guard, page, window, proceed.pln, log=log, note_id=note_id, step=step
+            guard, page, window, pln, log=log, note_id=note_id, step=step
         )
         before = driver.log_line_count(window)
         booking.mark_solved(guard, window, agent, log=log, note_id=note_id, step=step)
@@ -738,7 +741,8 @@ def _note_b(
     because it's site report")."""
     note_id = proceed.request_note_id
     if proceed.solve_request_note:
-        _solve_note(note_id, proceed, guard, page, login, controls, agent, log, "V5")
+        pln = proceed.pln
+        solve_note(note_id, pln, guard, page, login, controls, agent, log, "V5")
         return
     to = proceed.request_assignee
     try:

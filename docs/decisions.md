@@ -81,6 +81,17 @@ After `tasks/plan.md` is approved (the freeze point), add a dated entry here for
 - **Proof:** offline: `tests/seam2/test_run_loop_offline.py` (a missing project is never opened or taken, in both modes; a failed check stops with no Note taken), `tests/test_run_controls_offline.py` (21 such Notes at 15 s each fit in one run), `tests/test_find_project.py` (the search alone, nothing opened). Live: the first :40 run after Joey moves the `production` tag.
 - **Carried in:** `SPEC.md` (MySys screen rules: Project check before the take, Reruns), `docs/live-check.md`, `.claude/skills/verify-po-agent/features/b1-booking.md`.
 
+## 15 Dec 2026 - Agent 3 links and solves the older copies after booking the latest (Joey, in the task session: "i think Agent should identify the duplicated note, and book the note with newer one", "the duplicated note can be linked to project and solved"; changes what Agent 3 does in MySys and prints)
+
+- **Why:** the entry "Agent 3 books the latest copy" left the older copies in the pool, ignored. Joey wants them cleared the way a finished Note is.
+- **Change (V6, after the job's `booked` line; `core/run.py` `_solve_older_copies`, `mysys/variation.py` `solve_note`):** each older copy that is still `---` and unlinked is taken, Linked to the booked job's project and Solved, with the steps and read-backs Note A has at V4. No new guard action. Older copies a person has are left.
+- **Identifying the duplicate:** a PO Note by its whole PO number; a request Note by sender, title and now its text too (line breaks and spaces aside). Solving hides a Note, and the same title can carry another request, so one with another text, or none that can be read, is left with a line: `untouched`, `OTHER_REQUEST`. The older PO Notes are Solved only when every older request was, because a request left over may need its PO Note.
+- **Still remembered in the trace first:** if this step stops, or a person has a copy, no later run books it.
+- **A stop here never undoes the booking:** it comes after the job's line. Before a copy's Link the copy goes back to `---`; from the Link on, `PARTIAL_WRITE`, step V6, and the copy stays with Agent 3 until a person finishes it, as every partial write does.
+- **Two different POs under one client ref:** unchanged, `TWO_JOBS_LISTED`. His words came as a reply to that question but speak of duplicates, and that day he also said to "check the whole PO number including the / and number behind it", so a different number is another job. Safe side, Joey to confirm.
+- **Loosens?** It is a new write on Notes Agent 3 left alone before. The kill switch is re-read before each take, and no check, cap or guard target changes.
+- **Tests:** `tests/test_summit_variation_run.py`: both copies solved, one a person has, one already linked, a request with another text or none, a failed take, a failed Solve, the kill switch. The same-minute and sent-twice tests now expect the older copies Solved (this PR's `test:` commits, CLAUDE.md Must never #8).
+
 ## 15 Dec 2026 - Agent 3 books the latest copy and ignores the older ones for good (Joey, in the task session: "just book the latest one, ignore the duplicate one."; changes what Agent 3 books and prints; supersedes the same day's "job sent twice" entry below)
 
 - **Why:** the entry below booked neither pair when a whole job was sent twice, the safe side until Joey chose. He chose: book the latest, ignore the duplicate.

@@ -58,6 +58,7 @@ class VariationClient:
                 note=pair.po_note,
                 request_note=pair.request_note,
                 older_copies=pair.older_copies,
+                older_requests=pair.older_requests,
                 two_jobs=pair.two_jobs,
             )
             for pair in eligibility.pairs(

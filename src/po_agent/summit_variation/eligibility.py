@@ -89,12 +89,14 @@ class Pair(NamedTuple):
     """A job's two Notes: `po_note` Note A (the PO), `request_note` Note B
     (the amended report request). Each one's `internal_no` is the client
     ref, the Client Ref No. its project is searched by. `older_copies`: the
-    Note IDs of the other listed copies of these two Notes. `two_jobs`: an
+    Note IDs of the other listed copies of these two Notes;
+    `older_requests`: those that are Note Bs. `two_jobs`: an
     older pair that is not just copies could be a job too (`_other_pair`)."""
 
     po_note: EligibleNote
     request_note: EligibleNote
     older_copies: tuple[str, ...] = ()
+    older_requests: tuple[str, ...] = ()
     two_jobs: bool = False
 
 
@@ -224,17 +226,19 @@ def pairs(
             continue
         if abs(note_a[0] - note_b[0]) > PAIR_WINDOW:
             continue  # never an older copy inside the window instead
-        older = tuple(
-            copy.note_id
+        older_pos, older_requests = (
+            tuple(
+                copy.note_id
+                for copy in group
+                if copy.note_id != pick.note_id and same(copy) == same(pick)
+            )
             for group, pick, same in (
                 (copies, note_a[1], _same_po),
                 (asked, note_b[1], _same_request),
             )
-            for copy in group
-            if copy.note_id != pick.note_id and same(copy) == same(pick)
         )
         other = _other_pair(copies, asked, note_a[1], note_b[1])
-        found.append((note_a, note_b[1], ref, older, other))
+        found.append((note_a, note_b[1], ref, older_pos, older_requests, other))
     # Latest sent Note A first; one minute shared by two jobs: newer ID first.
     found.sort(
         key=lambda job: (job[0][0], len(job[0][1].note_id), job[0][1].note_id),
@@ -248,8 +252,9 @@ def pairs(
             request_note=EligibleNote(
                 note_id=b.note_id, internal_no=ref, title=b.subject_note
             ),
-            older_copies=older,
+            older_copies=older_pos + older_requests,
+            older_requests=older_requests,
             two_jobs=other,
         )
-        for (_, a), b, ref, older, other in found
+        for (_, a), b, ref, older_pos, older_requests, other in found
     )

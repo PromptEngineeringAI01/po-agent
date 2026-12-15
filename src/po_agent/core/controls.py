@@ -57,8 +57,9 @@ NOT_SUBMITTED = ("W1", "W2")
 # D7: a fresh Note Pool read leaves the window the booker is in.
 ASSIGNEE_CHECK_STEPS = ("W1", "W4")
 # Agent 3's Variation writes (task 10.10; SPEC.md -> Agent 3, The take and
-# the writes): V1-V3 per target task, V4 on Note A, V5 on Note B.
-VARIATION_STEPS = ("V1", "V2", "V3", "V4", "V5")
+# the writes): V1-V3 per target task, V4 on Note A, V5 on Note B, V6
+# on each older copy of either.
+VARIATION_STEPS = ("V1", "V2", "V3", "V4", "V5", "V6")
 
 # B1's run order: these go first in every run; the older ones take turns,
 # each hour starting this many further on. The step is under the 5 or so older
