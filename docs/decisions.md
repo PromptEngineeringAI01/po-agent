@@ -66,6 +66,13 @@ Source of truth for decisions behind `docs/intent.md`, `SPEC.md` (MVP) and `docs
 
 After `tasks/plan.md` is approved (the freeze point), add a dated entry here for every change to what the agent does in MySys or prints in its run output, and for anything that loosens a safety control, in the same commit as the `SPEC.md` changes (`tasks/plan.md` only when a task's plan changes; 5 Nov 2026). Tightening a dev-tooling rule needs only a clear commit message (24 Oct 2026, below).
 
+## 15 Dec 2026 - Detach the new advisor: the first lines of `advisor.py startup` (Joey: "move advisor 24 outside current advisor. put this into check or claude.md, this mistakes happened 8 times"; process only; the agent's behaviour is unchanged; loosens nothing)
+
+- **Why:** a session started from another nests under it in the app's sidebar and is archived with it, so each new advisor has to be detached to top level. A memory note said so and was missed eight times.
+- **Change:** `uv run scripts/advisor.py startup`, every new advisor's first command, opens with two lines, outside the 40-line cap: check yourself and detach now if you're still nested (don't pin); when handing over, detach the next advisor in the turn that starts it, then report. The script can't see the app's sessions, so it prints the step and says it checked nothing.
+- **Where:** also in `/start-task` (Context check) and `docs/workflow.md` (Fresh advisor chat); no `CLAUDE.md` line, since that file loads in every session.
+- **Tests:** `tests/test_advisor.py`: a new test pins both lines as the first two; `test_startup`'s workflow block now starts on line 3 (intended, in the `test:` commit).
+
 ## 15 Dec 2026 - verify_pr: a PR that changes an ask-first file needs Joey's OK, however it was edited (advisor task; dev tooling, tightens; the agent's behaviour is unchanged)
 
 - **Why:** the hooks ask Joey before Claude edits a file in `ASK_FILES` (`docs/macmini-setup.md`, the wrapper script, `config/live.toml`), but they see only the tool call. On 15 Dec 2026 two sessions changed `docs/macmini-setup.md` with a Python script run from Bash: the path was not in the command, so no prompt appeared (friction log, 25 Nov 2026 row; PR 332 reports its own). Reading script contents in a hook is easy to get round, so the check is on the result.
