@@ -59,9 +59,9 @@ class FakeNote:
     linked: bool = False
     names: tuple[str, ...] = (FILE,)
     lookup: MySysLookup = CLEAN.lookup
-    # Whether B1's check before the take finds a project for this Note's
+    # How many projects B1's check before the take finds for this Note's
     # internal number (decisions, 15 Dec 2026, project check before the take).
-    has_project: bool = True
+    projects: int = 1
     body: str = CLEAN.note.body  # what the body read returns
     pdf: bytes = PDF  # the one PDF's bytes, when it downloads
     fail_at: str | None = None  # a call name that raises `fail_with`
@@ -398,10 +398,13 @@ class FakeMySys:
         )
         if note.fail_at == "find_project":
             raise note.fail_with("fake failure")
-        found = SearchRow(
-            pln="pln_10001", client_ref_no=internal_no, company="B1 Homes"
+        found = tuple(
+            SearchRow(
+                pln=f"pln_{10001 + i}", client_ref_no=internal_no, company="B1 Homes"
+            )
+            for i in range(note.projects)
         )
-        return rule.match((found,) if note.has_project else (), False, internal_no)
+        return rule.match(found, False, internal_no)
 
     def project_lookup(
         self,

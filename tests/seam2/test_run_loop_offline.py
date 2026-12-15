@@ -264,7 +264,7 @@ def test_a_note_whose_project_is_missing_is_never_opened_or_taken(
     # search, then the next Note. Nothing is assigned, so nothing is returned.
     fake = mysys(
         {
-            "300002": FakeNote("2600002B", has_project=False),
+            "300002": FakeNote("2600002B", projects=0),
             "300001": FakeNote("2600001B"),
         }
     )
@@ -300,6 +300,19 @@ def test_a_note_whose_project_is_missing_is_never_opened_or_taken(
         "lookup",
     ]
     assert alerts_of(lines) == []
+
+
+def test_only_a_missing_project_skips_early_an_ambiguous_one_is_taken(mysys, capsys):
+    # Unclear is not "not found": the Note goes through the flow after the
+    # take, whose own project read decides.
+    fake = mysys({"300001": FakeNote("2600001B", projects=2)})
+
+    assert decide_only() == 0
+
+    assert fake.notes["300001"].taken == 1
+    assert "lookup 300001" in fake.calls
+    (note,) = notes_of(output(capsys))
+    assert note["reason"] == "DECIDE_ONLY"  # what that read found
 
 
 def test_a_project_check_that_fails_stops_the_run_with_no_note_taken(mysys, capsys):

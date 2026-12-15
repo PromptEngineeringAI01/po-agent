@@ -260,10 +260,7 @@ def test_21_notes_with_no_project_all_fit_in_one_run(env, mysys, capsys, monkeyp
     _, config_dir, clock = env
     _write_config(config_dir, **{"max_notes_per_run = 10": "max_notes_per_run = 50"})
     fake = mysys(
-        {
-            str(300001 + i): FakeNote(f"{2600001 + i}B", has_project=False)
-            for i in range(21)
-        }
+        {str(300001 + i): FakeNote(f"{2600001 + i}B", projects=0) for i in range(21)}
     )
     search = fake.find_project
 
