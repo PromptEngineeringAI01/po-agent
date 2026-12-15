@@ -1,6 +1,6 @@
 # Live check - is each agent working?
 
-**Version:** 1.0 · 15 Dec 2026 · **Owner:** Joey Wu · **For:** Joey (and the backup admin) · **Sources:** `docs/ops-runbook.md` (sections 2, 2a, 4), `docs/macmini-setup.md` section 8, `.claude/skills/verify-po-agent/after-production-tag.md`, `SPEC.md` -> Production
+**Version:** 1.0 · 15 Dec 2026 (cadence: decisions, 15 Dec 2026, live check) · **Owner:** Joey Wu · **For:** Joey (and the backup admin) · **Sources:** `docs/ops-runbook.md` (sections 2, 2a, 4), `docs/macmini-setup.md` section 8, `.claude/skills/verify-po-agent/after-production-tag.md`, `SPEC.md` -> Production
 
 One fixed procedure to confirm the three live agents work. Same steps every time, on the Mac Mini as `poagent`, in Terminal (zsh). It only reads: `runs.log`, the trace, the job plists and, in MySys, your own read-only look at a booking. It never starts a run.
 
@@ -12,9 +12,9 @@ There are three agents: **B1 Homes** (Agent 1), **Summit Home** (Agent 2) and **
 
 | When | What | Cadence |
 |---|---|---|
-| After every `production` tag move | Step 0, then each agent's section after its **first** run after the move (the first :05, :20 and :40) | every move |
-| Routine | Step 0 once a day, after the last run of the day (17:45 or later); an agent's section only when Step 0 shows ATTENTION for it | daily, weekdays. **Proposed; Joey to confirm** |
-| Routine, MySys | One booking per agent checked in MySys (each section's "In MySys") | weekly, Fridays. **Proposed; Joey to confirm** |
+| After every `production` tag move | Step 0, then each agent's section after its **first** run after the move (the first :05, :20 and :40) | every move (Joey, 15 Dec 2026) |
+| Routine | Step 0 once a day, after the last run of the day (17:45 or later); an agent's section only when Step 0 shows ATTENTION for it | daily, weekdays (Joey, 15 Dec 2026) |
+| Routine, MySys | One booking per agent checked in MySys (each section's "In MySys") | weekly, Fridays (Joey, 15 Dec 2026) |
 
 A run that had nothing to book proves only that the run starts and finishes. A change to how a booking is made is proven by the first run that books with it: keep checking each hour's run until one does.
 
