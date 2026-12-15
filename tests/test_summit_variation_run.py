@@ -1140,7 +1140,8 @@ def test_two_copies_of_a_po_in_one_minute_are_booked_once_over_two_runs(
     env, capsys, tmp_path
 ):
     # Joey, 15 Dec 2026: the higher Note ID is the second one, the one booked;
-    # the lower one is never opened, in this run or the next.
+    # the lower one is Linked and Solved after it, and never booked, even if
+    # a later run lists it again.
     lower, higher = NOTE_A, "500003"
     low_row, request_row = variation_rows(lower, NOTE_B)
     high_row, _ = variation_rows(higher, NOTE_B)
@@ -1155,18 +1156,17 @@ def test_two_copies_of_a_po_in_one_minute_are_booked_once_over_two_runs(
 
     assert code == 0
     assert notes_of(lines) == [{**booked_line("tsk_400001"), "note_id": higher}]
-    assert writes(fake) == [f"take {NOTE_B}", f"take {higher}"]
+    assert writes(fake) == [f"take {NOTE_B}", f"take {higher}", f"take {lower}"]
+    assert fake.calls[-2:] == [f"gone {lower}", "closed"]
 
-    # The next run: the booked copy is Solved and the request assigned, so
-    # neither is on the Unlocked, Pending list any more.
     fake.rows = (low_row,)
+    calls = len(fake.calls)
     code, lines = run_cli(capsys, BOOK)
 
     assert code == 0
     assert notes_of(lines) == []
     assert len(fake.variation_forms) == 1
-    assert not [call for call in fake.calls if call.endswith(f" {lower}")]
-    assert fake.notes[lower].assignee == UNASSIGNED
+    assert not [call for call in fake.calls[calls:] if call.endswith(f" {lower}")]
 
 
 def pool_after(fake: FakeMySys) -> None:
@@ -1206,10 +1206,30 @@ def superseded(tmp_path) -> list[str]:
     return sorted(e["note_id"] for e in events if e["name"] == "superseded")
 
 
-def test_a_job_sent_twice_is_booked_once_and_its_older_copies_ignored_for_good(
+def copy_done(note_id: str, *, request: bool = False) -> list[str]:
+    """V6 on one older copy: read as still free, taken, Linked, Solved."""
+    return [
+        f"find_again {note_id}",
+        f"assignee {note_id}",
+        f"2a {note_id}",
+        *([f"body {note_id}"] if request else []),
+        f"take {note_id}",
+        f"2a {note_id}",
+        f"find_again {note_id}",
+        f"assignee {note_id}",
+        f"link {note_id}",
+        f"log_count {note_id}",
+        f"solved {note_id}",
+        f"solved_log {note_id}",
+        f"gone {note_id}",
+    ]
+
+
+def test_a_job_sent_twice_is_booked_once_and_its_older_copies_linked_and_solved(
     env, capsys, tmp_path
 ):
-    # Joey, 15 Dec 2026: "just book the latest one, ignore the duplicate one".
+    # Joey, 15 Dec 2026: "book the note with newer one", "the duplicated note
+    # can be linked to project and solved".
     fake = job_sent_again(env, tmp_path, **SENT_TWICE)
 
     code, lines = run_cli(capsys, BOOK)
@@ -1218,9 +1238,34 @@ def test_a_job_sent_twice_is_booked_once_and_its_older_copies_ignored_for_good(
     assert code == 0
     assert notes_of(lines) == [booked_line("tsk_400001")]
     assert "INFO  older copies ignored from now on: 2" in lines
-    assert writes(fake) == [f"take {NOTE_B}", f"take {NOTE_A}"]
-    assert [row.note_id for row in fake.rows] == [NOTE_A2, NOTE_B2]
+    assert "INFO  older copies linked and solved: 2 of 2" in lines
+    done = [*copy_done(NOTE_B2, request=True), *copy_done(NOTE_A2)]
+    assert fake.calls[-len(done) - 1 :] == [*done, "closed"]
+    assert len(fake.variation_forms) == 1
+    assert fake.assigned_users == ["Benson Hui"]  # the latest request only
+    assert fake.rows == ()
 
+
+def held_by_jane(fake: FakeMySys, *note_ids: str) -> None:
+    for note_id in note_ids:
+        fake.notes[note_id].assignee = "Jane"
+
+
+def test_an_older_copy_a_person_has_is_left_and_ignored_for_good(env, capsys, tmp_path):
+    fake = job_sent_again(env, tmp_path, **SENT_TWICE)
+    held_by_jane(fake, NOTE_A2, NOTE_B2)
+
+    code, lines = run_cli(capsys, BOOK)
+
+    assert code == 0
+    assert notes_of(lines) == [booked_line("tsk_400001")]
+    assert "INFO  older copies linked and solved: 0 of 2" in lines
+    assert writes(fake) == [f"take {NOTE_B}", f"take {NOTE_A}"]
+
+    for note_id in (NOTE_A2, NOTE_B2):  # given back
+        fake.notes[note_id].assignee = UNASSIGNED
+    pool_after(fake)
+    assert [row.note_id for row in fake.rows] == [NOTE_A2, NOTE_B2]
     for later in (timedelta(hours=1), timedelta(days=1), timedelta(days=60)):
         env.setattr(controls, "now", lambda later=later: MONDAY_10_PERTH + later)
         code, lines = run_cli(capsys, BOOK)
@@ -1231,7 +1276,89 @@ def test_a_job_sent_twice_is_booked_once_and_its_older_copies_ignored_for_good(
         assert (summary["seen"], summary["eligible"]) == (2, 0)
 
     assert len(fake.variation_forms) == 1
-    assert not [c for c in fake.calls if c.split()[-1] in (NOTE_A2, NOTE_B2)]
+
+
+def test_an_older_copy_already_linked_is_left(env, capsys, tmp_path):
+    fake = job_sent_again(env, tmp_path, **SENT_TWICE)
+    fake.notes[NOTE_A2].linked = True
+
+    code, lines = run_cli(capsys, BOOK)
+
+    assert code == 0
+    assert "INFO  older copies linked and solved: 1 of 2" in lines
+    assert f"take {NOTE_A2}" not in fake.calls
+
+
+@pytest.mark.parametrize("body", ["Please also amend the slab.", ""])
+def test_an_older_request_that_asks_for_something_else_is_never_solved(
+    body, env, capsys, tmp_path
+):
+    # Same sender and title, another text (or none read): not a duplicate, so
+    # its PO Note stays too, and a person books them.
+    fake = job_sent_again(env, tmp_path, **SENT_TWICE)
+    fake.notes[NOTE_B2] = variation_note_b(body=body)
+
+    code, lines = run_cli(capsys, BOOK)
+
+    assert code == 0
+    first, second = notes_of(lines)
+    assert first == booked_line("tsk_400001")
+    assert (second["note_id"], second["outcome"], second["reason"]) == (
+        NOTE_B2,
+        "untouched",
+        "OTHER_REQUEST",
+    )
+    assert "INFO  older copies linked and solved: 0 of 2" in lines
+    assert writes(fake) == [f"take {NOTE_B}", f"take {NOTE_A}"]
+
+
+def test_an_older_copy_whose_take_fails_goes_back_and_the_job_stays_booked(
+    env, capsys, tmp_path
+):
+    fake = job_sent_again(env, tmp_path, **SENT_TWICE)
+    fake.notes[NOTE_B2] = variation_note_b(fail_at="2a#2")
+
+    code, lines = run_cli(capsys, BOOK)
+
+    assert code == 1
+    assert notes_of(lines) == [booked_line("tsk_400001")]
+    kind, alert = alert_of(lines)
+    assert (kind, alert["note_id"]) == ("UNEXPECTED_SCREEN", NOTE_B2)
+    assert [c for c in fake.calls if c.startswith("return")] == [f"return {NOTE_B2}"]
+    assert fake.notes[NOTE_B2].assignee == UNASSIGNED
+    summary = json.loads(lines[-1].removeprefix("RUN_SUMMARY "))
+    assert (summary["booked"], summary["partial"]) == (1, 0)
+
+
+def test_an_older_copy_whose_solve_fails_stays_with_agent_3_at_v6(
+    env, capsys, tmp_path
+):
+    fake = job_sent_again(env, tmp_path, **SENT_TWICE)
+    fake.notes[NOTE_B2] = variation_note_b(fail_at="solved")
+
+    code, lines = run_cli(capsys, BOOK)
+
+    assert code == 1
+    assert notes_of(lines) == [booked_line("tsk_400001")]
+    kind, alert = alert_of(lines)
+    assert (kind, alert["note_id"], alert["step"]) == ("PARTIAL_WRITE", NOTE_B2, "V6")
+    assert not [c for c in fake.calls if c.startswith("return")]
+    assert fake.notes[NOTE_B2].assignee == VARIATION_AGENT
+    assert f"take {NOTE_A2}" not in fake.calls
+    summary = json.loads(lines[-1].removeprefix("RUN_SUMMARY "))
+    assert (summary["booked"], summary["partial"]) == (1, 1)
+
+
+def test_the_kill_switch_leaves_the_older_copies_untouched(env, capsys, tmp_path):
+    fake = job_sent_again(env, tmp_path, **SENT_TWICE)
+    fake.notes[NOTE_B2] = variation_note_b(kill_at="body")
+
+    code, lines = run_cli(capsys, BOOK)
+
+    assert code == 0
+    assert notes_of(lines) == [booked_line("tsk_400001")]
+    assert "INFO  kill switch on: run stopped" in lines
+    assert writes(fake) == [f"take {NOTE_B}", f"take {NOTE_A}"]
 
 
 def test_a_request_sent_again_after_the_booking_never_pairs_with_an_older_po_copy(

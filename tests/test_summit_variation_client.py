@@ -81,6 +81,7 @@ def test_a_job_sent_twice_is_one_job_with_its_older_copies():
     assert [(j.note.note_id, set(j.older_copies)) for j in jobs] == [
         ("500003", {"500001", "500002"})
     ]
+    assert jobs[0].older_requests == ("500002",)
 
 
 def test_two_unpaired_notes_are_no_job():
