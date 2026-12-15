@@ -67,6 +67,20 @@ def test_a_note_a_and_its_note_b_from_the_file_s_senders_are_one_job():
     )
 
 
+def test_a_job_sent_twice_is_one_job_marked_to_be_left_alone():
+    # Decisions, 15 Dec 2026: the newer pair's job, never the older one's.
+    rows = [
+        row("500001", TITLE_A, "noreply@summithomesgroup.com.au", "1 Dec 2026 08:30"),
+        row("500002", TITLE_B, "jane.doe@summithomes.com.au", "1 Dec 2026 08:40"),
+        row("500003", TITLE_A, "noreply@summithomesgroup.com.au", "1 Dec 2026 09:00"),
+        row("500004", TITLE_B, "jane.doe@summithomes.com.au", "1 Dec 2026 09:10"),
+    ]
+
+    jobs = client().jobs(rows)
+
+    assert [(j.note.note_id, j.sent_twice) for j in jobs] == [("500003", True)]
+
+
 def test_two_unpaired_notes_are_no_job():
     rows = [
         row("500002", TITLE_A, "noreply@summithomesgroup.com.au", "1 Dec 2026 09:00"),

@@ -13,9 +13,10 @@ List level, no click. A job is two rows of page 1:
 - Paired when Note B's client ref equals Note A's PO before its first `/`.
 - Repeats: the latest sent (the list's Date, the received time) is the
   job's. Copies of one PO tied at the latest minute: the higher Note ID, as
-  a number, when one Note B is listed (Joey, 15 Dec 2026); any other tie
-  leaves all untouched. Unpaired Notes are untouched. Latest sent Note A
-  first.
+  a number (Joey, 15 Dec 2026); any other tie leaves all untouched. A job
+  whose older copies would pair again in a later run was sent twice: it is
+  marked `sent_twice`, never booked (decisions, 15 Dec 2026). Unpaired Notes
+  are untouched. Latest sent Note A first.
 
 Fake values only: fake sender, domain, companies, addresses, POs and client
 refs. Expected values are written out from SPEC.md, never computed.
@@ -73,10 +74,20 @@ def note_b(note_id: str = "500001", date: str = "1 Dec 2026 09:10", **cells):
 
 
 def ids(rows: list[NotePoolRow]) -> list[tuple[str, str]]:
-    """Each job as (Note A's ID, Note B's ID), in the order given."""
+    """Each job to book as (Note A's ID, Note B's ID), in the order given."""
     return [
         (pair.po_note.note_id, pair.request_note.note_id)
         for pair in pairs(rows, sender=SENDER, request_domain=DOMAIN)
+        if not pair.sent_twice
+    ]
+
+
+def sent_twice(rows: list[NotePoolRow]) -> list[str]:
+    """Note A's ID of each job left alone as sent twice."""
+    return [
+        pair.po_note.note_id
+        for pair in pairs(rows, sender=SENDER, request_domain=DOMAIN)
+        if pair.sent_twice
     ]
 
 
@@ -410,7 +421,7 @@ def test_different_pos_in_one_minute_under_one_client_ref_stay_untouched():
     assert ids(rows) == []
 
 
-def test_a_po_tie_with_two_requests_listed_stays_untouched():
+def test_a_po_tie_with_two_requests_listed_is_a_job_sent_twice():
     # Booking the higher ID with the latest request would leave a whole
     # second pair for the next run: the same PO booked twice.
     rows = [
@@ -421,6 +432,84 @@ def test_a_po_tie_with_two_requests_listed_stays_untouched():
     ]
 
     assert ids(rows) == []
+    assert sent_twice(rows) == ["500003"]
+
+
+def test_a_po_tie_with_an_old_request_that_can_never_pair_books_the_higher_id():
+    # The old request is over 2 hours from the copy left behind.
+    rows = [
+        note_a("500002"),
+        note_a("500003"),
+        note_b("500001", "1 Dec 2026 09:10"),
+        note_b("500004", "30 Nov 2026 16:45"),
+    ]
+
+    assert ids(rows) == [("500003", "500001")]
+
+
+# --- a job sent twice: never two bookings (decisions, 15 Dec 2026) -----------
+
+
+def test_a_job_whose_two_notes_were_both_sent_twice_is_left_alone():
+    # Booking the newer pair takes it off the list; the older one would be
+    # the next run's job.
+    rows = [
+        note_a("500001", "1 Dec 2026 08:30"),
+        note_b("500002", "1 Dec 2026 08:40"),
+        note_a("500003", "1 Dec 2026 09:00"),
+        note_b("500004", "1 Dec 2026 09:10"),
+    ]
+
+    assert ids(rows) == []
+    assert sent_twice(rows) == ["500003"]
+
+
+@pytest.mark.parametrize(
+    ("old_a", "old_b", "twice"),
+    [
+        ("1 Dec 2026 07:00", "1 Dec 2026 09:00", True),  # 2:00 exactly pairs
+        ("1 Dec 2026 07:00", "1 Dec 2026 09:01", False),  # 2:01 never pairs
+        ("1 Dec 2026 09:00", "1 Dec 2026 07:00", True),  # the request first
+        ("1 Dec 2026 09:01", "1 Dec 2026 07:00", False),
+    ],
+)
+def test_only_older_copies_that_can_pair_make_a_job_sent_twice(old_a, old_b, twice):
+    rows = [
+        note_a("500001", old_a),
+        note_b("500002", old_b),
+        note_a("500003", "1 Dec 2026 09:30"),
+        note_b("500004", "1 Dec 2026 09:40"),
+    ]
+
+    assert sent_twice(rows) == (["500003"] if twice else [])
+    assert ids(rows) == ([] if twice else [("500003", "500004")])
+
+
+def test_any_two_older_copies_that_can_pair_count_not_only_the_latest_of_them():
+    # 500005, the latest older PO copy, is too far from 500002; were a person
+    # to clear it, 500001 and 500002 would be the next run's job.
+    rows = [
+        note_a("500001", "1 Dec 2026 06:00"),
+        note_b("500002", "1 Dec 2026 06:10"),
+        note_a("500005", "1 Dec 2026 09:00"),
+        note_a("500003", "1 Dec 2026 09:30"),
+        note_b("500004", "1 Dec 2026 09:40"),
+    ]
+
+    assert sent_twice(rows) == ["500003"]
+
+
+def test_an_older_copy_a_person_holds_still_counts():
+    # Given back, it would pair again.
+    rows = [
+        note_a("500001", "1 Dec 2026 08:30"),
+        note_b("500002", "1 Dec 2026 08:40", assignee="Jane"),
+        note_a("500003", "1 Dec 2026 09:00"),
+        note_b("500004", "1 Dec 2026 09:10"),
+    ]
+
+    assert ids(rows) == []
+    assert sent_twice(rows) == ["500003"]
 
 
 @pytest.mark.parametrize("note_id", ["500002", "not-a-number"])
