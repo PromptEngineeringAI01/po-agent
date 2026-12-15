@@ -688,8 +688,22 @@ expect = { result = "skip", reason = "DUPLICATE_TASK" }
 id = "task-for-another-po"
 base = "p2"
 covers = ["task-other-po"]
-# The task table shows no PO number: any non-Cancelled one counts (MVP strict).
+# Its PO Number was not read on its detail: it counts (decisions, 15 Dec 2026).
 lookup = { tasks = [{ task_no = "tsk_200002", status = "Completed" }] }
+expect = { result = "skip", reason = "DUPLICATE_TASK" }
+
+[[case]]
+id = "task-read-with-another-po"
+base = "p1"
+covers = ["task-other-po-read"]
+lookup = { tasks = [{ task_no = "tsk_200001", status = "Cancelled" }, { task_no = "tsk_200002", status = "Completed" }], task_pos = [{ task_no = "tsk_200002", po_number = "2600001B/049" }] }
+expect = { result = "proceed", pln = "pln_10001", po_number = "2600001B/048", existing_task_nos = ["tsk_200001", "tsk_200002"], other_po_task_nos = ["tsk_200002"] }
+
+[[case]]
+id = "task-read-with-this-po"
+base = "p1"
+covers = ["task-same-po-read"]
+lookup = { tasks = [{ task_no = "tsk_200002", status = "Completed" }], task_pos = [{ task_no = "tsk_200002", po_number = "2600001B/048" }] }
 expect = { result = "skip", reason = "DUPLICATE_TASK" }
 
 [[case]]

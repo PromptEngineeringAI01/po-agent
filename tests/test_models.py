@@ -22,6 +22,7 @@ from po_agent.core.models import (
     SearchRow,
     Skip,
     SkipReason,
+    TaskPo,
 )
 
 BODY = "Please find attached Purchase Order / Quotation file 2600001B_048_1.pdf"
@@ -168,6 +169,15 @@ def test_lookup_with_no_rows_has_no_project() -> None:
     assert (lookup.project_internal_no, lookup.address, lookup.tasks) == ("", "", ())
 
 
+def test_a_task_s_po_is_never_blank_and_is_left_out_when_not_read() -> None:
+    # decisions, 15 Dec 2026: a task with no TaskPo was not read.
+    assert MySysLookup(search_rows=(), more_pages=False).task_pos == ()
+    with pytest.raises(ValidationError):
+        TaskPo(task_no="tsk_200001", po_number="")
+    with pytest.raises(ValidationError):
+        TaskPo(task_no="200001", po_number="2600001B/048")
+
+
 # --- Proceed: frozen, every value checked ---
 
 
@@ -202,6 +212,8 @@ def test_proceed_is_frozen() -> None:
         {"creator": ""},
         {"pdf_bytes": b""},
         {"existing_task_nos": ("200001",)},
+        # A task read with another PO is one of the project's (W1's recheck).
+        {"other_po_task_nos": ("tsk_200009",)},
         {"extra": "value"},
     ],
 )

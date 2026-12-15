@@ -117,11 +117,12 @@ class FakeMySys:
     # The task names each project lookup was asked to settle on and read
     # with their Variations (Agent 3's peek, task 10.9); () for B1 and Summit.
     targets: list = field(default_factory=list)
-    # The Client Internal Nos. of the projects the fake Submit added a
-    # Compaction Test task to: a later lookup of that project lists it, as
-    # the real Tasks table does (screen-map row 10), so a second Note for the
-    # same project in one run reads the first one's task.
-    booked_projects: set[str] = field(default_factory=set)
+    # Client Internal No. -> the Compaction Test tasks the fake Submit added
+    # to that project, each with its PO Number: a later lookup of the project
+    # lists them, as the real Tasks table and task detail do (screen-map rows
+    # 10, 19), so a second Note for the same project reads the first one's.
+    booked: dict[str, list[tuple[str, str]]] = field(default_factory=dict)
+    filled_po: str = ""  # the PO Number last typed into Create New Task
     calls: list[str] = field(default_factory=list)
     downloads: list[Path | None] = field(default_factory=list)
     reads: int = 0
@@ -408,20 +409,30 @@ class FakeMySys:
             "open_project",
         )
         lookup = self.notes[note_id].lookup
-        if internal_no not in self.booked_projects:
+        booked = self.booked.get(internal_no, [])
+        if not booked:
             return lookup
-        added = ProjectTask(
-            task_no=self.task_no,
-            name=COMPACTION_TEST,
-            status="On Hold",
-            task_creator="Fake Creator",
+        added = tuple(
+            ProjectTask(
+                task_no=task_no,
+                name=COMPACTION_TEST,
+                status="On Hold",
+                task_creator="Fake Creator",
+            )
+            for task_no, _ in booked
         )
         return MySysLookup(
             search_rows=lookup.search_rows,
             more_pages=lookup.more_pages,
             project_internal_no=lookup.project_internal_no,
             address=lookup.address,
-            project_tasks=(*lookup.project_tasks, added),
+            project_tasks=(*lookup.project_tasks, *added),
+            # Each live task's PO Number, read on its detail (row 19). Plain
+            # values: the shared model checks them.
+            task_pos=(
+                *lookup.task_pos,
+                *({"task_no": n, "po_number": po} for n, po in booked),
+            ),
         )
 
     def return_note(self, guard, window, agent, pool, log, note_id):
@@ -496,6 +507,7 @@ class FakeMySys:
         self, guard, form, po_number, body, file_name, data, *, creator, filed_as=None
     ):
         self._step("fill")  # Compaction Test ticked and filled (screen-map row 09)
+        self.filled_po = po_number
         self.creators.append(("fill", creator))
         self.document_names.append(("fill", filed_as))
         # The option is read before anything is selected: exactly one
@@ -511,12 +523,17 @@ class FakeMySys:
     def submit_task(self, guard, form):
         self._step("submit")  # the write (screen-map row 08)
         guard.history.append(("submit_task", "done"))
+        # From the click on the task exists, whatever stops the run after it.
+        tasks = self.booked.setdefault(self.notes[self.current].internal_no, [])
+        number = int(self.task_no.removeprefix("tsk_")) + len(tasks)
+        tasks.append((f"tsk_{number}", self.filled_po))
 
     def new_task_after_submit(self, form, project, before):
         # One new Compaction Test task on the project (screen-map row 10).
         self._step("new_task")
-        self.booked_projects.add(self.notes[self.current].internal_no)
-        return self.task_no
+        task_no, _ = self.booked[self.notes[self.current].internal_no][-1]
+        assert task_no not in before  # step 10's numbers, older tasks' too
+        return task_no
 
     def check_new_task_row(self, project, task_no, agent, *, creator):
         self._step("task_row")  # the new task's details row (screen-map row 10)

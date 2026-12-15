@@ -27,6 +27,7 @@ from po_agent.core.models import (
     SearchRow,
     Skip,
     SkipReason,
+    TaskPo,
 )
 from po_agent.summit.decision import decide
 from po_agent.summit.models import SummitProceed
@@ -102,6 +103,7 @@ def lookup_of(case: dict[str, Any]) -> MySysLookup:
             ProjectTask(**task)
             for task in case.get("project_tasks", base["project_tasks"])
         ),
+        task_pos=tuple(TaskPo(**shown) for shown in case.get("task_pos", ())),
     )
 
 
@@ -141,6 +143,7 @@ def test_summit_decide_case(case: dict[str, Any]) -> None:
     assert result.internal_no == case["expect_po"].split("/")[0]
     assert result.creator == case["expect_creator"]
     assert result.existing_task_nos == tuple(case.get("expect_task_nos", []))
+    assert result.other_po_task_nos == tuple(case.get("expect_other_po_nos", []))
     assert result.project_creator == (
         case["expect_creator"] if case.get("expect_project_creator") else None
     )

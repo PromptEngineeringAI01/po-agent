@@ -45,6 +45,7 @@ from fakes.mysys import (
     SUMMIT_AGENT,
     SUMMIT_MAILBOX,
     SUMMIT_SENDER,
+    UNASSIGNED,
     FakeMySys,
     install,
     summit_lookup,
@@ -1089,6 +1090,83 @@ def test_a_second_note_for_a_project_booked_in_the_same_run_is_a_duplicate(
     assert summary_of(lines)["booked"] == 1
     assert [c for c in fake.calls if c.startswith("submit")] == ["submit 462002"]
     assert fake.notes["462001"].assignee != AGENT  # never taken
+
+
+# Two or three compaction tasks under one PLN (decisions, 15 Dec 2026).
+
+
+def submits(fake: FakeMySys) -> list[str]:
+    return [c for c in fake.calls if c.startswith("submit")]
+
+
+def test_two_compaction_pos_for_one_project_are_both_booked_in_one_run(
+    env, capsys, tmp_path
+):
+    second = "123456/020/02"
+    fake = fake_mysys(
+        env, tmp_path, {"462002": summit_note(second), "462001": summit_note()}
+    )
+    fake.rows = (
+        summit_row("462002", title=summit_titled(second)),
+        summit_row("462001", title=summit_titled()),
+    )
+    capped(tmp_path, 2)
+
+    code, lines = run_summit(env, capsys, AT_1000_PERTH)
+
+    assert code == 0
+    assert [
+        (n["note_id"], n["outcome"], n["po_number"], n["pln"], n["task_id"])
+        for n in notes_of(lines)
+    ] == [
+        ("462002", "booked", second, "pln_20001", "tsk_200002"),
+        ("462001", "booked", "123456/020/01", "pln_20001", "tsk_200003"),
+    ]
+    assert alerts_of(lines) == []
+    # Each task carries its own PO.
+    assert fake.booked == {
+        "123456": [("tsk_200002", second), ("tsk_200003", "123456/020/01")]
+    }
+
+
+def test_the_same_po_sent_again_after_its_booking_is_a_duplicate_in_a_later_run(
+    env, capsys, tmp_path
+):
+    fake = fake_mysys(env, tmp_path, {"462001": summit_note()})
+    run_summit(env, capsys, AT_1000_PERTH)
+    assert submits(fake) == ["submit 462001"]
+    # The next run: the booked Note left the pool; a fresh copy came in.
+    fake.notes["462005"] = summit_note()
+    fake.rows = (summit_row("462005", title=summit_titled()),)
+
+    code, lines = run_summit(env, capsys, AT_1000_PERTH)
+
+    assert code == 0
+    assert [(n["note_id"], n["outcome"], n["reason"]) for n in notes_of(lines)] == [
+        ("462005", "untouched", "DUPLICATE_TASK")
+    ]
+    assert submits(fake) == ["submit 462001"]
+
+
+@pytest.mark.parametrize("stop", ["new_task", "detail", "open_hold", "link", "solved"])
+def test_a_note_stopped_after_submit_is_never_booked_again(stop, env, capsys, tmp_path):
+    # The task exists with its PO Number once Submit is pressed; a person
+    # gives the Note back, unlinked, and the next run reads the task.
+    note = summit_note(fail_at=stop)
+    fake = fake_mysys(env, tmp_path, {"462001": note})
+    code, lines = run_summit(env, capsys, AT_1000_PERTH)
+    assert code == 1
+    assert [kind for kind, _ in alerts_of(lines)] == ["PARTIAL_WRITE"]
+    note.fail_at = None
+    note.assignee = UNASSIGNED
+
+    code, lines = run_summit(env, capsys, AT_1000_PERTH)
+
+    assert code == 0
+    assert [(n["outcome"], n["reason"]) for n in notes_of(lines)] == [
+        ("untouched", "DUPLICATE_TASK")
+    ]
+    assert submits(fake) == ["submit 462001"]
 
 
 @pytest.mark.parametrize("original", [STAFF, POOL])
