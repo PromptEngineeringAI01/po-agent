@@ -90,7 +90,7 @@ System Settings → General → Software Update → **Automatic updates** (ⓘ):
 - **Check for updates**: on. **Download new updates when available**: on.
 - **Install macOS updates**: off. **Install application updates from the App Store**: off. **Install Security Responses and system files**: off.
 
-Nothing installs by itself, so nothing restarts the Mac during run hours. Joey (or the backup admin) installs updates **after 18:15 on a weekday (Agent 3's 17:50 run can go on past 18:00) or at the weekend**, at least monthly and within 7 days of a security update, then logs the admin account **out**, unlocks as `poagent`, locks the screen and checks the next run (section 10). After an update, check the settings above are still off.
+Nothing installs by itself, so nothing restarts the Mac during run hours. Joey (or the backup admin) installs updates **after 18:15 on a weekday (Agent 3's 17:50 run can go on past 18:00; first check `pgrep -fl macmini-run.sh` prints nothing) or at the weekend**, at least monthly and within 7 days of a security update, then logs the admin account **out**, unlocks as `poagent`, locks the screen and checks the next run (section 10). After an update, check the settings above are still off.
 
 ## 6. Software for the agent
 
@@ -229,11 +229,16 @@ pgrep -fl macmini-run.sh
 git -C ~/po-agent fetch --force --prune --prune-tags origin
 mkdir -p /tmp/po-agent-plists && git -C ~/po-agent show origin/main:scripts/au.com.prompteng.po-agent.summit_variation.plist > /tmp/po-agent-plists/au.com.prompteng.po-agent.summit_variation.plist
 plutil -lint /tmp/po-agent-plists/au.com.prompteng.po-agent.summit_variation.plist && grep -c '<integer>50</integer>' /tmp/po-agent-plists/au.com.prompteng.po-agent.summit_variation.plist
+```
+
+Go on only when `pgrep` printed nothing and the last line said `OK` and `5` (one 17:50 start per weekday); else stop, nothing has changed. Then:
+
+```bash
 launchctl bootout gui/$(id -u)/au.com.prompteng.po-agent.summit_variation; cp /tmp/po-agent-plists/au.com.prompteng.po-agent.summit_variation.plist ~/Library/LaunchAgents/ && launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/au.com.prompteng.po-agent.summit_variation.plist
 launchctl print gui/$(id -u)/au.com.prompteng.po-agent.summit_variation | grep -m1 'state = '; plutil -p ~/Library/LaunchAgents/au.com.prompteng.po-agent.summit_variation.plist | grep -c '"Minute" => 50'
 ```
 
-Healthy: `pgrep` prints nothing; the `plutil -lint` line says `OK` and `5` (one 17:50 start per weekday) before anything is unloaded, else stop there; the last line prints a `state = ` line (the job is loaded) and `5`.
+Healthy: a `state = ` line (the job is loaded) and `5`. Loaded after 17:50: that day the status command shows `missed: 17:50`, expected.
 
 **Run now** (the scheduled `run` mode, immediately): `launchctl kickstart gui/$(id -u)/au.com.prompteng.po-agent`
 
