@@ -231,15 +231,40 @@ def test_startup(adv, tmp_path, capsys):
     assert run(adv, ["startup"], tmp_path, runner=fake) == 0
     out = capsys.readouterr().out
     lines = out.splitlines()
-    # The workflow block comes first, on its own, outside the 40-line cap.
-    assert lines[: len(adv.WORKFLOW)] == list(adv.WORKFLOW)
-    assert len(lines) <= 40 + len(adv.WORKFLOW)
+    # Then the workflow block, on its own, outside the 40-line cap.
+    assert lines[2 : 2 + len(adv.WORKFLOW)] == list(adv.WORKFLOW)
+    assert len(lines) <= 2 + len(adv.WORKFLOW) + 40
     assert "- **Next:** (1) one" in lines
     assert "- line 3" in lines and "- line 7" in lines and "- line 2" not in lines
     assert "#290 0123456789ab feat: advisor script" in lines
     assert "open alerts: 3 (b1 MORE_PAGES 2, summit HOLD_LOST 1)" in lines
     issue_calls = [c for c in fake.calls if "issue" in c]
     assert all("open" in c for c in issue_calls)
+
+
+def test_startup_opens_with_the_detach_steps(adv, tmp_path, capsys):
+    # A session started from another is archived with it, so each new advisor
+    # is detached to top level; forgotten 8 times (decisions, 15 Dec 2026,
+    # detach the new advisor). A long state can't push the lines out.
+    state = "".join(f"- **Item {i}:** x\n" for i in range(100))
+    (tmp_path / "state.md").write_text(state, encoding="utf-8")
+    run(adv, ["startup"], tmp_path, runner=Fake([(("gh",), (0, "[]"))]))
+    now, handover, after = capsys.readouterr().out.splitlines()[:3]
+    assert now.startswith("DO FIRST")
+    for part in (
+        'mcp__ccd_session_mgmt__get_session "self"',
+        "parentSessionId",
+        "detached is false",
+        'mcp__ccd_session_mgmt__detach_session "self"',
+        "don't pin",
+        "not checked by this script",
+    ):
+        assert part in now
+    assert handover.startswith("HANDING OVER")
+    steps = ("start_session", "detach_session", "same turn", "report to Joey")
+    at = [handover.index(step) for step in steps]
+    assert at == sorted(at)
+    assert after.startswith("== workflow")
 
 
 def test_startup_names_the_workflow_skills(adv):
