@@ -256,6 +256,83 @@ def test_one_note_line_per_note_and_nothing_booked(mysys, capsys):
     assert not folder.exists()
 
 
+@pytest.mark.parametrize("command", [decide_only, lambda: book_run()])
+def test_a_note_whose_project_is_missing_is_never_opened_or_taken(
+    mysys, capsys, command
+):
+    # Decisions, 15 Dec 2026, project check before the take: one project
+    # search, then the next Note. Nothing is assigned, so nothing is returned.
+    fake = mysys(
+        {
+            "300002": FakeNote("2600002B", projects=0),
+            "300001": FakeNote("2600001B"),
+        }
+    )
+
+    assert command() == 0
+
+    lines = output(capsys)
+    assert "find_project 2600002B" in fake.calls
+    assert not [c for c in fake.calls if c.endswith(" 300002")]
+    missing, found = notes_of(lines)
+    assert missing == {
+        "note_id": "300002",
+        "outcome": "skipped",
+        "reason": "PROJECT_NOT_FOUND",
+        "po_number": "2600002B/048",
+        "pln": None,
+        "field": None,
+        "task_id": None,
+        "tokens_in": 0,
+        "tokens_out": 0,
+        "cost_aud": 0.0,
+    }
+    # The Note with a project still goes through every check after the take.
+    assert found["pln"] == "pln_10001"
+    assert calls_for(fake, "300001")[:8] == [
+        "find_again",
+        "assignee",
+        "take",
+        "2a",
+        "names",
+        "download",
+        "body",
+        "lookup",
+    ]
+    assert alerts_of(lines) == []
+
+
+def test_only_a_missing_project_skips_early_an_ambiguous_one_is_taken(mysys, capsys):
+    # Unclear is not "not found": the Note goes through the flow after the
+    # take, whose own project read decides.
+    fake = mysys({"300001": FakeNote("2600001B", projects=2)})
+
+    assert decide_only() == 0
+
+    assert fake.notes["300001"].taken == 1
+    assert "lookup 300001" in fake.calls
+    (note,) = notes_of(output(capsys))
+    assert note["reason"] == "DECIDE_ONLY"  # what that read found
+
+
+def test_a_project_check_that_fails_stops_the_run_with_no_note_taken(mysys, capsys):
+    fake = mysys(
+        {
+            "300002": FakeNote("2600002B", fail_at="find_project"),
+            "300001": FakeNote("2600001B"),
+        }
+    )
+
+    assert book_run() == 1
+
+    lines = output(capsys)
+    ((kind, alert),) = alerts_of(lines)
+    assert (kind, alert["note_id"]) == ("UNEXPECTED_SCREEN", "300002")
+    assert "not returned" not in alert["detail"]
+    assert all(v.taken == 0 and v.assignee == POOL for v in fake.notes.values())
+    assert fake.calls.count("open_browser") == 1
+
+
 def test_a_note_a_person_holds_is_never_taken(mysys, capsys):
     fake = mysys({"300001": FakeNote("2600001B", assignee=PERSON)})
 

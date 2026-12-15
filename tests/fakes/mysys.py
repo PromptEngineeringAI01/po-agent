@@ -59,6 +59,9 @@ class FakeNote:
     linked: bool = False
     names: tuple[str, ...] = (FILE,)
     lookup: MySysLookup = CLEAN.lookup
+    # How many projects B1's check before the take finds for this Note's
+    # internal number (decisions, 15 Dec 2026, project check before the take).
+    projects: int = 1
     body: str = CLEAN.note.body  # what the body read returns
     pdf: bytes = PDF  # the one PDF's bytes, when it downloads
     fail_at: str | None = None  # a call name that raises `fail_with`
@@ -378,6 +381,30 @@ class FakeMySys:
         self._call("body", note_id)
         self.body_rules.append((note_id, body))
         return note.body
+
+    def find_project(
+        self, guard, page, base_url, username, password, internal_no, rule
+    ):
+        # The Projects search alone, no Note named and no project opened
+        # (screen-map row 06): a missing number shows "No record found.".
+        note = next(n for n in self.notes.values() if n.internal_no == internal_no)
+        self.calls.append(f"find_project {internal_no}")
+        self._acted(
+            guard,
+            "open_project_tab",
+            "open_projects_subtab",
+            "search_project",
+            "submit_project_search",
+        )
+        if note.fail_at == "find_project":
+            raise note.fail_with("fake failure")
+        found = tuple(
+            SearchRow(
+                pln=f"pln_{10001 + i}", client_ref_no=internal_no, company="B1 Homes"
+            )
+            for i in range(note.projects)
+        )
+        return rule.match(found, False, internal_no)
 
     def project_lookup(
         self,
@@ -781,6 +808,7 @@ DRIVER_NAMES = (
     "note_downloads",
     "download_pdf",
     "note_body",
+    "find_project",
     "project_lookup",
     "return_note",
 )

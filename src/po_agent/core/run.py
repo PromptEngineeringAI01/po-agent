@@ -7,7 +7,8 @@ the same run. Output is counts, skip reasons and identifiers only
 (core/output.py).
 
 Decide-only, for each eligible Note, up to max_notes_per_run, newest first
-by Note ID (B1: the older ones take turns, `controls.run_order`): find it
+by Note ID (B1: the older ones take turns, `controls.run_order`): search its
+project, and skip it untaken when there is none; else find it
 ("Finding a Note again": reload, All Pools, the exact ID) -> its Assignee is
 the pool, else NOTE_TAKEN and it is left alone -> take it -> step 2a ->
 attachments -> download -> decide -> back to the pool -> one NOTE
@@ -646,11 +647,23 @@ def _one_note(
     profile: ClientProfile | None = None,
 ) -> output.Note:
     """One Note, as the run's agent for the run's client (`profile`, None
-    for B1)."""
+    for B1). Its project is searched first: missing, the Note is skipped
+    without being opened or taken (decisions, 15 Dec 2026, project check
+    before the take). Any other answer goes on to the take, and `_decide`
+    searches again."""
     agent = account(config, profile).agent
     note_id = progress.note_id = note.note_id
     progress.held = {}
     po_number = client.po_number(note)
+    project = driver.find_project(
+        guard, page, *login, note.internal_no, client.project_rule()
+    )
+    if isinstance(project, Skip) and project.reason is SkipReason.PROJECT_NOT_FOUND:
+        reason = project.reason.value
+        log.event("skip", note_id=note_id, step="decide", ok=True, reason=reason)
+        return output.Note(
+            note_id=note_id, outcome="skipped", reason=reason, po_number=po_number
+        )
     window = driver.find_note_again(guard, page, *login, note_id)
     assignee = progress.original = driver.read_assignee(window)
     in_pool = assignee == config.pool_name
