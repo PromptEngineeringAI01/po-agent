@@ -1486,6 +1486,33 @@ def test_a_stop_between_a_copy_s_take_and_its_link_gives_it_back(
     assert (summary["booked"], summary["partial"]) == (1, 0)
 
 
+@pytest.mark.parametrize(
+    ("fail_at", "step", "left_with"),
+    [("find_again#3", None, UNASSIGNED), ("link", "V6", VARIATION_AGENT)],
+)
+def test_a_guard_refusal_on_a_copy_gives_it_back_only_before_its_link(
+    fail_at, step, left_with, env, capsys, tmp_path
+):
+    # Kept for nothing, the copy would stop every later Agent 3 run.
+    fake = job_sent_again(env, tmp_path, **SENT_TWICE)
+    fake.notes[NOTE_B2] = variation_note_b(fail_at=fail_at, fail_with=GuardRefusal)
+
+    code, lines = run_cli(capsys, BOOK)
+
+    assert code == 1
+    assert notes_of(lines) == [booked_line("tsk_400001")]
+    kind, alert = alert_of(lines)
+    assert (kind, alert["note_id"], alert.get("step")) == (
+        "GUARD_REFUSAL",
+        NOTE_B2,
+        step,
+    )
+    assert fake.notes[NOTE_B2].assignee == left_with
+    assert fake.notes[NOTE_A2].assignee == UNASSIGNED
+    summary = json.loads(lines[-1].removeprefix("RUN_SUMMARY "))
+    assert (summary["booked"], summary["partial"]) == (1, 1 if step else 0)
+
+
 def test_the_kill_switch_leaves_the_older_copies_untouched(env, capsys, tmp_path):
     fake = job_sent_again(env, tmp_path, **SENT_TWICE)
     fake.notes[NOTE_B2] = variation_note_b(kill_at="body")
