@@ -1406,6 +1406,86 @@ def test_an_older_copy_whose_solve_fails_stays_with_agent_3_at_v6(
     assert (summary["booked"], summary["partial"]) == (1, 1)
 
 
+def test_copies_that_may_be_another_po_s_are_never_opened(env, capsys, tmp_path):
+    # 2 hours 30 before the latest PO Note: no PO Note to tell it by.
+    fake = job_sent_again(
+        env, tmp_path, sent="1 Dec 2026 08:00", requested="1 Dec 2026 06:30"
+    )
+    fake.rows = fake.rows[1:]  # the older request alone
+
+    code, lines = run_cli(capsys, BOOK)
+
+    assert code == 0
+    assert notes_of(lines) == [booked_line("tsk_400001")]
+    assert solved_copies(lines) == []
+    assert not [c for c in fake.calls if c.endswith(f" {NOTE_B2}")]
+
+
+def test_attachments_with_no_readable_name_are_not_the_same(env, capsys, tmp_path):
+    fake = job_sent_again(env, tmp_path, **SENT_TWICE)
+    for note_id in (NOTE_B, NOTE_B2):
+        fake.notes[note_id] = variation_note_b(names=("",))
+
+    _, lines = run_cli(capsys, BOOK)
+
+    assert [n["reason"] for n in notes_of(lines)] == [None, "OTHER_REQUEST"]
+    assert solved_copies(lines) == []
+
+
+@pytest.mark.parametrize(
+    ("late_from", "solved"),
+    [(f"solved {NOTE_A}", []), (f"solved {NOTE_B2}", [NOTE_B2])],
+)
+def test_after_the_12_minutes_no_older_copy_is_taken(
+    late_from, solved, env, capsys, tmp_path
+):
+    # The wrapper's 20-minute kill would leave one half done, unnamed.
+    fake = job_sent_again(env, tmp_path, **SENT_TWICE)
+
+    def now():
+        late = late_from in fake.calls
+        return MONDAY_10_PERTH + timedelta(minutes=12 if late else 0)
+
+    env.setattr(controls, "now", now)
+
+    code, lines = run_cli(capsys, BOOK)
+
+    assert code == 0
+    assert notes_of(lines) == [booked_line("tsk_400001")]
+    assert solved_copies(lines) == [solved_line(note_id) for note_id in solved]
+    assert fake.notes[NOTE_A2].assignee == UNASSIGNED
+
+
+@pytest.mark.parametrize(
+    ("stop", "code"),
+    [({"kill_at": "2a#3"}, 0), ({"fail_at": "find_again#3"}, 1)],
+)
+def test_a_stop_between_a_copy_s_take_and_its_link_gives_it_back(
+    stop, code, env, capsys, tmp_path
+):
+    fake = job_sent_again(env, tmp_path, **SENT_TWICE)
+    fake.notes[NOTE_B2] = variation_note_b(**stop)
+
+    exit_code, lines = run_cli(capsys, BOOK)
+
+    assert exit_code == code
+    assert notes_of(lines) == [booked_line("tsk_400001")]
+    assert [c for c in fake.calls if c.startswith("return")] == [f"return {NOTE_B2}"]
+    assert fake.notes[NOTE_B2].assignee == UNASSIGNED
+    assert f"link {NOTE_B2}" not in fake.calls
+    if code:
+        kind, alert = alert_of(lines)
+        assert (kind, alert["note_id"], alert["step"]) == (
+            "UNEXPECTED_SCREEN",
+            NOTE_B2,
+            "V6",
+        )
+    else:
+        assert "INFO  kill switch on: run stopped" in lines
+    summary = json.loads(lines[-1].removeprefix("RUN_SUMMARY "))
+    assert (summary["booked"], summary["partial"]) == (1, 0)
+
+
 def test_the_kill_switch_leaves_the_older_copies_untouched(env, capsys, tmp_path):
     fake = job_sent_again(env, tmp_path, **SENT_TWICE)
     fake.notes[NOTE_B2] = variation_note_b(kill_at="body")
