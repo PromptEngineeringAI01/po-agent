@@ -108,6 +108,16 @@ SCENARIOS: dict[str, tuple[tuple[str, str], ...]] = {
             "tests/test_summit_variation_run.py::"
             "test_a_variation_owner_not_as_expected_alerts_and_the_job_still_finishes",
         ),
+        (
+            "older-copies-solved",
+            "tests/test_summit_variation_run.py::"
+            "test_a_job_sent_twice_is_booked_once_and_its_older_copies_linked_and_solved",
+        ),
+        (
+            "older-copy-stop-v6",
+            "tests/test_summit_variation_run.py::"
+            "test_an_older_copy_whose_solve_fails_stays_with_agent_3_at_v6",
+        ),
     ),
 }
 
