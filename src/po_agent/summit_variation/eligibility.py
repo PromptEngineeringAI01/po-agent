@@ -206,9 +206,12 @@ def _only_copies(
     po_copies: Sequence[NotePoolRow], requests: Sequence[NotePoolRow]
 ) -> bool:
     """Every listed Note of the client ref is a copy of one PO Note or one
-    request, and every request has a PO Note within the window. A request
-    never says which PO it is for, so with another PO listed, or perhaps
-    still to come, an older one may be that PO's: ignored, never Solved."""
+    request, every request has a PO Note within the window, and there are at
+    least as many PO Notes as requests. A request never says which PO it is
+    for, so with another PO listed, or perhaps still to come, an older one
+    may be that PO's: ignored, never Solved."""
+    if len(po_copies) < len(requests):
+        return False
     if len({_same_po(a) for a in po_copies}) != 1:
         return False
     if len({_same_request(b) for b in requests}) != 1:
