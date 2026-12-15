@@ -94,7 +94,7 @@ grep <run_id> ~/Library/Logs/po-agent/trace/$(date +%F).jsonl
 
 ## Agent 3, Summit variations
 
-- **Runs:** :05, 07:05 to 17:05 Perth, weekdays, the first run of each hour (:50 before Joey's reload). Job `au.com.prompteng.po-agent.summit_variation`. One job per run (cap 1).
+- **Runs:** :05, 07:05 to 17:05 Perth, weekdays, the first run of each hour (:50 before Joey's reload). Job `au.com.prompteng.po-agent.summit_variation`. Every eligible job per run; no new job after 12 minutes (the rest wait for the next hour).
 - **Nothing to book (healthy), among its lines:** `INFO  logged in`, `INFO  note pool filters set`, `INFO  note pool read: <rows> rows, 0 eligible`, `POOL {"note_ids": [...]}` (the ids of the rows it read; ids only), `RUN_SUMMARY {... "client": "summit_variation", ... "booked": 0, ... "exit_code": 0}`. No hold re-check line: Agent 3 doesn't have one.
 - **Booked (healthy):** one `NOTE` on Note A's id, `"outcome": "booked"`, `task_id` the new Variation (two joined by `/` for a re-certification with a site report); `RUN_SUMMARY` `"booked": 1, "partial": 0, "exit_code": 0`. No `"name": "booked"` trace event (Agent 3 has no hold re-check); in the trace its Variation steps carry an empty `step` (`null`), so read the `name`s and outcomes.
 - **Untouched (healthy):** `NOTE {... "outcome": "untouched", "reason": "<REASON>"}` on Note A's id (`NOTE_TAKEN`, `NOT_RECERTIFICATION`, `TASK_NOT_FOUND`, `NO_REQUEST_BODY`, `OWNER_UNKNOWN`, ...): neither Note was taken; the admins book the Variation as before.
