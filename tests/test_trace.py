@@ -299,7 +299,8 @@ def test_superseded_notes_are_read_back_from_every_day_s_file(tmp_path):
     assert later.superseded() == {"500001", "500002"}
 
 
-def test_a_damaged_line_loses_only_itself(tmp_path):
+def test_marks_in_a_file_with_damaged_bytes_are_not_known(tmp_path):
+    # The damaged line could be a mark: never dropped silently.
     folder = tmp_path / "trace"
     the_trace = trace.Trace("20261102T020000Z-aaaa")
     the_trace.start(folder, date(2026, 11, 2))
@@ -307,7 +308,18 @@ def test_a_damaged_line_loses_only_itself(tmp_path):
     with open(folder / "2026-11-01.jsonl", "wb") as file:
         file.write(b'{"name":"superseded","note_id":"5000\xff\n')
 
-    assert the_trace.superseded() == {"500001"}
+    assert the_trace.superseded() is None
+    assert not the_trace.supersede(["500002"])
+
+
+def test_an_old_file_with_damaged_bytes_is_kept(tmp_path):
+    old = old_marks(tmp_path / "trace")
+    old.write_bytes(old.read_bytes().replace(b"500001", b"5000\xff1"))
+    later = trace.Trace("20261102T020000Z-bbbb")
+    later.start(tmp_path / "trace", date(2026, 11, 2))
+
+    assert old.exists()
+    assert later.superseded() is None
 
 
 def test_a_note_id_that_cannot_be_written_is_not_remembered(tmp_path):
