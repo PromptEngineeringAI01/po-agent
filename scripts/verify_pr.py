@@ -28,15 +28,17 @@ finding:
   and the rule audit's four (docs/rule-audit.md top 1-4; decisions, 11 Dec
   2026): a PR touching the guard, `scripts/guard_check.py`, `.claude/hooks/`,
   `.claude/settings*.json` or `.github/workflows/` (Joey merges it); a PR
-  that changes or deletes lines under `tests/` that are on main and adds no
-  `docs/decisions.md` lines; a PR touching a reader or address
-  rule with no `false PROCEED: 0` in its Testing section (or no body); a PR
-  touching `core/output.py`, the guard, `scripts/guard_check.py` or
-  `config/` that adds no `docs/decisions.md` lines; a skip or xfail marker
-  (or a deselect marker, `SkipTest`, `collect_ignore`) in an added line of
-  a test file, in a merge commit or one not starting `test:`, or in a
-  `test:` commit of a PR that adds no `docs/decisions.md` lines (decisions,
-  14 Dec 2026).
+  that changes an ask-first file, the hook's own `ASK_FILES`
+  (`.claude/hooks/protect_paths.py`), by whatever route (merged only on
+  Joey's OK; decisions, 15 Dec 2026); a PR that changes or deletes lines
+  under `tests/` that are on main and adds no `docs/decisions.md` lines; a PR
+  touching a reader or address rule with no `false PROCEED: 0` in its Testing
+  section (or no body); a PR touching `core/output.py`, the guard,
+  `scripts/guard_check.py` or `config/` that adds no `docs/decisions.md`
+  lines; a skip or xfail marker (or a deselect marker, `SkipTest`,
+  `collect_ignore`) in an added line of a test file, in a merge commit or
+  one not starting `test:`, or in a `test:` commit of a PR that adds no
+  `docs/decisions.md` lines (decisions, 14 Dec 2026).
 - WARN: `uv.lock` or `pyproject.toml` changed (the PR must say Joey approved
   the dependency); no PR body given.
 - REVIEW: a safety-sensitive file changed (the LLM reads its diff); a skip
@@ -49,9 +51,10 @@ and case-folded, also unquoted when git C-quoted it (decisions, 14 Dec
 2026); the dormant rule and risk.py's levels still match it as given.
 
 The last line is `verify_pr: <n> fail, <n> warn`; exit 1 on any FAIL, 2 when
-git or gh fails. The PR body comes from `gh pr view <n> --json body` with
-`--pr`, or from a file with `--body-file`. Standard library, git and gh,
-plus LIVE_HOST from po_agent.core.config and scripts/real_data.py.
+git or gh fails or the hook has no `ASK_FILES`. The PR body comes from
+`gh pr view <n> --json body` with `--pr`, or from a file with
+`--body-file`. Standard library, git and gh, plus LIVE_HOST from
+po_agent.core.config and scripts/real_data.py.
 
 The live host is never written here: it comes from LIVE_HOST in
 po_agent.core.config (CLAUDE.md Must never #3). The Anthropic key's variable
@@ -60,8 +63,10 @@ name is built from parts, so this file never holds it whole.
 
 import argparse
 import fnmatch
+import functools
 import posixpath
 import re
+import runpy
 import subprocess
 import sys
 from collections.abc import Iterable
@@ -346,6 +351,11 @@ DECISIONS = "docs/decisions.md"  # exact: a look-alike file is no entry
 JOEY_FILES = (GUARD, "scripts/guard_check.py")
 JOEY_PREFIXES = (".claude/hooks/", ".github/workflows/")
 JOEY_GLOBS = (".claude/settings*.json",)
+# The hooks ask Joey before Claude edits one of these, but they see only how it
+# is edited: a script run from Bash hides the path, so no prompt appears. Here
+# the PR's diff is the evidence. Read from the hook, the one list, which only
+# Joey changes (decisions, 15 Dec 2026).
+PROTECT_PATHS = Path(__file__).resolve().parents[1] / ".claude/hooks/protect_paths.py"
 SEAM_FILES = ("src/po_agent/b1/readers.py",)
 SEAM_GLOBS = ("src/po_agent/*/reader_rules.py", "src/po_agent/*/address.py")
 SEAM_LINE = "false PROCEED: 0"
@@ -386,6 +396,21 @@ def _matches(
 def joey_merges(path: str) -> bool:
     """Must never 9c: the guard, hooks and CI are Joey's to merge."""
     return _matches(path, JOEY_FILES, JOEY_PREFIXES, JOEY_GLOBS)
+
+
+@functools.cache
+def hook_ask_files(hook: Path = PROTECT_PATHS) -> tuple[str, ...]:
+    """The hook's `ASK_FILES`; a missing hook, or a missing or empty list,
+    stops the script (exit 2), since no file would be asked about."""
+    found = runpy.run_path(str(hook)).get("ASK_FILES")
+    if not found:
+        raise ToolError(f"no ASK_FILES in {hook.name}")
+    return tuple(sorted(found))
+
+
+def needs_joeys_ok(path: str) -> bool:
+    """SPEC Boundaries, Ask Joey first: a file the hooks ask about."""
+    return _matches(path, hook_ask_files())
 
 
 def needs_seam(path: str) -> bool:
@@ -501,11 +526,17 @@ def audit_findings(
     ref: str, paths: list[str], diff: str, body: str | None
 ) -> list[str]:
     """The rule audit's four FAILs, in its order, each naming the file;
-    after rule 2, the skip and xfail markers (decisions, 14 Dec 2026)."""
+    after rule 1, the ask-first files (decisions, 15 Dec 2026); after rule 2,
+    the skip and xfail markers (decisions, 14 Dec 2026)."""
     findings = [
         f"FAIL: Joey merges this PR (guard, hooks or CI): {path}"
         for path in paths
         if joey_merges(path)
+    ]
+    findings += [
+        f"FAIL: needs Joey's OK before the merge (ask-first file): {path}"
+        for path in paths
+        if needs_joeys_ok(path)
     ]
     decided = adds_decisions(diff)
     if not decided:

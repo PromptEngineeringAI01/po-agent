@@ -12,6 +12,7 @@ name is built from parts. The em dash is `chr(0x2014)`, never the character.
 import importlib.util
 import os
 import re
+import runpy
 import subprocess
 import sys
 from pathlib import Path
@@ -342,9 +343,11 @@ def test_live_host_in_its_files_and_the_test_host_pass(tmp_path):
         },
     )
     code, lines = run(repo, body("High"))
-    # Only the rule-audit FAIL a hook PR always gets (decisions, 11 Dec 2026).
+    # Only the FAILs a hook PR and an ask-first file always get (decisions,
+    # 11 and 15 Dec 2026).
     joey = "FAIL: Joey merges this PR (guard, hooks or CI): .claude/hooks/guard_bash.py"
-    assert (code, fails(lines)) == (1, [joey])
+    ask = "FAIL: needs Joey's OK before the merge (ask-first file): config/live.toml"
+    assert (code, fails(lines)) == (1, [joey, ask])
 
 
 def test_anthropic_key_name_outside_its_test_fails(tmp_path):
@@ -503,6 +506,10 @@ def test_safety_sensitive_files_are_flagged_for_review(tmp_path):
         "FAIL: Joey merges this PR (guard, hooks or CI): .github/workflows/check.yml",
         "FAIL: Joey merges this PR (guard, hooks or CI): scripts/guard_check.py",
         "FAIL: Joey merges this PR (guard, hooks or CI): src/po_agent/mysys/guard.py",
+        "FAIL: needs Joey's OK before the merge (ask-first file):"
+        " docs/macmini-setup.md",
+        "FAIL: needs Joey's OK before the merge (ask-first file):"
+        " scripts/macmini-run.sh",
         "FAIL: readers or address rules changed, but Testing shows no"
         " 'false PROCEED: 0' (uv run pytest tests/seam1 -s):"
         " src/po_agent/b1/address.py",
@@ -731,6 +738,82 @@ def test_a_guard_hook_or_ci_pr_fails_as_joeys_to_merge(tmp_path):
     code, lines = run(repo, body("High"))
     assert code == 1
     assert fails(lines) == [JOEY.format(path) for path in sorted(joeys)]
+
+
+# The ask-first files (decisions, 15 Dec 2026): the hooks see only how a file is
+# changed, so a Bash-run script got round their ask; the PR's diff shows that it
+# was changed. The one list is the hook's own ASK_FILES.
+
+ASK = "FAIL: needs Joey's OK before the merge (ask-first file): {}"
+
+
+def hook_ask_files() -> list[str]:
+    hook = ROOT / ".claude" / "hooks" / "protect_paths.py"
+    return sorted(runpy.run_path(str(hook))["ASK_FILES"])
+
+
+def test_every_file_the_hook_asks_about_needs_joeys_ok(tmp_path):
+    asked = hook_ask_files()
+    assert "docs/macmini-setup.md" in asked
+    repo = make_repo(tmp_path)
+    others = ("docs/macmini-setup.md.orig", "docs/old/macmini-setup.md", "docs/x.md")
+    files = {path: "x = 1\n" for path in (*asked, *others)}
+    commit(repo, "chore: x", {**files, **DECISION})
+    code, lines = run(repo, body("High"))
+    assert code == 1
+    assert fails(lines) == [ASK.format(path) for path in asked]
+
+
+def test_an_ask_first_file_edited_deleted_or_moved_needs_joeys_ok(tmp_path):
+    moved = "a long enough text for git to call it a rename\n" * 5
+    for name, change in {
+        "edited": {"docs/macmini-setup.md": moved + "one more line\n"},
+        "moved": {"docs/other.md": moved},
+        "deleted": {},
+    }.items():
+        (tmp_path / name).mkdir()
+        repo = make_repo(tmp_path / name, {"docs/macmini-setup.md": moved})
+        if name != "edited":
+            (repo / "docs/macmini-setup.md").unlink()
+        commit(repo, "docs: x", change)
+        code, lines = run(repo, body("Low"))
+        assert (code, fails(lines)) == (1, [ASK.format("docs/macmini-setup.md")]), name
+
+
+@pytest.mark.parametrize(
+    ("path", "asked"),
+    [
+        ("docs/macmini-setup.md", True),
+        ('"docs/macmini-setup.md"', True),  # git's C-quoting
+        ("Docs/MacMini-Setup.md", True),  # one file on the Mac Mini's disk
+        ("docs/specs/../macmini-setup.md", True),
+        ("docs/macmini-setup.md/../x.md", False),
+        ("docs/macmini-setup.md.orig", False),
+        ("x/docs/macmini-setup.md", False),
+    ],
+)
+def test_ask_first_paths_are_resolved_then_matched_whole(path, asked):
+    assert load_verify_pr().needs_joeys_ok(path) is asked
+
+
+@pytest.mark.parametrize("text", ["ASK_FILES = set()\n", "OTHER = {'docs/x.md'}\n"])
+def test_a_hook_with_no_ask_first_list_stops_the_script(tmp_path, text):
+    hook = tmp_path / "protect_paths.py"
+    hook.write_text(text, encoding="utf-8")
+    verify_pr = load_verify_pr()
+    with pytest.raises(verify_pr.ToolError, match="ASK_FILES"):
+        verify_pr.hook_ask_files(hook)
+
+
+def test_an_ask_first_file_that_came_from_main_needs_no_ok(tmp_path):
+    repo = make_repo(tmp_path, {"docs/macmini-setup.md": "old\n"})
+    commit(repo, "docs: x", {"docs/x.md": "x\n"})
+    git(repo, "switch", "-q", "main")
+    commit(repo, "docs: setup", {"docs/macmini-setup.md": "new\n"})
+    git(repo, "update-ref", "refs/remotes/origin/main", "HEAD")
+    git(repo, "switch", "-q", "feature")
+    git(repo, "merge", "-q", "--no-edit", "main")
+    assert run(repo, body("Low")) == (0, ["verify_pr: 0 fail, 0 warn"])
 
 
 # 2. A rewritten test needs its decisions entry (Must never 8).
