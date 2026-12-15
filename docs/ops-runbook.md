@@ -434,6 +434,7 @@ The username works the same way with `mysys_live_username`. For the test site, u
 - **`NOTE ... "outcome": "untouched", "reason": "DECIDE_ONLY"`**: a `decide-only` run would have booked this Note; nothing was taken.
 - **`NOTE ... "outcome": "untouched"` with another reason** (for example `COMPANY_UNKNOWN`, `DUPLICATE_TASK`): Agent 2 read the Note and decided not to book it; it never took it, so it is still where it was. The admins book it as before.
 - **Agent 3:** the same lines, one per job, on Note A's ID. `NOTE_TAKEN` means a person had Note A or Note B; with another reason (for example `NO_REQUEST_BODY`, `NOT_RECERTIFICATION`) neither Note was taken, and the admins book the Variation as before.
+- **Agent 3, `JOB_SENT_TWICE`:** Summit sent the PO Note and the request Note twice, so Agent 3 books neither pair; the line names the latest PO Note. First take the **older** PO Note and request Note out of the pool (Solved, or assigned to a person). The next run then books the newer pair by itself. Don't book the newer pair by hand and leave the older one in the pool: the next run would see only the older pair and could book it. If they are two different requests, book the older one by hand.
 
 ### 7.2's alert: no separate alert
 
