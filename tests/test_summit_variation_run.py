@@ -1157,6 +1157,7 @@ def test_two_copies_of_a_po_in_one_minute_are_booked_once_over_two_runs(
     assert code == 0
     assert notes_of(lines) == [{**booked_line("tsk_400001"), "note_id": higher}]
     assert writes(fake) == [f"take {NOTE_B}", f"take {higher}", f"take {lower}"]
+    assert solved_copies(lines) == [solved_line(lower)]
     assert fake.calls[-2:] == [f"gone {lower}", "closed"]
 
     fake.rows = (low_row,)
@@ -1206,30 +1207,31 @@ def superseded(tmp_path) -> list[str]:
     return sorted(e["note_id"] for e in events if e["name"] == "superseded")
 
 
-def copy_done(note_id: str, *, request: bool = False) -> list[str]:
-    """V6 on one older copy: read as still free, taken, Linked, Solved."""
-    return [
-        f"find_again {note_id}",
-        f"assignee {note_id}",
-        f"2a {note_id}",
-        *([f"body {note_id}"] if request else []),
-        f"take {note_id}",
-        f"2a {note_id}",
-        f"find_again {note_id}",
-        f"assignee {note_id}",
-        f"link {note_id}",
-        f"log_count {note_id}",
-        f"solved {note_id}",
-        f"solved_log {note_id}",
-        f"gone {note_id}",
-    ]
+def copy_read(note_id: str, *what: str) -> list[str]:
+    """V6's read of one older copy: still free, then what tells it apart."""
+    return [f"{step} {note_id}" for step in ("find_again", "assignee", "2a", *what)]
+
+
+def copy_done(note_id: str) -> list[str]:
+    """V6 on one older copy: still free, taken, Linked, Solved."""
+    steps = ("find_again", "assignee", "2a", "take", "2a", "find_again", "assignee")
+    solved = ("link", "log_count", "solved", "solved_log", "gone")
+    return [f"{step} {note_id}" for step in (*steps, *solved)]
+
+
+def solved_line(note_id: str) -> str:
+    return f'INFO  older copy linked and solved: {{"note_ids": ["{note_id}"]}}'
+
+
+def solved_copies(lines: list[str]) -> list[str]:
+    return [line for line in lines if line.startswith("INFO  older copy linked")]
 
 
 def test_a_job_sent_twice_is_booked_once_and_its_older_copies_linked_and_solved(
     env, capsys, tmp_path
 ):
     # Joey, 15 Dec 2026: "book the note with newer one", "the duplicated note
-    # can be linked to project and solved".
+    # can be linked to project and solved". Both are read and compared first.
     fake = job_sent_again(env, tmp_path, **SENT_TWICE)
 
     code, lines = run_cli(capsys, BOOK)
@@ -1238,8 +1240,13 @@ def test_a_job_sent_twice_is_booked_once_and_its_older_copies_linked_and_solved(
     assert code == 0
     assert notes_of(lines) == [booked_line("tsk_400001")]
     assert "INFO  older copies ignored from now on: 2" in lines
-    assert "INFO  older copies linked and solved: 2 of 2" in lines
-    done = [*copy_done(NOTE_B2, request=True), *copy_done(NOTE_A2)]
+    assert solved_copies(lines) == [solved_line(NOTE_B2), solved_line(NOTE_A2)]
+    done = [
+        *copy_read(NOTE_B2, "body", "names"),
+        *copy_read(NOTE_A2, "download"),
+        *copy_done(NOTE_B2),
+        *copy_done(NOTE_A2),
+    ]
     assert fake.calls[-len(done) - 1 :] == [*done, "closed"]
     assert len(fake.variation_forms) == 1
     assert fake.assigned_users == ["Benson Hui"]  # the latest request only
@@ -1259,7 +1266,7 @@ def test_an_older_copy_a_person_has_is_left_and_ignored_for_good(env, capsys, tm
 
     assert code == 0
     assert notes_of(lines) == [booked_line("tsk_400001")]
-    assert "INFO  older copies linked and solved: 0 of 2" in lines
+    assert solved_copies(lines) == []
     assert writes(fake) == [f"take {NOTE_B}", f"take {NOTE_A}"]
 
     for note_id in (NOTE_A2, NOTE_B2):  # given back
@@ -1283,39 +1290,48 @@ def test_an_older_copy_a_person_has_is_left_and_ignored_for_good(env, capsys, tm
     assert len(fake.variation_forms) == 1
 
 
-def test_a_request_copy_a_person_has_keeps_its_po_note_in_the_pool(
-    env, capsys, tmp_path
-):
-    # Its text was not compared: it may be another request on that PO.
+def linked_by_a_person(fake: FakeMySys, note_id: str) -> None:
+    fake.notes[note_id].linked = True
+
+
+@pytest.mark.parametrize("copy", [NOTE_A2, NOTE_B2])
+@pytest.mark.parametrize("touched", [held_by_jane, linked_by_a_person])
+def test_one_older_copy_not_free_leaves_them_all(touched, copy, env, capsys, tmp_path):
+    # It was not compared, so the other is not known to be a duplicate.
     fake = job_sent_again(env, tmp_path, **SENT_TWICE)
-    held_by_jane(fake, NOTE_B2)
+    touched(fake, copy)
 
     code, lines = run_cli(capsys, BOOK)
 
     assert code == 0
-    assert "INFO  older copies linked and solved: 0 of 2" in lines
-    assert fake.notes[NOTE_A2].assignee == UNASSIGNED
+    assert notes_of(lines) == [booked_line("tsk_400001")]
+    assert solved_copies(lines) == []
+    assert writes(fake) == [f"take {NOTE_B}", f"take {NOTE_A}"]
 
 
-def test_an_older_copy_already_linked_is_left(env, capsys, tmp_path):
-    fake = job_sent_again(env, tmp_path, **SENT_TWICE)
-    fake.notes[NOTE_A2].linked = True
-
-    code, lines = run_cli(capsys, BOOK)
-
-    assert code == 0
-    assert "INFO  older copies linked and solved: 1 of 2" in lines
-    assert f"take {NOTE_A2}" not in fake.calls
+OTHER_PO_PDF = variation_pdf(PO, site_report=True)
 
 
-@pytest.mark.parametrize("body", ["Please also amend the slab.", ""])
-def test_an_older_request_that_asks_for_something_else_is_never_solved(
-    body, env, capsys, tmp_path
+@pytest.mark.parametrize(
+    ("note_id", "other", "reason"),
+    [
+        (NOTE_B2, {"body": "Please also amend the slab."}, "OTHER_REQUEST"),
+        (NOTE_B2, {"body": ""}, "OTHER_REQUEST"),  # or none that can be read
+        (NOTE_B2, {"names": ("marked up plan.pdf",)}, "OTHER_REQUEST"),
+        (NOTE_A2, {"pdf": OTHER_PO_PDF}, "OTHER_PDF"),
+        (NOTE_A2, {"pdf": b"not a PDF"}, "OTHER_PDF"),
+        (NOTE_A2, {"names": ()}, "OTHER_PDF"),
+        (NOTE_A2, {"fail_at": "download"}, "OTHER_PDF"),
+    ],
+)
+def test_an_older_note_that_is_not_the_same_is_left_with_a_line(
+    note_id, other, reason, env, capsys, tmp_path
 ):
-    # Same sender and title, another text (or none read): not a duplicate, so
-    # its PO Note stays too, and a person books them.
+    # The same PO number or title, but not the same content: a person looks,
+    # and neither older Note is taken.
     fake = job_sent_again(env, tmp_path, **SENT_TWICE)
-    fake.notes[NOTE_B2] = variation_note_b(body=body)
+    make = variation_note_a if note_id == NOTE_A2 else variation_note_b
+    fake.notes[note_id] = make(**other)
 
     code, lines = run_cli(capsys, BOOK)
 
@@ -1323,11 +1339,33 @@ def test_an_older_request_that_asks_for_something_else_is_never_solved(
     first, second = notes_of(lines)
     assert first == booked_line("tsk_400001")
     assert (second["note_id"], second["outcome"], second["reason"]) == (
-        NOTE_B2,
+        note_id,
         "untouched",
-        "OTHER_REQUEST",
+        reason,
     )
-    assert "INFO  older copies linked and solved: 0 of 2" in lines
+    assert solved_copies(lines) == []
+    assert writes(fake) == [f"take {NOTE_B}", f"take {NOTE_A}"]
+
+
+def test_a_po_pdf_saved_again_with_the_same_text_is_a_duplicate(env, capsys, tmp_path):
+    fake = job_sent_again(env, tmp_path, **SENT_TWICE)
+    again = variation_pdf(PO) + b"\n% saved again\n"
+    fake.notes[NOTE_A2] = variation_note_a(pdf=again)
+
+    code, lines = run_cli(capsys, BOOK)
+
+    assert code == 0
+    assert solved_copies(lines) == [solved_line(NOTE_B2), solved_line(NOTE_A2)]
+
+
+def test_an_older_copy_a_person_takes_after_the_read_is_left(env, capsys, tmp_path):
+    fake = job_sent_again(env, tmp_path, **SENT_TWICE)
+    fake.notes[NOTE_B2] = variation_note_b(person_takes_at="find_again#2")
+
+    code, lines = run_cli(capsys, BOOK)
+
+    assert code == 0
+    assert solved_copies(lines) == []
     assert writes(fake) == [f"take {NOTE_B}", f"take {NOTE_A}"]
 
 
@@ -1335,7 +1373,7 @@ def test_an_older_copy_whose_take_fails_goes_back_and_the_job_stays_booked(
     env, capsys, tmp_path
 ):
     fake = job_sent_again(env, tmp_path, **SENT_TWICE)
-    fake.notes[NOTE_B2] = variation_note_b(fail_at="2a#2")
+    fake.notes[NOTE_B2] = variation_note_b(fail_at="2a#3")
 
     code, lines = run_cli(capsys, BOOK)
 
