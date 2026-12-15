@@ -13,6 +13,7 @@ from hypothesis import assume, given
 from hypothesis import strategies as st
 
 from po_agent.core import controls, errors
+from po_agent.core.client import one_note_jobs
 from po_agent.core.config import RunWindow, load_config
 from po_agent.core.models import NotePoolRow
 from po_agent.core.run import EligibleNote, newest_first
@@ -42,6 +43,28 @@ def test_newest_first_is_by_note_id_as_a_number_at_most_cap(notes, cap):
 def test_a_smaller_cap_keeps_a_prefix_of_a_larger_one(notes, small, large):
     small, large = sorted((small, large))
     assert newest_first(notes, large)[:small] == newest_first(notes, small)
+
+
+# E1b: B1's older Notes take turns (SPEC -> Note Pool -> Order; decisions,
+# 15 Dec 2026, B1 reaches every eligible Note)
+
+PERTH = ZoneInfo("Australia/Perth")
+
+
+@given(st.integers(0, 50))  # the list is one page of at most 50 rows
+def test_every_note_is_reached_within_a_day_at_15_notes_a_run(count):
+    config = load_config("live")
+    jobs = one_note_jobs(
+        [EligibleNote(str(300001 + i), f"{9000001 + i}A") for i in range(count)]
+    )
+    reached = set()
+    for hour in range(7, 18):  # the :40 runs, 07:40 to 17:40
+        at = datetime(2026, 12, 15, hour, 41, tzinfo=PERTH).astimezone(UTC)
+        ordered = controls.run_order(config, jobs, at)
+        assert sorted(ordered, key=jobs.index) == list(jobs)  # none lost or twice
+        assert ordered[:10] == jobs[:10]  # the newest first, as before
+        reached |= set(ordered[:15])
+    assert reached == set(jobs)
 
 
 # E2: the run window (SPEC -> Run controls: Mon-Fri, start <= local < end)
