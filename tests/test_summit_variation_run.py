@@ -1316,6 +1316,27 @@ def test_a_trace_that_cannot_be_read_stops_agent_3_before_login(
     assert fake.calls == []
 
 
+@pytest.mark.parametrize("argv", [BOOK, DECIDE_ONLY])
+def test_older_copies_on_damaged_lines_stop_agent_3_and_are_never_booked(
+    argv, env, capsys, tmp_path
+):
+    # As a power cut can leave the file: both marks of the booked job hit.
+    fake = job_sent_again(env, tmp_path, **SENT_TWICE)
+    run_cli(capsys, BOOK)
+    pool_after(fake)
+    (path,) = (tmp_path / "trace").glob("*.jsonl")
+    path.write_bytes(path.read_bytes().replace(b'"superseded"', b'"super\xffseded"'))
+    before = list(fake.calls)
+
+    code, lines = run_cli(capsys, argv)
+
+    assert code == 2
+    assert alert_of(lines)[0] == "CONFIG"
+    assert notes_of(lines) == []
+    assert fake.calls == before  # no login
+    assert len(fake.variation_forms) == 1
+
+
 def test_decide_only_shows_the_latest_pair_and_remembers_nothing(env, capsys, tmp_path):
     job_sent_again(env, tmp_path, **SENT_TWICE)
 
