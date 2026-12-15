@@ -383,7 +383,7 @@ What the driver and booker do on each screen, built from `docs/screen-map.md` v1
 **Ask Joey first**
 - New dependency; a change to the readers or the address rules (then rerun seam 1, and the real-PO seam on the laptop).
 - A change to any test, fixture or expected result (its own commit).
-- Changes to `.github/workflows/`, `config/test.toml`, `docs/macmini-setup.md`, `scripts/macmini-run.sh` or the launchd plist.
+- Changes to `.github/workflows/`, `config/test.toml`, `docs/macmini-setup.md`, `scripts/macmini-run.sh` or the launchd plist. The hooks ask at the edit for the files in their `ASK_FILES`; `scripts/verify_pr.py` FAILs any PR that changes one, however it was edited, until Joey's OK (decisions, 15 Dec 2026).
 - Anything that would tie `src/` to the Mac Mini or macOS.
 
 **Never**
