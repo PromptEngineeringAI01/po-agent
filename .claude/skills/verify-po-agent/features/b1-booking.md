@@ -34,7 +34,7 @@ An admin drops a B1 `/048` PO email into the pool. Within the hour (B1's run min
 
 ## Actions (screen, guard target, code, proof)
 
-Columns and the shared steps (login, pool read, stale-Note stop, caps, guard): `README.md`. Flow: take the Note -> decide (readers, project, address, duplicate) -> book W1-W5, or return to the pool. Code: `b1/client.py`, `b1/decision.py`, `core/run.py::_one_note`, `mysys/booker.py`.
+Columns and the shared steps (login, pool read, stale-Note stop, caps, guard): `README.md`. Flow: project check (none -> skipped, not taken) -> take the Note -> decide (readers, project, address, duplicate) -> book W1-W5, or return to the pool. Code: `b1/client.py`, `b1/decision.py`, `core/run.py::_one_note`, `mysys/booker.py`.
 
 | Action / outcome | Screen, guard target | Code | Offline test | Drive line | Live |
 |---|---|---|---|---|---|
