@@ -290,7 +290,7 @@ class Trace:
         for day in (self.today, previous):
             path = self.path.parent / f"{day.isoformat()}.jsonl"
             try:
-                lines = path.read_text("utf-8").splitlines()
+                lines = path.read_text("utf-8", errors="replace").splitlines()
             except OSError:
                 continue
             for line in reversed(lines):

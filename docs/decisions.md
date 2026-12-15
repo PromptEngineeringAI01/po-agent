@@ -66,6 +66,13 @@ Source of truth for decisions behind `docs/intent.md`, `SPEC.md` (MVP) and `docs
 
 After `tasks/plan.md` is approved (the freeze point), add a dated entry here for every change to what the agent does in MySys or prints in its run output, and for anything that loosens a safety control, in the same commit as the `SPEC.md` changes (`tasks/plan.md` only when a task's plan changes; 5 Nov 2026). Tightening a dev-tooling rule needs only a clear commit message (24 Oct 2026, below).
 
+## 15 Dec 2026 - A damaged trace file no longer stops a run (advisor task, found by PR 340's review; changes what a run does with a damaged file; loosens nothing)
+
+- **Why:** bytes that aren't UTF-8 in the trace file of today or the previous working day, as a power cut can leave, stopped every client's run right after login (`ALERT UNEXPECTED_SCREEN`, exit 1), each hour until that file was no longer read: up to two working days. Not seen on live.
+- **Change:** the hold re-check skips a damaged line the way it already skips a half-written one and reads the rest of the file (`core/trace.py`, `recent_bookings`). Nothing is printed for it.
+- **What a run loses:** only that a booking on a damaged line isn't re-checked for a lost hold. These lines are used for nothing else: the duplicate check reads MySys, never the trace, so nothing can be booked twice because of it, and no safe side was needed.
+- **Unchanged:** Agent 3's `superseded` marks keep their own rule (entry "Agent 3 books the latest copy"): their reader already took such bytes, and a trace it can't read still stops Agent 3 before login.
+
 ## 15 Dec 2026 - B1: project check before the take (Joey: "好，做" to the advisor and "Yes, build it" to the task session, after asking for a better solution than taking turns; changes what the agent does in MySys; loosens nothing)
 
 - **Why:** on 15 Dec 2026 every B1 skip was `PROJECT_NOT_FOUND`, and each one cost about 33-36 s: find the Note, assign it, download and read the PDF, search the project, find the Note again, assign it back. The internal number the search needs is already in the Note Pool list's cell.
