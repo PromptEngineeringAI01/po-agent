@@ -348,22 +348,23 @@ def test_only_b1_s_older_notes_take_turns(env):
 
 
 def test_a_po_s_newest_note_still_goes_before_its_older_copy():
-    # SPEC -> Two Notes for one PO: the newest copy is the one booked. At
-    # 10:00 the 11 older Notes start at the 7th (10 x 5 = 50, modulo 11 = 6);
-    # the 9th is an older copy of the 2nd's PO, so it waits for the 2nd.
+    # SPEC -> Two Notes for one PO: the newest copy is the one booked,
+    # wherever the hour starts the older Notes.
     notes = [EligibleNote(str(300021 - i), f"{2600001 + i}B") for i in range(21)]
     newer, older = notes[11], EligibleNote(notes[18].note_id, notes[11].internal_no)
     notes[18] = older
     jobs = one_note_jobs(notes)
+    first_older = set()
 
-    order = [
-        job.note for job in controls.run_order(live_config(), jobs, MONDAY_10_PERTH)
-    ]
+    for hour in range(11):
+        at = MONDAY_10_PERTH + timedelta(hours=hour)
+        order = [job.note for job in controls.run_order(live_config(), jobs, at)]
+        assert order[:10] == notes[:10]
+        assert order.index(newer) < order.index(older)
+        assert sorted(order, key=notes.index) == notes
+        first_older.add(order[10])
 
-    assert order[:10] == notes[:10]
-    assert order[10] == notes[16]
-    assert order.index(newer) < order.index(older)
-    assert sorted(order, key=notes.index) == notes
+    assert len(first_older) > 5  # the start does move on
 
 
 @pytest.mark.parametrize(

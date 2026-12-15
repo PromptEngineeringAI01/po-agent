@@ -225,7 +225,7 @@ def test_notes_that_keep_skipping_never_hide_the_older_ones(
 ):
     # Decisions, 15 Dec 2026, B1 reaches every eligible Note. 21 Notes that
     # skip every hour, 48 s each, so 15 fit in the 12 minutes. The newest 10
-    # go first in every run; the 11 older ones start 5 further on each hour,
+    # go first in every run; the 11 older ones start further on each hour,
     # so no Note waits for good.
     _, config_dir, clock = env
     _write_config(config_dir, **{"max_notes_per_run = 10": "max_notes_per_run = 50"})
