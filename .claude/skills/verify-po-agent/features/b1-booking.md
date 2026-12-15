@@ -2,7 +2,7 @@
 
 ## Sub-features
 
-- Pick: eligible Notes in the agent's pool (test: Agent Pool; live: PO Allocation Pool) + Locked, `[B1 Homes] Order <internal no>/048`, newest first.
+- Pick: eligible Notes in the agent's pool (test: Agent Pool; live: PO Allocation Pool) + Locked, `[B1 Homes] Order <internal no>/048`, the newest 10 first, then the older ones from a place that moves on each hour.
 - Decide: take the Note, two code readers (pdfplumber, pypdf) must agree on the PO PDF, the project is found by internal number (`/048`, company B1 Homes), its address matches the PDF's, no Compaction Test task for it yet.
 - Book (W1-W5): Compaction Test task on the project with the PO PDF in Documents, On Hold, Note linked to the project and Solved; every write read back.
 - Skip: return the Note to the pool by Assign (never Unassign), with its reason.

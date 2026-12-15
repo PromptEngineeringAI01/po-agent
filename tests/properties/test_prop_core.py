@@ -13,6 +13,7 @@ from hypothesis import assume, given
 from hypothesis import strategies as st
 
 from po_agent.core import controls, errors
+from po_agent.core.client import one_note_jobs
 from po_agent.core.config import RunWindow, load_config
 from po_agent.core.models import NotePoolRow
 from po_agent.core.run import EligibleNote, newest_first
@@ -42,6 +43,46 @@ def test_newest_first_is_by_note_id_as_a_number_at_most_cap(notes, cap):
 def test_a_smaller_cap_keeps_a_prefix_of_a_larger_one(notes, small, large):
     small, large = sorted((small, large))
     assert newest_first(notes, large)[:small] == newest_first(notes, small)
+
+
+# E1b: B1's older Notes take turns (SPEC -> Note Pool -> Order; decisions,
+# 15 Dec 2026, B1 reaches every eligible Note)
+
+PERTH = ZoneInfo("Australia/Perth")
+
+
+def b1_jobs(count):
+    return one_note_jobs(
+        [EligibleNote(str(300001 + i), f"{9000001 + i}A") for i in range(count)]
+    )
+
+
+def reached(jobs, day, per_run):
+    """The jobs a day's :40 runs (07:40 to 17:40) open at `per_run` each."""
+    config = load_config("live")
+    found = set()
+    for hour in range(7, 18):
+        at = datetime.combine(day, time(hour, 41), tzinfo=PERTH).astimezone(UTC)
+        ordered = controls.run_order(config, jobs, at)
+        assert sorted(ordered, key=jobs.index) == list(jobs)  # none lost or twice
+        assert ordered[:10] == jobs[:10]  # the newest first, as before
+        found |= set(ordered[:per_run])
+    return found
+
+
+@given(st.integers(0, 43), st.dates(date(2026, 12, 15), date(2028, 12, 15)))
+def test_up_to_43_notes_are_all_reached_in_a_day_at_13_a_run(count, day):
+    jobs = b1_jobs(count)
+    assert reached(jobs, day, 13) == set(jobs)
+
+
+@given(st.integers(0, 50))  # the list is one page of at most 50 rows
+def test_slow_runs_still_reach_every_note_over_two_weeks(count):
+    # One older Note a run: the day moves the start too, so no Note falls
+    # between the same two places every day (second-model review).
+    jobs = b1_jobs(count)
+    weekdays = [date(2026, 12, d) for d in (14, 15, 16, 17, 18, 21, 22, 23, 24, 25)]
+    assert set().union(*(reached(jobs, day, 11) for day in weekdays)) == set(jobs)
 
 
 # E2: the run window (SPEC -> Run controls: Mon-Fri, start <= local < end)
