@@ -61,12 +61,13 @@ ASSIGNEE_CHECK_STEPS = ("W1", "W4")
 VARIATION_STEPS = ("V1", "V2", "V3", "V4", "V5")
 
 # B1's run order: these go first in every run; the older ones take turns,
-# each hour starting this many further on. A run reaches about 15 Notes when
-# none is booked and the hold re-check is full, so one page of 50 comes round
-# within a day's 11 runs (decisions, 15 Dec 2026, B1 reaches every eligible
-# Note).
+# each hour starting this many further on. The step is under the 5 or so older
+# Notes a run reaches when none is booked and the hold re-check is full, so a
+# slower run leaves no gap; the date shifts the start by one a day, so a run
+# slower still doesn't leave the same gap every day (decisions, 15 Dec 2026,
+# B1 reaches every eligible Note).
 NEWEST_FIRST = 10
-OLDER_STEP = 5
+OLDER_STEP = 3
 
 AssigneeCheck = Callable[[str, str], None]
 
@@ -119,14 +120,14 @@ def run_order(
 ) -> tuple[Job, ...]:
     """The order a run works `jobs` in, given newest first. B1 (`profile`
     None): the NEWEST_FIRST newest, then the older ones from a place set by
-    the hour in `run_window.tz`, round to the start; runs keep no state. An
+    the hour and date in `run_window.tz`, round to the start; runs keep no state. An
     older copy of a PO still waits for its newer one, which is the one
     booked (SPEC.md -> Two Notes for one PO). A client file: its own order."""
     newest, older = jobs[:NEWEST_FIRST], jobs[NEWEST_FIRST:]
     if profile is not None or not older:
         return jobs
-    hour = at.astimezone(ZoneInfo(config.run_window.tz)).hour
-    start = hour * OLDER_STEP % len(older)
+    local = at.astimezone(ZoneInfo(config.run_window.tz))
+    start = (local.hour * OLDER_STEP + local.toordinal()) % len(older)
     passed, ahead = older[:start], older[start:]
     newer_copies = {job.note.internal_no for job in passed}
     return (
