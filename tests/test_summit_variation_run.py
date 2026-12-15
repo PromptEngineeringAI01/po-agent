@@ -1067,9 +1067,9 @@ NOTE_B2 = "500011"
 PO2 = "654321/020/01"
 
 
-def two_jobs(env, tmp_path, **second) -> FakeMySys:
+def two_jobs(env, tmp_path, *, first=None, **second) -> FakeMySys:
     """The usual case-b job and an older case-a job for another project, whose
-    Note A takes `second`'s changes."""
+    Note A takes `second`'s changes; `first`: the newest job's Note A."""
     older = case_a_note_a(
         PO2,
         lookup=variation_lookup("654321", pln="pln_20002", case_a=True),
@@ -1078,7 +1078,7 @@ def two_jobs(env, tmp_path, **second) -> FakeMySys:
     notes = {
         NOTE_A2: older,
         NOTE_B2: variation_note_b("654321", body="Fake second request"),
-        NOTE_A: variation_note_a(),
+        NOTE_A: first or variation_note_a(),
         NOTE_B: variation_note_b(),
     }
     rows = (
@@ -1153,6 +1153,38 @@ def test_a_second_job_s_stop_never_returns_the_first_job_s_notes(env, capsys, tm
     assert fake.notes[NOTE_B].assignee == "Benson Hui"
     summary = json.loads(lines[-1].removeprefix("RUN_SUMMARY "))
     assert (summary["booked"], summary["partial"]) == (1, 0)
+
+
+def test_a_first_job_left_partial_ends_the_run_with_the_second_never_opened(
+    env, capsys, tmp_path
+):
+    # The new Variation's detail fails its read-back, after the Submit.
+    fake = two_jobs(env, tmp_path, first=variation_note_a(fail_at="check_detail"))
+
+    code, lines = run_cli(capsys, BOOK)
+
+    assert code == 1
+    kind, alert = alert_of(lines)
+    assert (kind, alert["note_id"]) == ("PARTIAL_WRITE", NOTE_A)
+    assert notes_of(lines) == []
+    assert not [c for c in fake.calls if c.endswith((NOTE_A2, NOTE_B2))]
+    summary = json.loads(lines[-1].removeprefix("RUN_SUMMARY "))
+    assert (summary["booked"], summary["partial"]) == (0, 1)
+
+
+def test_a_first_job_s_owner_mismatch_still_books_the_second(env, capsys, tmp_path):
+    # OWNER_MISMATCH stops nothing (Joey, 14 Dec 2026): one ALERT, both booked.
+    fake = two_jobs(env, tmp_path)
+    fake.stage_owner_shown = ["Lalji Valani"]
+
+    code, lines = run_cli(capsys, BOOK)
+
+    assert code == 0
+    alerts = [line for line in lines if line.startswith("ALERT")]
+    assert alerts == [owner_mismatch("Residential Analysis")]
+    assert [n["note_id"] for n in notes_of(lines)] == [NOTE_A, NOTE_A2]
+    summary = json.loads(lines[-1].removeprefix("RUN_SUMMARY "))
+    assert (summary["booked"], summary["partial"]) == (2, 0)
 
 
 def test_the_12_minutes_leave_the_second_job_for_the_next_run(env, capsys, tmp_path):
