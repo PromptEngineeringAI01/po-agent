@@ -25,9 +25,8 @@ from po_agent.core.models import (
     SearchRow,
     Skip,
     SkipReason,
-    TaskPo,
 )
-from po_agent.mysys.tasks import CANCELLED, all_other_pos
+from po_agent.mysys.tasks import CANCELLED
 
 # Each profile's Note Pool title rule: test-body-filename on test,
 # live-b1-title on live (core/config.py).
@@ -215,6 +214,8 @@ class B1ProjectRule:
 
     site: Site
     reads_project_creator: bool = False  # B1 takes no creator from the project
+    # Any live task is a duplicate, whatever its PO (Joey, 15 Dec 2026).
+    reads_task_pos: bool = False
 
     def match(
         self, rows: Sequence[SearchRow], more_pages: bool, internal_no: str
@@ -230,32 +231,15 @@ class B1ProjectRule:
         return True
 
 
-def is_other_po(po_number: str, internal_no: str) -> bool:
-    """A task's PO Number is surely another PO of the same B1 order:
-    `<internal no>/<three digits>`, not `/048` (decisions, 15 Dec 2026).
-    Anything else (this PO, another order's, text around it) is not sure."""
-    match = re.fullmatch(rf"{re.escape(internal_no)}/([0-9]{{3}})", po_number.strip())
-    return match is not None and match.group(1) != rules.PO_SUFFIX
-
-
 def check_duplicate(
-    tasks: Sequence[CompactionTask],
-    ignores_cancelled: bool,
-    internal_no: str = "",
-    task_pos: Sequence[TaskPo] = (),
+    tasks: Sequence[CompactionTask], ignores_cancelled: bool
 ) -> Skip | tuple[str, ...]:
-    """Step 10: a Compaction Test task counts unless its PO Number was read
-    (`task_pos`) and is surely another PO of the same order (`is_other_po`;
-    decisions, 15 Dec 2026); a Cancelled one, whose PO is never read, only
-    when ignores_cancelled is false. On a pass, every existing task number,
-    Cancelled ones too, for W2."""
-    counted = [
-        task.task_no
-        for task in tasks
-        if not (ignores_cancelled and task.status.strip() == CANCELLED)
-    ]
-    if not all_other_pos(counted, task_pos, lambda po: is_other_po(po, internal_no)):
-        return Skip(reason=SkipReason.DUPLICATE_TASK)
+    """Step 10 (MVP strict): any Compaction Test task counts, whatever its PO
+    number; a Cancelled one only when ignores_cancelled is false. On a pass,
+    every existing task number, Cancelled ones too, for W2."""
+    for task in tasks:
+        if not (ignores_cancelled and task.status.strip() == CANCELLED):
+            return Skip(reason=SkipReason.DUPLICATE_TASK)
     return tuple(task.task_no for task in tasks)
 
 
@@ -291,9 +275,7 @@ def decide(
     address = readers.check_address(texts, found.address)
     if address is not None:
         return Skip(reason=address)
-    task_nos = check_duplicate(
-        found.tasks, duplicate_ignores_cancelled, checked.internal_no, found.task_pos
-    )
+    task_nos = check_duplicate(found.tasks, duplicate_ignores_cancelled)
     if isinstance(task_nos, Skip):
         return task_nos
     return B1Proceed(
@@ -305,6 +287,5 @@ def decide(
         pdf_file_name=checked.pdf_file_name,
         pdf_bytes=texts.data,
         existing_task_nos=task_nos,
-        other_pos=found.task_pos,
         creator=CREATOR,
     )

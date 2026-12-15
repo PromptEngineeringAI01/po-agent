@@ -183,9 +183,9 @@ class MySysLookup(Frozen):
     # ones (B1's duplicate check), derived when left out.
     project_tasks: tuple[ProjectTask, ...] = ()
     tasks: tuple[CompactionTask, ...] = ()
-    # The PO Number each live one shows on its detail, for B1's and Summit's
-    # duplicate check (`mysys.task_po`); a live task not here was not read.
-    # Empty for Agent 3 and for W1's reopen.
+    # The PO Number each live one shows on its detail (`mysys.task_po`), read
+    # only for a rule that asks (ProjectRule.reads_task_pos: Summit's Agent
+    # 2); a live task not here was not read. Empty for W1's reopen.
     task_pos: tuple[TaskPo, ...] = ()
     # Agent 3's Tasks read of the same table (task 10.6,
     # `mysys.tasks.tasks_with_variations`), which its decision judges (10.7);
@@ -239,7 +239,7 @@ class Proceed(Frozen):
     existing_task_nos: tuple[Annotated[str, Field(pattern=r"^tsk_[0-9]+$")], ...]
     # Those of them not Cancelled at step 10, each with the other PO read on
     # it: the only ones W1 may find live, and it reads each PO again
-    # (decisions, 15 Dec 2026).
+    # (decisions, 15 Dec 2026). None for B1.
     other_pos: tuple[TaskPo, ...] = ()
     creator: str = Field(min_length=1)
 
@@ -292,6 +292,11 @@ class ProjectRule(Protocol):
     @property
     def reads_project_creator(self) -> bool:
         """The project reads also fill `MySysLookup.project_creator`."""
+        ...
+
+    @property
+    def reads_task_pos(self) -> bool:
+        """Step 10's lookup also fills `MySysLookup.task_pos`."""
         ...
 
     def match(

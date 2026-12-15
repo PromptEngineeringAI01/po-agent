@@ -94,18 +94,25 @@ class SummitProjectRule:
     peek's lookup, the hold re-check, W1's reopen; core.models.ProjectRule):
     `match_project` on the creator table, then the opened project's Client
     Internal No. equal to the Client Ref No. again. Agent 2's rule
-    (`agent_2`) also drops Cancelled search rows and reads the Project
-    Creator (decisions, 4 Dec 2026); Agent 3's keeps both off (safe side,
+    (`agent_2`) also drops Cancelled search rows, reads the Project
+    Creator (decisions, 4 Dec 2026) and the live compaction tasks' PO
+    Numbers (decisions, 15 Dec 2026); Agent 3's keeps them off (safe side,
     Joey to confirm)."""
 
     companies: tuple[Company, ...]
     drop_cancelled: bool = field(default=False, kw_only=True)
     reads_project_creator: bool = field(default=False, kw_only=True)
+    reads_task_pos: bool = field(default=False, kw_only=True)
 
     @classmethod
     def agent_2(cls, companies: Sequence[Company]) -> "SummitProjectRule":
         """Summit Agent 2's rule (SPEC.md -> Client 2, Decision checks)."""
-        return cls(tuple(companies), drop_cancelled=True, reads_project_creator=True)
+        return cls(
+            tuple(companies),
+            drop_cancelled=True,
+            reads_project_creator=True,
+            reads_task_pos=True,
+        )
 
     def match(
         self, rows: Sequence[SearchRow], more_pages: bool, internal_no: str

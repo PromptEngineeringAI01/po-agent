@@ -1,7 +1,6 @@
-"""The PO Number of each live Compaction Test task on the project, for B1's
-and Summit's duplicate check (decisions, 15 Dec 2026: two or three
-compaction tasks can sit under one PLN; docs/screen-map.md rows 07, 19).
-Read only, before any write: at step 10, and again at W1's reopen.
+"""The PO Number of each live Compaction Test task on the project, for
+Summit's duplicate check (decisions, 15 Dec 2026: two or three compaction
+tasks can sit under one PLN; docs/screen-map.md rows 07, 19). Read only, before any write: at step 10, and again at W1's reopen.
 
 The Tasks table doesn't show PO numbers, the task's own screen does. From
 the project window, per task: its details row's Task Creator cell opens it

@@ -1535,9 +1535,9 @@ def project_lookup(
     Agent 3's target task names; the Tasks read then settles on them and
     fills `variation_tasks` from the same rows (task 10.9), and each live
     task of those names gets its Stage Table's Certify Analysis person read
-    (`certified_by`; Joey, 14 Dec 2026), read only. Without them (B1,
-    Summit) each live Compaction Test task gets its PO Number read
-    (`task_pos`; decisions, 15 Dec 2026), read only too."""
+    (`certified_by`; Joey, 14 Dec 2026), read only. For a rule that asks
+    (Summit's Agent 2) each live Compaction Test task gets its PO Number
+    read (`task_pos`; decisions, 15 Dec 2026), read only too."""
     lookup, _ = _lookup_and_window(
         guard,
         page,
@@ -1548,7 +1548,7 @@ def project_lookup(
         rule,
         variation_targets=variation_targets,
         certifiers=bool(variation_targets),
-        compaction_pos=not variation_targets,
+        compaction_pos=rule.reads_task_pos,
     )
     return lookup
 
@@ -1715,7 +1715,7 @@ def _lookup_and_window(
     `variation_targets` (Agent 3's peek), settled_variation_tasks; with
     `certifiers` too, each live target task's Stage Table read last
     (`stage_table.certified_by`), after the project's own fields; with
-    `compaction_pos` (B1's and Summit's peek), each live Compaction Test
+    `compaction_pos` (Summit's peek), each live Compaction Test
     task's PO Number instead (`task_po.task_pos`). Both open tasks in the
     project's window, so it is not to be used after them."""
     from po_agent.mysys import (
@@ -1757,7 +1757,7 @@ def _lookup_and_window(
         ]
         certified_by = stage_table.certified_by(guard, page, project, pln, live)
     task_pos: tuple[TaskPo, ...] = ()
-    if compaction_pos:  # B1's and Summit's peek: read only (15 Dec 2026)
+    if compaction_pos:  # Summit's peek: read only (15 Dec 2026)
         statuses = {
             t.task_no: t.status for t in project_tasks if t.name == COMPACTION_TEST
         }
