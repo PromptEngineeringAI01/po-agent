@@ -1278,6 +1278,20 @@ def test_an_older_copy_a_person_has_is_left_and_ignored_for_good(env, capsys, tm
     assert len(fake.variation_forms) == 1
 
 
+def test_a_request_copy_a_person_has_keeps_its_po_note_in_the_pool(
+    env, capsys, tmp_path
+):
+    # Its text was not compared: it may be another request on that PO.
+    fake = job_sent_again(env, tmp_path, **SENT_TWICE)
+    held_by_jane(fake, NOTE_B2)
+
+    code, lines = run_cli(capsys, BOOK)
+
+    assert code == 0
+    assert "INFO  older copies linked and solved: 0 of 2" in lines
+    assert fake.notes[NOTE_A2].assignee == UNASSIGNED
+
+
 def test_an_older_copy_already_linked_is_left(env, capsys, tmp_path):
     fake = job_sent_again(env, tmp_path, **SENT_TWICE)
     fake.notes[NOTE_A2].linked = True
