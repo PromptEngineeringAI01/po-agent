@@ -836,10 +836,20 @@ def _stop(
             "wrong value on read-back", field=error.field, note_id=note_id, step=step
         ) from error
     known = error if isinstance(error, PoAgentError) else None
+    reason = known.reason if known else None
+    field = known.field if known else None
+    if step == COPY_STEP:  # the job itself is booked
+        raise PartialWrite(
+            "older copy not finished",
+            reason=reason,
+            field=field,
+            note_id=note_id,
+            step=step,
+        ) from error
     raise PartialWrite(
         "Variation job not finished",
-        reason=known.reason if known else None,
-        field=known.field if known else None,
+        reason=reason,
+        field=field,
         note_id=note_id,
         step=step,
     ) from error
