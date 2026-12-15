@@ -13,7 +13,7 @@
 
 ## How to get to it (user POV)
 
-Summit sends a PO and an amended report request for one project. Each hour the Agent 3 run (its minute: CLAUDE.md -> Now) pairs them (cap 1 per run for now).
+Summit sends a PO and an amended report request for one project. Each hour the Agent 3 run (its minute: CLAUDE.md -> Now) pairs them and books every eligible pair (no new job after 12 minutes).
 
 ## Driving it offline
 
@@ -59,4 +59,4 @@ Columns and the shared steps (login, pool read, stale-Note stop, caps, guard): `
 | Stop before the first Submit -> both Notes back to `---` by `unlink_assignee`, fresh context | Note window (30); `unlink_assignee` | `variation._stop`, `run._give_back` | `tests/test_summit_variation_run.py::test_a_stop_before_the_first_submit_returns_both_notes`, `::test_the_kill_switch_mid_job` | `agent3 stop-return-both`: `ALERT` at V1 (or kill switch `INFO`), both returned | both Notes back to `---` |
 | Return fails -> both stay with Agent 3 | none | `run._give_back` | `tests/test_summit_variation_run.py::test_notes_not_returned_stay_with_agent_3_with_an_alert` | `ALERT` "Note not returned" | stale-Note stop holds later runs |
 | **Partial** from the first Submit on (case a's second Variation included) -> both kept | none | `variation._stop` | `tests/test_summit_variation_run.py::test_case_a_s_second_variation_failing_is_a_partial_write_both_notes_kept`, `::test_a_note_a_person_takes_after_the_variations_is_left_partial`; `tests/test_variation_booker_offline.py::test_an_owner_not_once_among_the_options_is_a_partial_write_and_nothing_is_chosen` | `NOTE {"outcome": "partial"}`, `ALERT PARTIAL_WRITE` / `ACCURACY_BREACH` / `GUARD_REFUSAL` with step V2-V5 | a person finishes the job by hand |
-| Job caps | none | `run._note_loop` | `tests/test_summit_variation_run.py::test_the_peek_cap_counts_jobs_and_names_them` | `INFO  run cap reached: {left} jobs left for the next run` | cap 1 per run for now |
+| Job caps | none | `run._note_loop` | `tests/test_summit_variation_run.py::test_the_peek_cap_counts_jobs_and_names_them` | `INFO  run cap reached: {left} jobs left for the next run` | committed caps 50 and 50 never bind; the 12 minutes do: `::test_the_12_minutes_leave_the_second_job_for_the_next_run` |
