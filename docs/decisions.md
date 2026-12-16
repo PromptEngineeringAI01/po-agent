@@ -85,6 +85,15 @@ After `tasks/plan.md` is approved (the freeze point), add a dated entry here for
 - **Tests changed (this PR's `test:` commit, CLAUDE.md Must never #8):** the fake MySys keeps each booked task's PO; a live task read with another PO of the job is now booked. New: `tests/test_task_po_offline.py` (the reads on a fake page), the decision cases in seam 1, the same PO again in one run, in a later run and after each stop past Submit (`tests/test_summit_booking.py`), and the new task alone put On Hold beside an older one, and a PO changed before W1 (`tests/test_booker_offline.py`).
 - The guard, config, hooks, B1 and Agent 3 are unchanged.
 
+## 15 Dec 2026 - A damaged trace file: B1 and Summit go on, Agent 3 stops (advisor task, found by PR 340's review; changes what a run does with a damaged file; one safe side for Joey to confirm; loosens nothing)
+
+- **Why:** bytes that aren't UTF-8 in the trace file of today or the previous working day, as a power cut can leave, stopped every client's run right after login (`ALERT UNEXPECTED_SCREEN`, exit 1), each hour until that file was no longer read: up to two working days. Not seen on live.
+- **Change:** the hold re-check skips a damaged line the way it already skips a half-written one and reads the rest of the file (`core/trace.py`, `recent_bookings`). Nothing is printed for it. B1 and Summit go on as usual.
+- **What a B1 or Summit run loses:** only that a booking on a damaged line (or on the line next to it, when the line break itself is damaged) isn't re-checked for a lost hold. Their duplicate check reads MySys, never the trace, so nothing is booked twice because of it.
+- **Safe side, Joey to confirm: Agent 3 stops instead.** A damaged line may be a `superseded` mark (entry "Agent 3 books the latest copy"), and an older copy whose mark is lost is booked as a second job; the crash above was all that hid this, for up to two working days. So bytes that aren't UTF-8 in any kept trace file now count as a trace that can't be read: Agent 3 stops before login, `ALERT CONFIG`, exit 2, decide-only too, every hour until a person clears the older copies and sets the file aside (`docs/ops-runbook.md`). The price: Agent 3 stands still for damage that may not have touched a mark. An old file with such bytes is also kept past 90 days, whichever agent cleans up.
+- **Not covered:** damage that is still valid UTF-8 (zero bytes, a cut-off line) loses a mark without a word, as before this change.
+- **Tests changed (CLAUDE.md Must never #8):** PR 340's `test_a_damaged_line_loses_only_itself` expected the mark to be dropped and the rest read; it now expects the marks to be not known.
+
 ## 15 Dec 2026 - B1: project check before the take (Joey: "好，做" to the advisor and "Yes, build it" to the task session, after asking for a better solution than taking turns; changes what the agent does in MySys; loosens nothing)
 
 - **Why:** on 15 Dec 2026 every B1 skip was `PROJECT_NOT_FOUND`, and each one cost about 33-36 s: find the Note, assign it, download and read the PDF, search the project, find the Note again, assign it back. The internal number the search needs is already in the Note Pool list's cell.
