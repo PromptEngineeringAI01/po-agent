@@ -1,3 +1,4 @@
+# ruff: noqa: E501 - the fake page HTML reads better unwrapped
 """B1 holds a silently released task again (Joey, 16 Dec 2026: "complete the
 Hold again."; decisions, 16 Dec 2026, B1 holds a lost task again), offline.
 
@@ -8,8 +9,16 @@ only when the project's Log, read in full, ends for this task with the
 agent's own Project Hold. Values are fake.
 """
 
-import pytest
+from collections.abc import Iterator
 
+import pytest
+from playwright.sync_api import Browser, Page
+
+from po_agent.core.controls import KillSwitch
+from po_agent.core.errors import PartialWrite
+from po_agent.core.trace import Booking
+from po_agent.mysys import booking, hold_again
+from po_agent.mysys.guard import ActionGuard
 from po_agent.mysys.hold_again import LogRow, released_silently
 
 AGENT = "Agent 1 (B1 Homes)"
@@ -88,3 +97,240 @@ def test_held_again_after_an_older_unhold_is_a_silent_release():
 )
 def test_anything_else_is_not(rows):
     assert not released_silently(rows, TASK, AGENT)
+
+
+# --- on the project window (screen map rows 07, 11, 12 and the Log tab) ----------
+# The Log tab as live shows it (read-only look, 16 Dec 2026): one table, a
+# header row of seven names, every row in it, oldest first, no pager (138
+# rows on one project). A project with system rows also shows an unticked
+# "Show System Logs": rows are then left out, so the Log isn't whole.
+
+PLN = "pln_10001"
+HEADER = ("Entity", "Name", "Type", "Action", "User", "Date Time", "Note")
+BOOKED = Booking(note_id="300001", pln=PLN, task_id=TASK, internal_no="2600001B")
+LOG_READ = ["open_project_log"]
+WRITTEN = [
+    "open_project_log",
+    "open_project_tasks",
+    "open_hold",
+    "set_hold_note",
+    "confirm_hold",
+]
+
+
+def log_table(rows: list[LogRow], header: tuple[str, ...] = HEADER) -> str:
+    head = "".join(f"<td>{name}</td>" for name in header)
+    body = "".join(
+        f"<tr><td>{row.entity}</td><td></td><td>Compaction Test</td>"
+        f"<td>{row.action}</td><td>{row.user}</td><td>{row.at}</td><td></td></tr>"
+        for row in rows
+    )
+    return f"<table><tbody><tr>{head}</tr>{body}</tbody></table>"
+
+
+def project_page(
+    log: str,
+    *,
+    status: str = "New Project",
+    buttons: str = '<button id="hold_btn" onclick="openHold()">Hold</button>',
+    status_after: str | None = None,
+    confirm: str = "",
+) -> str:
+    """The project window on its Tasks tab; Log shows `log`. `status_after`:
+    the Status once Tasks is pressed again."""
+    after = status if status_after is None else status_after
+    return f"""
+<div><div>
+  <h3>{PLN} B1 Homes Sample Lane, Sampleville WA 6000</h3>
+  <button onclick="tab('tasks')">Tasks</button>
+  <button onclick="tab('log')">Log</button>
+  <select><option>-- Select Task --</option><option>({
+        TASK
+    }) [Compaction Test]</option></select>
+  <div id="tasks">
+    <button>Create New Task</button>
+    <table><tbody>
+      <tr><td><div><span>({TASK}) | Compaction Test</span><div><button>Cancel</button>{
+        buttons
+    }</div></div></td></tr>
+      <tr><td>{AGENT}</td><td>Perth Scheduling</td><td id="status">{status}</td></tr>
+    </tbody></table>
+  </div>
+  <div id="log" hidden></div>
+</div></div>
+<div id="hold" hidden><div>
+  <div><button onclick="confirmHold()">Hold</button><h3>Hold Task: {TASK}</h3></div>
+  <div><input type="checkbox" checked aria-label="Send me a reminder email every days">
+    <input type="number" value="0"></div>
+  <div><div>Note</div><input aria-label="Note"></div>
+</div></div>
+<template id="log_html">{log}</template>
+<script>
+function tab(name) {{
+  const log = document.getElementById('log');
+  document.getElementById('tasks').hidden = name !== 'tasks';
+  log.hidden = name !== 'log';
+  log.innerHTML = name === 'log' ? document.getElementById('log_html').innerHTML : '';
+  if (name === 'tasks') document.getElementById('status').textContent = '{after}';
+}}
+function openHold() {{ document.getElementById('hold').hidden = false; }}
+function confirmHold() {{
+  document.body.dataset.confirmed = Number(document.body.dataset.confirmed || 0) + 1;
+  {
+        confirm
+        or '''document.getElementById('hold').remove();
+  document.getElementById('status').textContent = 'On-hold Notes: ON HOLD UNTIL CALL UP';
+  document.getElementById('hold_btn').textContent = 'Un-Hold';'''
+    }
+}}
+</script>"""
+
+
+@pytest.fixture
+def page(browser: Browser) -> Iterator[Page]:
+    page = browser.new_page()
+    page.set_default_timeout(2000)
+    yield page
+    page.close()
+
+
+@pytest.fixture
+def guard() -> ActionGuard:
+    return ActionGuard()
+
+
+def actions(guard: ActionGuard) -> list[str]:
+    return [action for action, _ in guard.history]
+
+
+def confirmed(page: Page) -> int:
+    return int(page.locator("body").get_attribute("data-confirmed") or 0)
+
+
+def go(guard: ActionGuard, page: Page, gate=lambda: None) -> str:
+    return hold_again.hold_again(guard, page, BOOKED, AGENT, gate)
+
+
+def test_a_silent_release_is_held_again_by_w3s_own_path_once(page, guard, short_waits):
+    page.set_content(project_page(log_table([*CREATED, *HELD])))
+    gate = []
+
+    outcome = go(guard, page, lambda: gate.append(actions(guard)[-1]))
+
+    assert outcome == "held_again"
+    assert actions(guard) == WRITTEN
+    assert gate == ["open_project_tasks"]  # the kill switch, right before Hold
+    assert confirmed(page) == 1
+    booking.check_on_hold(booking.project_window(page, PLN), TASK)
+
+
+def test_a_long_log_is_read_to_its_last_row(page, guard, short_waits):
+    other = [log_row("Document Upload", "09:48", entity="tsk_200000")] * 150
+    page.set_content(project_page(log_table([*CREATED, *HELD, *other])))
+    assert go(guard, page) == "held_again"
+
+    unheld = [*CREATED, *HELD, *other, *UNHELD]
+    page.set_content(project_page(log_table(unheld)))
+    assert go(guard, page) == "not_silent"
+    assert confirmed(page) == 0
+
+
+def test_an_unhold_in_the_log_is_never_overwritten(page, guard, short_waits):
+    call_up = log_row("Project Unhold", "10:30", user="Sample Person")
+    page.set_content(project_page(log_table([*CREATED, *HELD, call_up])))
+
+    assert go(guard, page) == "not_silent"
+
+    assert actions(guard) == LOG_READ
+    assert confirmed(page) == 0
+
+
+SYSTEM_LOGS = '<label><input type="checkbox">Show System Logs</label>'
+WHOLE = log_table([*CREATED, *HELD])
+
+
+@pytest.mark.parametrize(
+    "log",
+    [
+        "",
+        log_table([]),
+        SYSTEM_LOGS + WHOLE,
+        WHOLE + WHOLE,
+        WHOLE + "<a href='#'>Page 1 of 2 (70 Items)</a>",
+        WHOLE + "<a href='#'>Next</a>",
+        log_table([*CREATED, *HELD], (*HEADER[:-1], "Remark")),
+        WHOLE.replace("</tbody>", "<tr><td>Loading</td></tr></tbody>"),
+    ],
+    ids=[
+        "nothing-shown",
+        "no-rows",
+        "system-logs-hidden",
+        "two-tables",
+        "more-pages",
+        "a-next-link",
+        "another-header",
+        "a-row-not-whole",
+    ],
+)
+def test_a_log_not_known_to_be_whole_writes_nothing(page, guard, short_waits, log):
+    page.set_content(project_page(log))
+
+    assert go(guard, page) == "log_not_read"
+
+    assert actions(guard) == LOG_READ
+    assert confirmed(page) == 0
+
+
+@pytest.mark.parametrize(
+    "shown",
+    [
+        {"status": "Report Analysis"},
+        {"status": "Cancelled", "buttons": "<button>Undo Cancellation</button>"},
+        {"status": "New Project (Site)"},
+        {"buttons": "<button>Un-Hold</button>"},
+        {"buttons": ""},
+    ],
+    ids=["report-analysis", "cancelled", "longer-status", "un-hold", "no-hold"],
+)
+def test_any_other_row_is_left_alone_before_the_log_is_opened(
+    page, guard, short_waits, shown
+):
+    page.set_content(project_page(WHOLE, **shown))
+
+    assert go(guard, page) == "other_status"
+
+    assert actions(guard) == []
+
+
+def test_a_row_that_changed_while_the_log_was_read_is_left_alone(
+    page, guard, short_waits
+):
+    page.set_content(project_page(WHOLE, status_after="Report Analysis"))
+
+    assert go(guard, page) == "other_status"
+
+    assert "open_hold" not in actions(guard)
+
+
+def test_the_kill_switch_stops_before_hold_is_pressed(page, guard, short_waits):
+    page.set_content(project_page(WHOLE))
+
+    def off():
+        raise KillSwitch(note_id="300001", step="0")
+
+    with pytest.raises(KillSwitch):
+        go(guard, page, off)
+
+    assert "open_hold" not in actions(guard)
+
+
+def test_a_hold_that_does_not_read_back_is_an_error_not_held_again(
+    page, guard, short_waits
+):
+    closes = "document.getElementById('hold').remove();"
+    page.set_content(project_page(WHOLE, confirm=closes))
+
+    with pytest.raises(PartialWrite):
+        go(guard, page)
+
+    assert confirmed(page) == 1
