@@ -29,7 +29,7 @@ from pathlib import Path
 
 import keyring
 import pytest
-from fakes.mysys import FakeMySys, FakeNote, install, row
+from fakes.mysys import POOL, FakeMySys, FakeNote, install, row
 from keyring.backends.null import Keyring as NullKeyring
 from playwright.sync_api import Browser, Page
 
@@ -395,6 +395,27 @@ def test_a_held_event_that_can_t_be_written_never_stops_the_booking(mysys, env, 
     assert book_run() == 0
 
     assert summary_of(stdout_of(capsys))["booked"] == 1
+
+
+@pytest.mark.parametrize("error", [RuntimeError, KeyboardInterrupt])
+def test_any_other_error_there_is_a_partial_write_and_the_note_stays(
+    mysys, env, capsys, error
+):
+    # The task exists and is On Hold: the Note never goes back to the pool.
+    def broken(*args, **kwargs):
+        raise error
+
+    env.setattr(run.RunLog, "held", broken)
+    fake = mysys({"300002": FakeNote("2600001B")})
+
+    assert book_run() == 1
+
+    lines = stdout_of(capsys)
+    ((kind, alert),) = alerts_of(lines)
+    assert (kind, alert["note_id"], alert["step"]) == ("PARTIAL_WRITE", "300002", "W3")
+    assert summary_of(lines)["partial"] == 1
+    assert fake.notes["300002"].assignee != POOL
+    assert not [c for c in fake.calls if c.startswith("return")]
 
 
 # --- each client re-checks only its own bookings (task 9.5) ---------------------
