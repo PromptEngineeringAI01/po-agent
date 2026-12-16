@@ -21,8 +21,8 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import Any, Literal
 
+from playwright.sync_api import ElementHandle, FilePayload, Locator, Page
 from playwright.sync_api import Error as PlaywrightError
-from playwright.sync_api import FilePayload, Locator, Page
 
 from po_agent.core.errors import (
     AccuracyBreach,
@@ -305,6 +305,38 @@ def _pln_cell(picker: Locator, pln: str) -> Locator:
     return cell
 
 
+def _settled_cell(picker: Locator, pln: str) -> Locator:
+    """_pln_cell once the list is the search's own and has stayed: every pln
+    it shows holds the searched one, and the very same cell is still on the
+    page, on LINK_SETTLE_READS reads in a row within LINK_TIMEOUT_MS.
+
+    Choose Project opens on the newest projects and keeps that list after
+    Enter until the search's result replaces it, so a new project is on both
+    (issues 289, 345 and 346): a cell of the old list is gone by the click. A
+    list that never gets there goes on to the guard as it is. Reads only."""
+    cell = _pln_cell(picker, pln)
+    plns = picker.get_by_role("cell", name=driver.PROJECT_BUTTON).visible
+    held: ElementHandle | None = None
+    reads = 0
+
+    def stayed() -> bool:
+        nonlocal held, reads
+        searched = all(pln in text for text in plns.all_inner_texts())
+        # is_visible: False once the element has left the page:
+        # https://playwright.dev/python/docs/api/class-elementhandle#element-handle-is-visible
+        if searched and held is not None and held.is_visible():
+            reads += 1
+        else:
+            held, reads = None, 0
+            if searched:
+                held = cell.element_handle(timeout=wait.POLL_MS)
+                reads = 1
+        return reads >= wait.LINK_SETTLE_READS
+
+    wait.until(wait.within(picker.page, wait.LINK_TIMEOUT_MS), stayed)
+    return _pln_cell(picker, pln)
+
+
 def _search_choose_project(
     guard: ActionGuard,
     page: Page,
@@ -370,7 +402,7 @@ def link_project(
     picker = _search_choose_project(
         guard, page, window, pln, snapshots=False, log=log, note_id=note_id, step=step
     )
-    cell = _pln_cell(picker, pln)
+    cell = _settled_cell(picker, pln)
     # Right before the committing select.
     check_send_email(window, log, note_id, step, log_may_fail=True)
     guard.act("link_select_project", picker, cell)

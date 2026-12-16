@@ -66,6 +66,16 @@ Source of truth for decisions behind `docs/intent.md`, `SPEC.md` (MVP) and `docs
 
 After `tasks/plan.md` is approved (the freeze point), add a dated entry here for every change to what the agent does in MySys or prints in its run output, and for anything that loosens a safety control, in the same commit as the `SPEC.md` changes (`tasks/plan.md` only when a task's plan changes; 5 Nov 2026). Tightening a dev-tooling rule needs only a clear commit message (24 Oct 2026, below).
 
+## 16 Dec 2026 - W4 select: wait for the search's own list (live alerts, issues 345 and 346; changes when the agent presses a button in MySys; loosens nothing)
+
+- **Why:** B1's first two bookings of 16 Dec 2026 both passed W1-W3 and stopped at W4: the click on the project in Choose Project failed at once and the Note stayed Pending, not linked. Issue 289 (8 Dec 2026) stopped at the same click. Each one stops every later B1 run until a person finishes the Note.
+- **Cause:** Choose Project opens on an unfiltered list, page 1 of the newest projects. After Enter that old list stays until the search's result replaces it. A project among the newest is on both lists, so the agent found its cell on the old one at once, and the cell was gone by the click ("not attached to the DOM", nothing pressed). B1 books a Note soon after its project is created, so its project is nearly always among the newest (issue 345's was minutes old). An older project is only on the search's list, so its link works.
+- **Evidence:** the 28 Oct 2026 test-site probe's captures show the 20 newest projects, newest first, just before and just after Enter, then the one searched. On the fake, a list replaced between the guard's `vet()` and the click gives exactly the live failure. Issue 289 was the same replacement a moment earlier, inside `vet()`. About 95 % sure: the live trace kept no inner error.
+- **Change (`mysys/booking.py`, `_settled_cell`: B1 and Summit W4, Agent 3 V4 and V5, the demo):** after the pln cell shows, the agent waits until every pln on the list holds the searched one (a longer pln that contains it counts), and the very same cell has stayed on the page, on 3 reads in a row half a second apart. At most 60 s, the wait the results already had. Then Send Email Notification is read back, the guard vets the cell and it is clicked once, as before.
+- **A list that never gets there** goes on to the guard after the 60 s, as before: the cell still names exactly the pln.
+- **Cost:** about one second a link, plus the search's own time.
+- **Guard:** `guard.py` and `scripts/guard_check.py` unchanged. The click is still made once.
+
 ## 15 Dec 2026 - A damaged trace file: B1 and Summit go on, Agent 3 stops (advisor task, found by PR 340's review; changes what a run does with a damaged file; one safe side for Joey to confirm; loosens nothing)
 
 - **Why:** bytes that aren't UTF-8 in the trace file of today or the previous working day, as a power cut can leave, stopped every client's run right after login (`ALERT UNEXPECTED_SCREEN`, exit 1), each hour until that file was no longer read: up to two working days. Not seen on live.

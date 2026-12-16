@@ -388,7 +388,7 @@ Every earlier booking's task has its own section with its own copy, so the read-
 
 ### Row 20 · Link to Project: search and select
 
-1. On the Note (assigned to the agent), **Link to Project** opens a floating window, heading **"Choose Project"**, with its own taskbar entry and textboxes **"Search/filter"**, **"After..."**, **"Before..."**. No results until a search runs.
+1. On the Note (assigned to the agent), **Link to Project** opens a floating window, heading **"Choose Project"**, with its own taskbar entry and textboxes **"Search/filter"**, **"After..."**, **"Before..."**. It opens on an unfiltered list, page 1 of the newest projects (20 rows, newest first; the 28 Oct 2026 probe's captures), and keeps it after Enter until the result replaces it (decisions, 16 Dec 2026, W4 select).
 2. Search/filter = `pln_10001`, then **Enter**: a table with columns "#", Client Ref No, Create Date, Creator, Project Name, Client, Site Address, Postcode, and **one row**: cells `pln_10001`, `2600001B`, a date, `<project creator>`, (empty), `B1 Homes`, `Sample Lane Sampleville`, `6000`.
 3. Clicking the **cell "pln_10001"** links the Note: Choose Project closes by itself (window and taskbar entry gone), and the Note window shows button **"pln_10001"**, **"Change Project"** and a second **"Unlink"** (row 13). Status reads "Pending by <user>" (the last person to set the status), so the read-back is "starts with Pending".
 

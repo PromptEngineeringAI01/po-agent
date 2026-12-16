@@ -33,6 +33,10 @@ POLL_MS = 500
 LINK_TIMEOUT_MS = 60_000
 # The Projects search: Joey saw pauses of about 10 s (28 Oct 2026).
 SEARCH_TIMEOUT_MS = 60_000
+# Choose Project: the search's own list, the same pln cell on it, on this many
+# reads in a row (a second at POLL_MS) before the select (live B1 W4, 16 Dec
+# 2026, issues 345 and 346).
+LINK_SETTLE_READS = 3
 EMPTY_SETTLE_MS = 3000  # My Notes: how long an empty list must stay empty
 # Summit's email body: the same on this many reads in a row (a second at
 # POLL_MS), so a body still arriving is never read cut short (9.12 review).
