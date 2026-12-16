@@ -8,7 +8,9 @@ name (a check or the guard's mapped control name), outcome (pass, fail, a
 skip reason or an error type) and duration_ms (since the run's previous
 event). Every field has a closed type; a value outside it is written as null,
 so page text, a PDF line, an address or a Note body can't be written even if
-code passed one. No traceback, no message, no typed value.
+code passed one. No traceback, no message, no typed value. An `error` event
+whose error has a `reason` carries it too, one fixed word (decisions, 16 Dec
+2026, an alert after Submit names its cause).
 
 A booking (run mode, after W5) is one `booked` event that also carries the
 task's pln, task number, internal number, site and client, each a closed
@@ -87,6 +89,9 @@ NAMES = CHECKS | frozenset(ALLOWLIST)
 OUTCOMES = frozenset({"pass", "fail", "DECIDE_ONLY"} | {r.value for r in SkipReason})
 # An error type is a class name: type(error).__name__, never a message.
 _ERROR_TYPE = re.compile(r"[A-Z][A-Za-z0-9]{0,63}")
+# An error's reason: a fixed word (GUARD_ACTION_FAILED) or an error type's
+# name (core/errors.py, `cause`).
+_REASON = re.compile(r"[A-Z][A-Z0-9_]{0,63}|[A-Z][A-Za-z0-9]{0,63}")
 _NOTE_ID = re.compile(r"[0-9]{1,12}")
 _PLN = re.compile(r"pln_[0-9]{1,12}")
 _TASK_ID = re.compile(r"tsk_[0-9]{1,12}")
@@ -126,6 +131,7 @@ NoteId = Annotated[str, _matches(_NOTE_ID)]
 Step = Annotated[str, _one_of(STEPS)]
 Name = Annotated[str, _one_of(NAMES)]
 Outcome = Annotated[str, AfterValidator(_outcome)]
+Reason = Annotated[str, _matches(_REASON)]
 Pln = Annotated[str, _matches(_PLN)]
 TaskId = Annotated[str, _matches(_TASK_ID)]
 InternalNo = Annotated[str, _matches(_INTERNAL_NO)]
@@ -145,6 +151,7 @@ class TraceEvent(BaseModel):
     name: Name | None
     outcome: Outcome | None
     duration_ms: int = Field(ge=0)
+    reason: Reason | None = None
     pln: Pln | None = None
     task_id: TaskId | None = None
     internal_no: InternalNo | None = None
@@ -164,6 +171,7 @@ _FIELD_TYPES: dict[str, TypeAdapter[str | None]] = {
     "step": TypeAdapter(Step | None),
     "name": TypeAdapter(Name | None),
     "outcome": TypeAdapter(Outcome | None),
+    "reason": TypeAdapter(Reason | None),
     "pln": TypeAdapter(Pln | None),
     "task_id": TypeAdapter(TaskId | None),
     "internal_no": TypeAdapter(InternalNo | None),
@@ -257,13 +265,16 @@ class Trace:
         step: str | None,
         name: str | None,
         outcome: str | None,
+        reason: str | None = None,
         **booked: str,
     ) -> None:
-        """`booked`: the booked event's pln, task_id, internal_no and site."""
+        """`reason`: the error event's. `booked`: the booked event's pln,
+        task_id, internal_no and site."""
         if self.path is None:
             return
         now = time.monotonic()
         values = {"note_id": note_id, "step": step, "name": name, "outcome": outcome}
+        values["reason"] = reason
         values.update({key: booked[key] for key in BOOKED_KEYS & set(booked)})
         try:
             line = TraceEvent(
@@ -275,9 +286,10 @@ class Trace:
         except ValidationError:
             return  # e.g. a run_id not in the contract: nothing written
         self._last = now
-        # The booked keys only on the booked event: every other event keeps
-        # exactly the 7.3 fields.
-        unset = {key for key in BOOKED_KEYS if getattr(line, key) is None}
+        # The booked keys only on the booked event, and the reason only on an
+        # error that has one: every other event keeps exactly the 7.3 fields.
+        optional = BOOKED_KEYS | {"reason"}
+        unset = {key for key in optional if getattr(line, key) is None}
         try:
             with open(self.path, "a", encoding="utf-8") as file:
                 file.write(line.model_dump_json(exclude=unset) + "\n")

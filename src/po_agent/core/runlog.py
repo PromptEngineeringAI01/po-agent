@@ -3,9 +3,9 @@ written only with --detailed-log.
 
 One object per event: {"ts", "run_id", "note_id", "step", "event", "ok"}
 plus one name for some events (the guard action, the field read back, the
-error's type, the skip reason). Never a value: no page text, no typed value.
-Names pass through core/errors.identifier, so one that isn't an identifier
-is written as "<redacted>".
+error's type and its reason, the skip reason). Never a value: no page text,
+no typed value. Names pass through core/errors.identifier, so one that isn't
+an identifier is written as "<redacted>".
 
 Guard actions come from `guard.history` and are written, in order, before
 the next event, so the log keeps the order 5.2 checks (Send Email read back
@@ -16,7 +16,7 @@ for the error that ends the run), so it also works before a RunLog exists.
 
 Every event but the traceback also goes to the safe trace (core/trace.py,
 task 7.3), with or without --detailed-log: its name and pass/fail, the skip
-reason or the error type, never more. The one exception is `booked`: the
+reason or the error type and its reason, never more. The one exception is `booked`: the
 trace's booked event also holds the task's pln, task number, internal
 number and site, for the next runs' hold re-check (decisions, 11 Nov 2026, hold
 re-check).
@@ -67,12 +67,20 @@ class RunLog:
         note_id: str | None,
         step: str | None,
         ok: bool,
-        **name: str,
+        **name: str | None,
     ) -> None:
-        if event not in EVENTS or set(name) - set(NAME_KEYS) or len(name) > 1:
+        """`name`: one of NAME_KEYS; an error's type and, when it has one,
+        its reason."""
+        given = {key: value for key, value in name.items() if value is not None}
+        both = event == "error" and set(given) == {"type", "reason"}
+        if (
+            event not in EVENTS
+            or set(name) - set(NAME_KEYS)
+            or (len(given) > 1 and not both)
+        ):
             raise ValueError("event not in the run log contract")
         self.flush(note_id=note_id, step=step)
-        names = {key: identifier(value) for key, value in name.items()}
+        names = {key: identifier(value) for key, value in given.items()}
         self._write(event, note_id, step, ok, names)
 
     def booked(
@@ -159,7 +167,10 @@ class RunLog:
             name, outcome = "error", extra.get("type")
         else:
             name = event
-        self.trace.event(note_id=note_id, step=step, name=name, outcome=outcome)
+        reason = extra.get("reason") if event == "error" else None
+        self.trace.event(
+            note_id=note_id, step=step, name=name, outcome=outcome, reason=reason
+        )
 
 
 def write_traceback(directory: Path, run_id: str, error: BaseException) -> None:
