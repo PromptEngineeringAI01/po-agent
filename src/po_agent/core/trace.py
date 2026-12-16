@@ -8,13 +8,17 @@ name (a check or the guard's mapped control name), outcome (pass, fail, a
 skip reason or an error type) and duration_ms (since the run's previous
 event). Every field has a closed type; a value outside it is written as null,
 so page text, a PDF line, an address or a Note body can't be written even if
-code passed one. No traceback, no message, no typed value.
+code passed one. No traceback, no message, no typed value. An `error` event
+whose error has a `reason` carries it too, one fixed word (decisions, 16 Dec
+2026, an alert after Submit names its cause).
 
 A booking (run mode, after W5) is one `booked` event that also carries the
 task's pln, task number, internal number, site and client, each a closed
 type (decisions, 11 Nov 2026, hold re-check; client: task 9.5): the same
-values as the run output's NOTE line, never more. Every other event has
-none of these keys.
+values as the run output's NOTE line, never more. A task read back On Hold
+(after W3) is one `held` event with the same keys, so a Note that stops at
+W4 or W5 is re-checked too (decisions, 16 Dec 2026, hold re-check after W3).
+Every other event has none of these keys.
 
 Agent 3 only (Joey, 15 Dec 2026, "just book the latest one, ignore the
 duplicate one"): before it books a job sent more than once, one `superseded`
@@ -25,7 +29,8 @@ needed: `supersede()` says whether they were really written, and
 `superseded()` says when they can't be read (None).
 
 At the start of each run, `recent_bookings(site,
-client)` reads that site's and client's back from the files of today and
+client)` reads that site's and client's `held` and
+`booked` events back from the files of today and
 the previous working day (test and live, B1 and Summit share the Mac
 Mini's trace folder; an event without a client is B1's), so the run can
 re-check that each booked task is still On Hold.
@@ -77,6 +82,7 @@ CHECKS = frozenset(
         "decision",
         "error",
         "run_end",
+        "held",
         "booked",
         "hold_check",
         "superseded",
@@ -87,12 +93,17 @@ NAMES = CHECKS | frozenset(ALLOWLIST)
 OUTCOMES = frozenset({"pass", "fail", "DECIDE_ONLY"} | {r.value for r in SkipReason})
 # An error type is a class name: type(error).__name__, never a message.
 _ERROR_TYPE = re.compile(r"[A-Z][A-Za-z0-9]{0,63}")
+# An error's reason: a fixed word (GUARD_ACTION_FAILED) or an error type's
+# name (core/errors.py, `cause`).
+_REASON = re.compile(r"[A-Z][A-Z0-9_]{0,63}|[A-Z][A-Za-z0-9]{0,63}")
 _NOTE_ID = re.compile(r"[0-9]{1,12}")
 _PLN = re.compile(r"pln_[0-9]{1,12}")
 _TASK_ID = re.compile(r"tsk_[0-9]{1,12}")
 _INTERNAL_NO = re.compile(r"[0-9A-Z]{1,16}")
-# The booked event's own keys, written only when set.
+# The held and booked events' own keys, written only when set.
 BOOKED_KEYS = frozenset({"pln", "task_id", "internal_no", "site", "client"})
+# The step each of those events is written after.
+BOOKED_STEPS = {"held": "W3", "booked": "W5"}
 # An event without `client` was written before 9.5, when B1 was the only
 # client (decisions, 23 Nov 2026, separate run).
 UNNAMED_CLIENT = "b1"
@@ -126,6 +137,7 @@ NoteId = Annotated[str, _matches(_NOTE_ID)]
 Step = Annotated[str, _one_of(STEPS)]
 Name = Annotated[str, _one_of(NAMES)]
 Outcome = Annotated[str, AfterValidator(_outcome)]
+Reason = Annotated[str, _matches(_REASON)]
 Pln = Annotated[str, _matches(_PLN)]
 TaskId = Annotated[str, _matches(_TASK_ID)]
 InternalNo = Annotated[str, _matches(_INTERNAL_NO)]
@@ -145,6 +157,7 @@ class TraceEvent(BaseModel):
     name: Name | None
     outcome: Outcome | None
     duration_ms: int = Field(ge=0)
+    reason: Reason | None = None
     pln: Pln | None = None
     task_id: TaskId | None = None
     internal_no: InternalNo | None = None
@@ -164,6 +177,7 @@ _FIELD_TYPES: dict[str, TypeAdapter[str | None]] = {
     "step": TypeAdapter(Step | None),
     "name": TypeAdapter(Name | None),
     "outcome": TypeAdapter(Outcome | None),
+    "reason": TypeAdapter(Reason | None),
     "pln": TypeAdapter(Pln | None),
     "task_id": TypeAdapter(TaskId | None),
     "internal_no": TypeAdapter(InternalNo | None),
@@ -182,7 +196,8 @@ def _kept(field: str, value: object) -> str | None:
 
 @dataclass(frozen=True)
 class Booking:
-    """A task an earlier run booked, as its `booked` event holds it."""
+    """A task an earlier run put On Hold, as its `held` or `booked` event
+    holds it."""
 
     note_id: str
     pln: str
@@ -257,13 +272,16 @@ class Trace:
         step: str | None,
         name: str | None,
         outcome: str | None,
+        reason: str | None = None,
         **booked: str,
     ) -> None:
-        """`booked`: the booked event's pln, task_id, internal_no and site."""
+        """`reason`: the error event's. `booked`: the held and booked
+        events' pln, task_id, internal_no, site and client."""
         if self.path is None:
             return
         now = time.monotonic()
         values = {"note_id": note_id, "step": step, "name": name, "outcome": outcome}
+        values["reason"] = reason
         values.update({key: booked[key] for key in BOOKED_KEYS & set(booked)})
         try:
             line = TraceEvent(
@@ -275,9 +293,10 @@ class Trace:
         except ValidationError:
             return  # e.g. a run_id not in the contract: nothing written
         self._last = now
-        # The booked keys only on the booked event: every other event keeps
-        # exactly the 7.3 fields.
-        unset = {key for key in BOOKED_KEYS if getattr(line, key) is None}
+        # The booked keys only on those two events, and the reason only on an
+        # error that has one: every other event keeps exactly the 7.3 fields.
+        optional = BOOKED_KEYS | {"reason"}
+        unset = {key for key in optional if getattr(line, key) is None}
         try:
             with open(self.path, "a", encoding="utf-8") as file:
                 file.write(line.model_dump_json(exclude=unset) + "\n")
@@ -302,17 +321,19 @@ class Trace:
         internal_no: str,
         site: str,
         client: str,
+        name: Literal["held", "booked"] = "booked",
     ) -> None:
-        """A booking that passed W5: its task and client, for the next runs'
-        hold re-check. A value outside its closed type is dropped, and a
-        booking missing one is never re-checked. A client outside its type
-        writes no event: without one it would read as B1's."""
+        """A booking that passed W5 ("booked"), or its task read back On Hold
+        at W3 ("held"): its task and client, for the next runs' hold
+        re-check. A value outside its closed type is dropped, and a booking
+        missing one is never re-checked. A client outside its type writes no
+        event: without one it would read as B1's."""
         if _kept("client", client) is None:
             return
         self.event(
             note_id=note_id,
-            step="W5",
-            name="booked",
+            step=BOOKED_STEPS[name],
+            name=name,
             outcome="pass",
             pln=pln,
             task_id=task_id,
@@ -349,10 +370,10 @@ class Trace:
         return frozenset(found)
 
     def recent_bookings(self, site: str, client: str) -> tuple[Booking, ...]:
-        """`site`'s and `client`'s booked events in today's file and the
+        """`site`'s and `client`'s held and booked events in today's file and the
         previous working day's (Monday: Friday's), newest first, each task
         once; an event without a client is B1's. No trace, a missing or
-        unreadable file, or a line that isn't a whole booked event: left
+        unreadable file, or a line that isn't a whole such event: left
         out, never an error."""
         if self.path is None or self.today is None:
             return ()
@@ -378,7 +399,7 @@ def _booking(line: str, site: str, client: str) -> Booking | None:
         event = TraceEvent.model_validate_json(line)
     except ValidationError:
         return None
-    if event.name != "booked" or event.outcome != "pass" or event.site != site:
+    if event.name not in BOOKED_STEPS or event.outcome != "pass" or event.site != site:
         return None
     if (event.client or UNNAMED_CLIENT) != client:
         return None

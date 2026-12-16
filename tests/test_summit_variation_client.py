@@ -185,3 +185,4 @@ def test_agent_3_s_project_rule_still_counts_a_cancelled_search_row():
 
 def test_agent_3_s_project_rule_does_not_read_the_project_creator():
     assert client().project_rule().reads_project_creator is False
+    assert client().project_rule().reads_task_pos is False

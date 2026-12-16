@@ -162,7 +162,7 @@ Heading **"pln_10001 B1 Homes Sample Lane, Sampleville WA 6000"** (with a `Clien
 | On hold | **Cancel**, **Un-Hold** | "On-hold Notes: ON HOLD UNTIL CALL UP" |
 | Cancelled | **Undo Cancellation** | "Cancelled" |
 
-**Read before any write (duplicate check):** every row whose header is "| Compaction Test". The project table shows the task number, type and status, **not the PO number**: to compare PO numbers the agent must open the task (open item).
+**Read before any write (duplicate check):** every row whose header is "| Compaction Test". The project table shows the task number, type and status, **not the PO number**: to compare PO numbers the task must be opened: Summit's agent opens each live one (row 19; decisions, 15 Dec 2026, a second compaction).
 The **Notes** tab lists linked Notes ("1 Notes"), each with its status and a **Manage Note** button (`getByRole('button', { name: 'Manage Note' })`).
 
 ### Row 08 · Create New Task (empty)
@@ -388,7 +388,7 @@ Every earlier booking's task has its own section with its own copy, so the read-
 
 ### Row 20 · Link to Project: search and select
 
-1. On the Note (assigned to the agent), **Link to Project** opens a floating window, heading **"Choose Project"**, with its own taskbar entry and textboxes **"Search/filter"**, **"After..."**, **"Before..."**. No results until a search runs.
+1. On the Note (assigned to the agent), **Link to Project** opens a floating window, heading **"Choose Project"**, with its own taskbar entry and textboxes **"Search/filter"**, **"After..."**, **"Before..."**. It opens on an unfiltered list, page 1 of the newest projects (20 rows, newest first; the 28 Oct 2026 probe's captures), and keeps it after Enter until the result replaces it (decisions, 16 Dec 2026, W4 select).
 2. Search/filter = `pln_10001`, then **Enter**: a table with columns "#", Client Ref No, Create Date, Creator, Project Name, Client, Site Address, Postcode, and **one row**: cells `pln_10001`, `2600001B`, a date, `<project creator>`, (empty), `B1 Homes`, `Sample Lane Sampleville`, `6000`.
 3. Clicking the **cell "pln_10001"** links the Note: Choose Project closes by itself (window and taskbar entry gone), and the Note window shows button **"pln_10001"**, **"Change Project"** and a second **"Unlink"** (row 13). Status reads "Pending by <user>" (the last person to set the status), so the read-back is "starts with Pending".
 
@@ -606,7 +606,7 @@ Each new action pinned as the existing ones are (`mysys/guard.py`): one visible 
 ## Open items
 
 1. ~~Duplicate Notes per PO~~ **Done:** the first copy processed is booked, any other skips `DUPLICATE_TASK` (`SPEC.md` → MySys screen rules → Note Pool).
-2. ~~Read back PO number and document after Submit~~ **Done (M0b.2, row 19):** PO number and Note on the task detail screen, the PDF in the project's Documents tab under the new task's section. The MVP's duplicate check still counts any non-Cancelled Compaction Test task (it doesn't open each task).
+2. ~~Read back PO number and document after Submit~~ **Done (M0b.2, row 19):** PO number and Note on the task detail screen, the PDF in the project's Documents tab under the new task's section. B1's duplicate check still counts any non-Cancelled Compaction Test task (it doesn't open each task); Summit's reads each live one's PO number the same way (decisions, 15 Dec 2026, a second compaction).
 3. **Note field and upload:** Note = the Note's body (`SPEC.md` → MySys screen rules). Upload: **Documents**, as the admin does (decisions, 12 Nov 2026; `SPEC.md` open question 11); the walkthrough's PO Documents never reaches the task. The upload is saved only by Submit (M0b.2).
 4. ~~Creator and PO Number~~ **Done:** one Creator field (row 08), set to Perth Scheduling; PO Number is not prefilled (row 24).
 5. ~~Link to Project search screens~~ **Done (M0b.2, row 20).**

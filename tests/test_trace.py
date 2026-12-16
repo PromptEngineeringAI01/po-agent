@@ -150,6 +150,50 @@ def test_a_partial_write_is_traced_with_its_step(mysys, capsys, tmp_path):
     assert steps[-1] == ("300001", "W3", "run_end", "PartialWrite")
 
 
+def test_a_stop_after_submit_names_its_cause_in_the_alert_and_the_trace(
+    mysys, capsys, tmp_path
+):
+    # The live W4 stop of 16 Dec 2026 (issue 345) said only "Note not linked
+    # and solved": nothing named the click that failed.
+    mysys({"300001": FakeNote("2600001B", fail_at="link")})  # "fake failure"
+
+    assert cli.main(["run", "--site", "test"]) == 1
+
+    (alert,) = [x for x in stdout_of(capsys) if x.startswith("ALERT ")]
+    assert alert == (
+        'ALERT PARTIAL_WRITE {"note_id": "300001", "step": "W4", "detail": '
+        '"Note not linked and solved (step=W4, note_id=300001, reason=FAKE_FAILURE)"}'
+    )
+    (error,) = [e for e in events_of(tmp_path) if e["name"] == "error"]
+    assert error["outcome"] == "PartialWrite"
+    assert error["reason"] == "FAKE_FAILURE"
+    assert set(error) == KEYS | {"reason"}
+    others = [e for e in events_of(tmp_path) if e["name"] != "error"]
+    assert all("reason" not in e for e in others)
+
+
+def test_a_reason_that_is_not_one_fixed_word_is_dropped(tmp_path):
+    log = trace.Trace("20261102T010203Z-abcd")
+    log.start(tmp_path, date(2026, 11, 2))
+
+    for reason in (ADDRESS, "pln_10001", "<redacted>", "GUARD_ACTION_FAILED"):
+        log.event(
+            note_id="300001",
+            step="W4",
+            name="error",
+            outcome="PartialWrite",
+            reason=reason,
+        )
+
+    lines = (tmp_path / "2026-11-02.jsonl").read_text("utf-8").splitlines()
+    assert [json.loads(line).get("reason") for line in lines] == [
+        None,
+        None,
+        None,
+        "GUARD_ACTION_FAILED",
+    ]
+
+
 def test_a_run_that_finishes_ends_with_run_end_pass(mysys, capsys, tmp_path):
     mysys({})
 

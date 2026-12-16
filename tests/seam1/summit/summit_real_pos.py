@@ -24,7 +24,8 @@ Reads <private>/summit/pdfs/*.pdf and, when present,
   skip) may leave it out.
 
 Two POs of one project: the later one's Tasks table shows the first one's
-Compaction Test task, and it expects SKIP DUPLICATE_TASK (SPEC); two cases
+Compaction Test task, its PO Number not read (a case has no `task_pos`), and
+it expects SKIP DUPLICATE_TASK (SPEC -> Duplicate check); two cases
 expecting PROCEED on one pln are refused.
 
 Everything read here is real data: only field names, counts, case ids
@@ -198,8 +199,9 @@ def _expectation(raw: dict[str, Any], case_id: str) -> tuple[str, str]:
 
 
 def _one_booking_per_project(cases: list[CaseResult]) -> None:
-    """SPEC: a project's second PO skips DUPLICATE_TASK once the first is
-    booked, so no two cases may expect PROCEED on one pln."""
+    """The cases hold no PO Number read from a task (`task_pos`), so a
+    project's second PO skips DUPLICATE_TASK once the first is booked
+    (decisions, 15 Dec 2026): no two cases may expect PROCEED on one pln."""
     first: dict[str, str] = {}
     for case in cases:
         if case.expect != "PROCEED":

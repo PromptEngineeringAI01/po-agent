@@ -31,7 +31,7 @@ from po_agent.core.models import (
     Skip,
     SkipReason,
 )
-from po_agent.mysys.tasks import CANCELLED
+from po_agent.mysys.tasks import CANCELLED, all_other_pos
 from po_agent.summit import address
 from po_agent.summit import reader_rules as rules
 from po_agent.summit.company import fold, row_for
@@ -94,18 +94,25 @@ class SummitProjectRule:
     peek's lookup, the hold re-check, W1's reopen; core.models.ProjectRule):
     `match_project` on the creator table, then the opened project's Client
     Internal No. equal to the Client Ref No. again. Agent 2's rule
-    (`agent_2`) also drops Cancelled search rows and reads the Project
-    Creator (decisions, 4 Dec 2026); Agent 3's keeps both off (safe side,
+    (`agent_2`) also drops Cancelled search rows, reads the Project
+    Creator (decisions, 4 Dec 2026) and the live compaction tasks' PO
+    Numbers (decisions, 15 Dec 2026); Agent 3's keeps them off (safe side,
     Joey to confirm)."""
 
     companies: tuple[Company, ...]
     drop_cancelled: bool = field(default=False, kw_only=True)
     reads_project_creator: bool = field(default=False, kw_only=True)
+    reads_task_pos: bool = field(default=False, kw_only=True)
 
     @classmethod
     def agent_2(cls, companies: Sequence[Company]) -> "SummitProjectRule":
         """Summit Agent 2's rule (SPEC.md -> Client 2, Decision checks)."""
-        return cls(tuple(companies), drop_cancelled=True, reads_project_creator=True)
+        return cls(
+            tuple(companies),
+            drop_cancelled=True,
+            reads_project_creator=True,
+            reads_task_pos=True,
+        )
 
     def match(
         self, rows: Sequence[SearchRow], more_pages: bool, internal_no: str
@@ -139,18 +146,43 @@ class SummitProjectRule:
         return lookup.project_creator.strip() == proceed.project_creator
 
 
-def is_duplicate(found: MySysLookup) -> bool:
-    """Any Compaction Test task not Cancelled, whatever its PO; a Cancelled
-    one doesn't block a Summit booking (Joey, 25 Nov 2026). Every row is
-    read, not one status per number, so a number shown twice, once not
-    Cancelled, still counts (9.9 review)."""
+def is_other_po(shown: str, po_number: str) -> bool:
+    """A task's PO Number is surely another PO of the same Summit job: both
+    `<d>/<d>/<d>`, the first two groups equal and the last another number
+    (`/1` is `/01`; decisions, 15 Dec 2026). Anything else (this PO,
+    another job's, text around it) is not sure."""
+    shown = shown.strip()
+    if not (re.fullmatch(PO_PATTERN, shown) and re.fullmatch(PO_PATTERN, po_number)):
+        return False
+    *job, last = po_number.split("/")
+    *shown_job, shown_last = shown.split("/")
+    return shown_job == job and int(shown_last) != int(last)
+
+
+def live_task_nos(found: MySysLookup) -> tuple[str, ...]:
+    """The Compaction Test tasks not Cancelled. Every row is read, not one
+    status per number, so a number shown twice, once not Cancelled, still
+    counts (9.9 review)."""
     rows = [
-        task.status
+        (task.task_no, task.status)
         for task in found.project_tasks
         if task.name.strip() == COMPACTION_TEST
     ]
-    rows += [task.status for task in found.tasks]
-    return any(status.strip() != CANCELLED for status in rows)
+    rows += [(task.task_no, task.status) for task in found.tasks]
+    live = [task_no for task_no, status in rows if status.strip() != CANCELLED]
+    return tuple(dict.fromkeys(live))
+
+
+def is_duplicate(found: MySysLookup, po_number: str) -> bool:
+    """A Compaction Test task not Cancelled counts unless its PO Number was
+    read and is surely another PO of the same job (`is_other_po`;
+    decisions, 15 Dec 2026); a Cancelled one doesn't block a Summit
+    booking (Joey, 25 Nov 2026)."""
+    return not all_other_pos(
+        live_task_nos(found),
+        found.task_pos,
+        lambda shown: is_other_po(shown, po_number),
+    )
 
 
 def decide(
@@ -206,7 +238,7 @@ def decide(
     unmatched = address.project_matches(site, found.address)
     if unmatched is not None:
         return _skip(unmatched)
-    if is_duplicate(found):
+    if is_duplicate(found, reading.po_number):
         return _skip(SkipReason.DUPLICATE_TASK)
 
     project_creator: str | None = None
@@ -227,6 +259,7 @@ def decide(
         pdf_file_name=names[0],
         pdf_bytes=texts.data,
         existing_task_nos=tuple(task.task_no for task in found.tasks),
+        other_pos=found.task_pos,
         creator=creator,
         original_assignee=original_assignee,
         project_creator=project_creator,

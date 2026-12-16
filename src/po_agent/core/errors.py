@@ -63,6 +63,18 @@ class PoAgentError(Exception):
         super().__init__(f"{detail} ({ids})" if ids else detail)
 
 
+def cause(error: BaseException) -> str:
+    """Why `error` was raised, as one fixed word for the `reason` of the error
+    that replaces it: its own reason, else its fixed detail in capitals
+    ("guard action failed" -> GUARD_ACTION_FAILED), cut to an identifier's 64
+    characters. An error that isn't ours: its type name only, since its
+    message can hold page text."""
+    if not isinstance(error, PoAgentError):
+        return type(error).__name__
+    words = re.findall(r"[A-Z0-9]+", error.detail.upper())
+    return error.reason or "_".join(words)[:64] or type(error).__name__
+
+
 class UnexpectedScreen(PoAgentError):
     exit_code = 1
     alert_kind: ClassVar["AlertKind"] = "UNEXPECTED_SCREEN"

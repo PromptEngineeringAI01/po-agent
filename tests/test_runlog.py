@@ -99,6 +99,24 @@ def test_an_error_is_its_type_name_then_a_separate_traceback(tmp_path):
     assert "RuntimeError" in traceback_event["traceback"]
 
 
+def test_an_error_names_its_type_and_its_reason_when_it_has_one(tmp_path):
+    log = runlog.RunLog(RUN_ID, ActionGuard(), directory=tmp_path)
+    for reason in ("GUARD_ACTION_FAILED", None):
+        log.event(
+            "error",
+            note_id=NOTE_ID,
+            step="W4",
+            ok=False,
+            type="PartialWrite",
+            reason=reason,
+        )
+
+    with_reason, without = events_in(tmp_path)
+    assert with_reason["type"] == "PartialWrite"
+    assert with_reason["reason"] == "GUARD_ACTION_FAILED"
+    assert set(without) == BASE_KEYS | {"type"}
+
+
 def test_a_skip_names_its_reason(tmp_path):
     log = runlog.RunLog(RUN_ID, ActionGuard(), directory=tmp_path)
     log.event("skip", note_id=NOTE_ID, step="2a", ok=True, reason="NOTE_ALREADY_LINKED")

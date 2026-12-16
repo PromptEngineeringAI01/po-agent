@@ -48,7 +48,9 @@ from po_agent.core.errors import (
 )
 from po_agent.core.models import (
     CompactionTask,
+    MySysLookup,
     NotePoolFilters,
+    ProjectTask,
     SearchRow,
     Skip,
     SkipReason,
@@ -1266,6 +1268,59 @@ def test_a_profile_counting_cancelled_tasks_skips_a_cancelled_duplicate(mysys, c
 
     ((note),) = notes_of(output(capsys))
     assert (note["outcome"], note["reason"]) == ("skipped", "DUPLICATE_TASK")
+
+
+# Two or three compaction tasks under one PLN (decisions, 15 Dec 2026): B1
+# keeps the strict rule (Joey), any live one is a duplicate.
+
+
+def with_live_task(po_number: str | None):
+    """p1's project with one live Compaction Test task, its PO Number as
+    read on its detail (None: not read)."""
+    read = (
+        ()
+        if po_number is None
+        else ({"task_no": "tsk_100001", "po_number": po_number},)
+    )
+    return MySysLookup.model_validate(
+        {
+            **CLEAN.lookup.model_dump(exclude={"tasks", "project_tasks"}),
+            "project_tasks": (
+                ProjectTask(
+                    task_no="tsk_100001",
+                    name="Compaction Test",
+                    status="Completed",
+                    task_creator="Fake Creator",
+                ),
+            ),
+            "task_pos": read,
+        }
+    )
+
+
+@pytest.mark.parametrize("po_number", [None, "2600001B/048", "2600001B/049"])
+def test_any_live_task_is_a_duplicate_for_b1_whatever_its_po(po_number, mysys, capsys):
+    note = FakeNote("2600001B", lookup=with_live_task(po_number))
+    fake = mysys({"300001": note})
+
+    assert book_run() == 0
+
+    (note_line,) = notes_of(output(capsys))
+    assert (note_line["outcome"], note_line["reason"]) == ("skipped", "DUPLICATE_TASK")
+    assert fake.notes["300001"].assignee == POOL
+    assert fake.booked == {}
+
+
+def test_two_b1_notes_for_one_po_in_one_run_book_one_task(mysys, capsys):
+    fake = mysys({"300002": FakeNote("2600001B"), "300001": FakeNote("2600001B")})
+
+    assert book_run() == 0
+
+    assert [(n["outcome"], n["reason"]) for n in notes_of(output(capsys))] == [
+        ("booked", None),
+        ("skipped", "DUPLICATE_TASK"),
+    ]
+    assert fake.booked == {"2600001B": [("tsk_200002", "2600001B/048")]}
 
 
 def test_every_read_back_naming_the_agent_gets_the_profile_s_agent(mysys, capsys):

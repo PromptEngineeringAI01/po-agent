@@ -63,6 +63,7 @@ import importlib.util
 import json
 import re
 from collections.abc import Iterator
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -80,9 +81,15 @@ from po_agent.core.errors import (
     PartialWrite,
     WriteNotStarted,
 )
-from po_agent.core.models import CompactionTask, NotePoolRow, Proceed
+from po_agent.core.models import (
+    CompactionTask,
+    NotePoolRow,
+    Proceed,
+    Skip,
+    SkipReason,
+)
 from po_agent.core.runlog import RunLog
-from po_agent.mysys import booker, booking, driver
+from po_agent.mysys import booker, booking, driver, task_po
 from po_agent.mysys.guard import ActionGuard, Refusal
 
 # Local fakes: every MySys wait short, the page waits BOOKING_LOAD_MS
@@ -115,6 +122,7 @@ PDF = seam1_cases.text_pdf(
     [line for line in CLEAN.pypdf_text.splitlines() if "(" not in line]
 )
 CANCELLED = ("tsk_200001", "Cancelled")
+B1_RULE = B1ProjectRule("test")
 CLOSE = '<div><span title="Close">close</span></div>'
 
 REOPEN = [
@@ -186,9 +194,20 @@ HOLD_DIALOG: dict[str, object] = {
 }
 
 
+def header_buttons(task: str, status: str) -> str:
+    """Row 07: the buttons a task's header row shows for its status."""
+    if status == "Cancelled":
+        return "<button>Undo Cancellation</button>"
+    if status.startswith("On-hold"):
+        return "<button>Cancel</button><button>Un-Hold</button>"
+    return (
+        f"<button>Cancel</button><button onclick=\"openHold('{task}')\">Hold</button>"
+    )
+
+
 def task_rows(tasks: list[tuple[str, str]]) -> str:
     return "".join(
-        f"<tr><td><div><span>({task}) | Compaction Test</span><button>Undo Cancellation</button></div></td></tr>"
+        f"<tr><td><div><span>({task}) | Compaction Test</span>{header_buttons(task, status)}</div></td></tr>"
         f"<tr><td>{AGENT}</td><td onclick=\"openTask('{task}')\">Perth Scheduling</td><td>{status}</td></tr>"
         for task, status in tasks
     )
@@ -212,6 +231,8 @@ def fake_mysys(
     hold: dict[str, object] | None = None,
     tab_error: bool = False,
     task_docs: tuple[str, ...] | None = None,
+    older_pos: dict[str, str] | None = None,
+    tasks_on_return: list[tuple[str, str]] | None = None,
 ) -> str:
     """base_url after login: the Project menu, the Projects panel (hidden
     until Projects is chosen), the project window and Create New Task.
@@ -224,7 +245,10 @@ def fake_mysys(
     holds its own copy of the PDF; the first new task's holds `documents`
     (None: no section); Create New Task is then hidden, as live (it shows
     on the Tasks tab only). Every task's detail screen shows the same values,
-    so only the task number tells them apart. The detail screen also shows
+    so only the task number tells them apart, but for the PO Number of the
+    tasks in `older_pos`. `tasks_on_return`: the project's tasks from the
+    first "-- Select Task --" on (a person changed them meanwhile). The
+    detail screen also shows
     the task's own Client Documents block (issue 268, 4 Dec 2026): heading
     "Client Documents (<n>)" over a row per file, a nameless download link
     and a link named by the file; `task_docs` are its files (None: the Files
@@ -256,6 +280,12 @@ def fake_mysys(
             "mangle": mangle,
             "tabError": tab_error,
             "taskDocs": task_docs,
+            "olderPos": older_pos or {},
+            "onReturn": tasks_on_return
+            and {
+                "rows": task_rows(tasks_on_return),
+                "options": [f"({no}) [Compaction Test]" for no, _ in tasks_on_return],
+            },
         }
     )
     documents_button = "<button onclick=\"show('documents')\">Documents</button>"
@@ -381,7 +411,7 @@ function openTask(clicked) {{
     + '<div><div><h3>' + task + ' [Compaction Test]</h3></div><div><ul>'
     + '<li><strong>Created:</strong> <span>04/11/2026</span></li>'
     + '<li><strong>Lodged By:</strong> <span>' + d.lodged_by + '</span></li>'
-    + '<li><strong>PO Number:</strong> <span>' + d.po_number + '</span></li></ul>'
+    + '<li><strong>PO Number:</strong> <span>' + (FAKE.olderPos[task] || d.po_number) + '</span></li></ul>'
     + '<div><hr><strong>Notes</strong><span id="notes"></span></div></div></div>'
     + '<div><div><h3>Client</h3></div><div><ul><li><strong>Project Company:</strong> <a href="#">B1 Homes</a></li></ul>'
     + '<hr><ul><li><strong><span>Task Creator:</span></strong> <a href="#">' + d.task_creator + '</a></li></ul></div></div>'
@@ -405,6 +435,11 @@ function taskDocs(files) {{
 function choose(value) {{
   if (value !== '-- Select Task --') return;
   document.getElementById('heading').textContent = PROJECT_HEADING;
+  if (FAKE.onReturn) {{
+    document.getElementById('task_rows').innerHTML = FAKE.onReturn.rows;
+    document.getElementById('task_select').innerHTML = '<option selected>-- Select Task --</option>'
+      + FAKE.onReturn.options.map((text) => '<option>' + text + '</option>').join('');
+  }}
   projectView(true);
 }}
 function docSection(task, rows) {{
@@ -560,6 +595,7 @@ def run_book(
     config_dir: Path = CONFIG_DIR,
     document_type: str = "Client Documents",
     log: RunLog | None = None,
+    rule: B1ProjectRule = B1_RULE,
 ) -> str | None:
     page, login = served
     gate = controls.Controls(
@@ -575,7 +611,7 @@ def run_book(
         login=login,
         controls=gate,
         agent=AGENT,
-        project_rule=B1ProjectRule("test"),
+        project_rule=rule,
         document_type=document_type,
         stop_after=stop_after,
         log=log,
@@ -1026,6 +1062,179 @@ def test_w3_holds_the_new_task_once_and_reads_it_back(serve, guard, search):
     assert confirmed(page) == 1
 
 
+# Two or three compaction tasks under one PLN (decisions, 15 Dec 2026): the
+# peek reads each live one's PO Number on its detail (row 19), and the booking
+# still finds, reads back and holds only the new task.
+
+OLDER = ("tsk_199999", "Certification Passed")
+HELD = ("tsk_200000", "On-hold Notes: ON HOLD UNTIL CALL UP")
+OTHER_PO = "2600001B/049"
+# A rule that reads the live tasks' PO, as Summit's does and B1's does not.
+READS_PO = replace(B1_RULE, reads_task_pos=True)
+
+
+def peek(served: tuple[Page, tuple[str, str, str]], guard: ActionGuard) -> Proceed:
+    """The project read by the driver under READS_PO, as the Proceed such a
+    client would book (Summit's decision on the PO: its seam 1)."""
+    page, login = served
+    lookup = driver.project_lookup(guard, page, *login, INTERNAL_NO, READS_PO)
+    return proceed_for_p1().model_copy(
+        update={
+            "existing_task_nos": tuple(task.task_no for task in lookup.tasks),
+            "other_pos": lookup.task_pos,
+        }
+    )
+
+
+def test_a_second_compaction_is_booked_and_only_the_new_task_is_held(
+    serve, guard, search
+):
+    pos = {OLDER[0]: OTHER_PO, HELD[0]: "2600001B/050"}
+    served = serve(tasks=[OLDER, CANCELLED, HELD], older_pos=pos)
+    page = served[0]
+
+    proceed = peek(served, guard)
+
+    # Each live task opened and read, the Cancelled one never.
+    read_one = ["open_new_task_detail", "back_to_project"]
+    assert actions(guard) == REOPEN + read_one * 2
+    assert proceed.other_po_task_nos == (OLDER[0], HELD[0])
+    guard.history = []
+
+    task_no = run_book(served, guard, proceed, stop_after="W3", rule=READS_PO)
+
+    assert task_no == NEW_TASK
+    # W1 reads the older tasks' PO again; their Hold is never pressed.
+    assert actions(guard) == REOPEN + read_one * 2 + FILL + W2 + W3
+    assert page.locator("body").get_attribute("data-opened") == NEW_TASK
+    assert page.locator("body").get_attribute("data-held") == NEW_TASK
+    assert confirmed(page) == 1
+    project = booking.project_window(page, PLN)
+    # The hold re-check reads the new task's own row beside the others.
+    assert booking.read_hold(project, NEW_TASK) == "on_hold"
+    assert driver.settled_tasks(project)[OLDER[0]] == OLDER[1]
+
+
+@pytest.mark.parametrize("older_po", ["2600001B/048", OTHER_PO])
+def test_b1_skips_any_live_task_and_never_opens_it(older_po, serve, guard):
+    # Joey, 15 Dec 2026: B1 keeps the strict rule.
+    page, login = serve(tasks=[OLDER], older_pos={OLDER[0]: older_po})
+    rule = B1ProjectRule("test")
+
+    lookup = driver.project_lookup(guard, page, *login, INTERNAL_NO, rule)
+
+    assert actions(guard) == REOPEN
+    assert lookup.task_pos == ()
+    assert decide(
+        CLEAN.note,
+        INTERNAL_NO,
+        readers.read(PDF),
+        lambda: lookup,
+        site="test",
+        duplicate_ignores_cancelled=True,
+    ) == Skip(reason=SkipReason.DUPLICATE_TASK)
+
+
+@pytest.mark.parametrize("older_po", ["2600001B/048", OTHER_PO])
+def test_b1_s_w1_stops_on_a_live_task_and_never_opens_it(
+    older_po, serve, guard, search
+):
+    # Cancelled at step 10 and live again by W1, whatever its PO.
+    served = serve(
+        tasks=[(CANCELLED[0], "New Project")], older_pos={CANCELLED[0]: older_po}
+    )
+
+    with pytest.raises(WriteNotStarted):
+        run_book(served, guard, proceed_for_p1())
+
+    assert actions(guard) == REOPEN
+    assert served[0].locator("body").get_attribute("data-opened") is None
+
+
+def test_b1_s_w1_never_asks_for_an_older_task_s_po(serve, guard, search, monkeypatch):
+    def reached(*_: object) -> None:
+        raise AssertionError("B1 reads no older task's PO Number")
+
+    monkeypatch.setattr(task_po, "task_pos", reached)
+
+    run_book(serve(tasks=[CANCELLED]), guard, proceed_for_p1())
+
+    assert actions(guard) == REOPEN + FILL
+
+
+def test_a_task_live_at_w1_but_not_read_at_the_peek_is_write_not_started(
+    serve, guard, search
+):
+    # The peek read OLDER with another PO and saw the other Cancelled; by W1
+    # someone has undone that cancellation.
+    proceed = peek(
+        serve(tasks=[OLDER, CANCELLED], older_pos={OLDER[0]: OTHER_PO}), guard
+    )
+    guard.history = []
+    served = serve(tasks=[OLDER, (CANCELLED[0], "New Project")])
+
+    with pytest.raises(WriteNotStarted):
+        run_book(served, guard, proceed, rule=READS_PO)
+
+    assert actions(guard) == REOPEN
+
+
+@pytest.mark.parametrize(
+    "now",
+    [[OLDER, CANCELLED, HELD], [OLDER, (CANCELLED[0], "New Project")]],
+    ids=["added", "live-again"],
+)
+def test_a_task_changed_while_w1_reads_the_older_po_is_write_not_started(
+    now, serve, guard, search
+):
+    # The numbers match when W1 opens the project; a person adds a task, or
+    # undoes a cancellation, during the seconds the PO read takes.
+    tasks, pos = [OLDER, CANCELLED], {OLDER[0]: OTHER_PO}
+    proceed = peek(serve(tasks=tasks, older_pos=pos), guard)
+    guard.history = []
+    served = serve(tasks=tasks, older_pos=pos, tasks_on_return=now)
+
+    with pytest.raises(WriteNotStarted):
+        run_book(served, guard, proceed, rule=READS_PO)
+
+    assert actions(guard) == REOPEN + ["open_new_task_detail", "back_to_project"]
+
+
+def test_an_older_task_cancelled_since_the_peek_does_not_stop_w1(serve, guard, search):
+    # Read with another PO at the peek; Cancelled now, so not read again.
+    proceed = peek(
+        serve(
+            tasks=[OLDER, HELD], older_pos=dict.fromkeys((OLDER[0], HELD[0]), OTHER_PO)
+        ),
+        guard,
+    )
+    guard.history = []
+    served = serve(tasks=[(OLDER[0], "Cancelled"), HELD], older_pos={HELD[0]: OTHER_PO})
+
+    run_book(served, guard, proceed, rule=READS_PO)
+
+    read_one = ["open_new_task_detail", "back_to_project"]
+    assert actions(guard) == REOPEN + read_one + FILL
+
+
+@pytest.mark.parametrize(
+    "po_now", ["2600001B/048", "2600001B/050", ""], ids=["this-po", "other", "blank"]
+)
+def test_an_older_task_whose_po_changed_by_w1_is_write_not_started(
+    po_now, serve, guard, search
+):
+    # Same task number, still live: only its PO Number tells.
+    proceed = peek(serve(tasks=[OLDER], older_pos={OLDER[0]: OTHER_PO}), guard)
+    guard.history = []
+    served = serve(tasks=[OLDER], older_pos={OLDER[0]: po_now})
+
+    with pytest.raises(WriteNotStarted):
+        run_book(served, guard, proceed, rule=READS_PO)
+
+    assert actions(guard)[: len(REOPEN)] == REOPEN
+    assert not set(FILL) & set(actions(guard)[len(REOPEN) :])
+
+
 @pytest.mark.parametrize(
     "hold",
     [
@@ -1459,9 +1668,12 @@ def test_send_email_still_ticked_at_w4_or_w5_is_logged_before_the_stop(
         run_book(served, guard, proceed_for_p1(), stop_after="W5", log=log)
 
     assert email_events(tmp_path) == expected
-    # The ALERT's detail is unchanged: the booker retypes the error.
-    unchanged = PartialWrite("Note not linked and solved", note_id=NOTE_ID, step=step)
-    assert str(caught.value) == str(unchanged)
+    # The booker retypes the error; its cause is the reason (decisions, 16
+    # Dec 2026, an alert after Submit names its cause).
+    assert str(caught.value) == (
+        f"Note not linked and solved (step={step}, note_id={NOTE_ID}, "
+        "reason=SEND_EMAIL_NOTIFICATION_STILL_TICKED)"
+    )
     assert actions(guard)[-1] == last
     assert served[0].is_closed()
 

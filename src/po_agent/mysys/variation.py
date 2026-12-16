@@ -63,6 +63,7 @@ from po_agent.core.errors import (
     PartialWrite,
     PoAgentError,
     WriteNotStarted,
+    cause,
 )
 from po_agent.core.models import Proceed, ProjectRule, TaskWithVariations
 from po_agent.core.models import VariationSubRow as SubRow
@@ -795,7 +796,8 @@ def _stop(
     """Closes the browser context, then raises: before the first Submit,
     WriteNotStarted step V1, or before an older copy's Link, step V6
     (KillSwitch, GuardRefusal, ConfigError and a Ctrl+C keep their type);
-    from it on, PartialWrite with `step`, except AccuracyBreach and
+    from it on, PartialWrite with `step`, the error's action and its cause
+    (core/errors.py), except AccuracyBreach and
     GuardRefusal, which keep their type."""
     _close_context(page)
     if not submitted:
@@ -836,11 +838,13 @@ def _stop(
             "wrong value on read-back", field=error.field, note_id=note_id, step=step
         ) from error
     known = error if isinstance(error, PoAgentError) else None
-    reason = known.reason if known else None
+    action = known.action if known else None
+    reason = cause(error)
     field = known.field if known else None
     if step == COPY_STEP:  # the job itself is booked
         raise PartialWrite(
             "older copy not finished",
+            action=action,
             reason=reason,
             field=field,
             note_id=note_id,
@@ -848,6 +852,7 @@ def _stop(
         ) from error
     raise PartialWrite(
         "Variation job not finished",
+        action=action,
         reason=reason,
         field=field,
         note_id=note_id,
