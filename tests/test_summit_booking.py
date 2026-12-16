@@ -1254,6 +1254,8 @@ def test_a_note_stopped_after_submit_is_never_booked_again(stop, env, capsys, tm
     assert [kind for kind, _ in alerts_of(lines)] == ["PARTIAL_WRITE"]
     note.fail_at = None
     note.assignee = UNASSIGNED
+    # From W4 on the task was read back On Hold, so the next run re-reads it.
+    env.setattr(run.driver, "recheck_hold", lambda *_: "on_hold")
 
     code, lines = run_summit(env, capsys, AT_1000_PERTH)
 

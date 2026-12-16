@@ -16,19 +16,20 @@ for the error that ends the run), so it also works before a RunLog exists.
 
 Every event but the traceback also goes to the safe trace (core/trace.py,
 task 7.3), with or without --detailed-log: its name and pass/fail, the skip
-reason or the error type and its reason, never more. The one exception is `booked`: the
-trace's booked event also holds the task's pln, task number, internal
-number and site, for the next runs' hold re-check (decisions, 11 Nov 2026, hold
-re-check).
+reason or the error type and its reason, never more. The exceptions are `held`
+and `booked`: those trace events also hold the task's pln, task number,
+internal number and site, for the next runs' hold re-check (decisions, 11 Nov
+2026, hold re-check; 16 Dec 2026, hold re-check after W3).
 """
 
 import json
 import traceback
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Literal
 
 from po_agent.core.errors import identifier
-from po_agent.core.trace import Trace
+from po_agent.core.trace import BOOKED_STEPS, Trace
 from po_agent.mysys.guard import ActionGuard
 
 EVENTS = (
@@ -92,11 +93,14 @@ class RunLog:
         internal_no: str,
         site: str,
         client: str,
+        name: Literal["held", "booked"] = "booked",
     ) -> None:
-        """A booking that passed W5: the run log's "booked" event (with
-        --detailed-log) and the trace's booked event, which the next runs'
-        hold re-check of the same site and client reads."""
-        self.flush(note_id=note_id, step="W5")
+        """A booking that passed W5 ("booked"), or its task read back On Hold
+        at W3 ("held", `held()`): the run log's event (with --detailed-log)
+        and the trace's, which the next runs' hold re-check of the same site
+        and client reads."""
+        step = BOOKED_STEPS[name]
+        self.flush(note_id=note_id, step=step)
         if self.trace is not None:
             self.trace.booked(
                 note_id=note_id,
@@ -105,6 +109,7 @@ class RunLog:
                 internal_no=internal_no,
                 site=site,
                 client=client,
+                name=name,
             )
         if self.path is None:
             return
@@ -116,7 +121,12 @@ class RunLog:
             "client": client,
         }
         names = {key: identifier(value) for key, value in ids.items()}
-        _append(self.path, _line(self.run_id, "booked", note_id, "W5", True, names))
+        _append(self.path, _line(self.run_id, name, note_id, step, True, names))
+
+    def held(self, **booking: str) -> None:
+        """`booked()`'s values, at W3: the task is On Hold, so it is
+        re-checked even if the Note then stops at W4 or W5."""
+        self.booked(**booking, name="held")
 
     def flush(self, *, note_id: str | None, step: str | None) -> None:
         """Writes the guard actions taken since the last write, name only."""
