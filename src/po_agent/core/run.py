@@ -70,6 +70,7 @@ import shutil
 from collections.abc import Callable, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
+from datetime import datetime
 from pathlib import Path
 from typing import NamedTuple
 
@@ -120,6 +121,9 @@ NOTE_TAKEN = "NOTE_TAKEN"
 JOB_SENT_TWICE = "JOB_SENT_TWICE"
 # Agent 3: another PO or request under the same client ref (15 Dec 2026).
 TWO_JOBS_LISTED = "TWO_JOBS_LISTED"
+# Agent 3: an older Note with the booked one's title or PO, but not its content.
+OTHER_REQUEST = "OTHER_REQUEST"
+OTHER_PDF = "OTHER_PDF"
 # The booker's steps from the Submit click on (4.2): with one of these types,
 # the task may exist in MySys. W2's before_write errors (KillSwitch, a config
 # error) also say W2 but are other types and come before the click.
@@ -252,6 +256,11 @@ class _Progress:
     # The booker's own error once it is past the Submit click, kept where it
     # was raised: a later cleanup error must not hide it (4.5 review).
     submitted: BaseException | None = None
+    # What the peek read of the job's two Notes, to tell an older copy by (V6):
+    # the request's text and attachment names, the PO's PDF.
+    request_body: str = ""
+    request_names: tuple[str, ...] = ()
+    pdf: bytes = b""
 
 
 class _Browser:
@@ -522,6 +531,23 @@ def _note_loop(
                     summary.skipped += 1
                 elif line.outcome == "booked":
                     summary.booked += 1
+                    if job.solve_copies and config_dir is not None:
+                        _solve_older_copies(
+                            guard,
+                            page,
+                            config,
+                            client,
+                            login,
+                            log,
+                            job,
+                            str(line.pln),
+                            progress,
+                            started,
+                            downloads,
+                            config_dir,
+                            profile,
+                        )
+                        progress.note_id = None
         finally:
             browser.close()
     except BaseException as caught:
@@ -1159,6 +1185,10 @@ def _peek_job(
             body = driver.note_body(window, client.body_rule(""))
         except UnexpectedScreen:
             body = ""  # unreadable: the decision skips it (Joey, 2 Dec 2026)
+    progress.request_body = body
+    progress.request_names = (
+        driver.attachment_names(window) if job.older_requests else ()
+    )
     window = driver.find_note_again(guard, page, *login, note.note_id)
     original = progress.original = driver.read_assignee(window)
     free = original.strip() == driver.UNASSIGNED
@@ -1171,6 +1201,7 @@ def _peek_job(
     if not (linked or request_linked):
         names = driver.attachment_names(window)
         pdf = driver.download_pdf(guard, page, window)
+    progress.pdf = pdf.data if pdf else b""
     decision = client.decide_job(
         NoteSnapshot(
             note_id=note.note_id,
@@ -1353,6 +1384,138 @@ def _book_job(
         pln=proceed.pln,
         task_id="/".join(numbers),
     )
+
+
+def _free_copy(
+    guard: ActionGuard,
+    page: Page,
+    login: tuple[str, str, str],
+    log: RunLog,
+    note_id: str,
+) -> Locator | None:
+    """An older copy's window, freshly found; None unless it is still listed,
+    `---` and unlinked: else a person has it."""
+    window = driver.find_listed_note(guard, page, *login, note_id)
+    free = (
+        window is not None and driver.read_assignee(window).strip() == driver.UNASSIGNED
+    )
+    log.event("assignee_check", note_id=note_id, step="V6", ok=free)
+    if window is None or not free or not driver.is_unlinked(window, log, note_id):
+        return None
+    return window
+
+
+def _same_content(
+    guard: ActionGuard,
+    page: Page,
+    client: TwoNoteClient,
+    window: Locator,
+    downloads: Path,
+    progress: _Progress,
+    *,
+    request: bool,
+) -> bool:
+    """Read only: the older request's text (spaces aside) and attachment names
+    are the booked request's, or the older PO Note's one PDF says what the
+    booked PDF says. Anything that can't be read is not the same."""
+    try:
+        if request:
+            body = driver.note_body(window, client.body_rule(""))
+            names = driver.attachment_names(window)
+            return (
+                body.split() == progress.request_body.split()
+                and sorted(names) == sorted(progress.request_names)
+                and all(names)
+            )
+        with driver.note_downloads(page, downloads):
+            pdf = driver.download_pdf(guard, page, window)
+        return pdf is not None and client.same_pdf(progress.pdf, pdf.data)
+    except UnexpectedScreen:
+        return False
+
+
+def _solve_older_copies(
+    guard: ActionGuard,
+    page: Page,
+    config: Config,
+    client: Client,
+    login: tuple[str, str, str],
+    log: RunLog,
+    job: Job,
+    pln: str,
+    progress: _Progress,
+    started: datetime,
+    downloads: Path,
+    config_dir: Path,
+    profile: ClientProfile | None,
+) -> None:
+    """V6, after a booked job's NOTE line: its older copies are taken, Linked
+    to the job's `pln` and Solved, as V4 does Note A (Joey, 15 Dec 2026: "the
+    duplicated note can be linked to project and solved").
+
+    All are read first, and none is taken unless every one is free and has the
+    booked Note's content: Solving hides a Note, and one that is different may
+    need the others. A different one gets an "untouched" line, OTHER_REQUEST
+    or OTHER_PDF, for a person. No copy is started after max_run_minutes: the
+    wrapper's kill would leave it half done. What is left stays ignored and
+    listed in every run.
+
+    A stop before a copy's Link gives it back; from then on it stays with the
+    agent (PARTIAL_WRITE, V6). The job is booked and printed either way, and
+    no run books a copy: they are remembered in the trace (`_take_job`)."""
+    if not isinstance(client, TwoNoteClient):
+        raise ConfigError("older copies need a two-Note client")
+    older_pos = [n for n in job.older_copies if n not in job.older_requests]
+    copies = (*job.older_requests, *older_pos)
+    duplicates = not controls.out_of_time(config, started)
+    for note_id in copies if duplicates else ():
+        progress.note_id = note_id
+        request = note_id in job.older_requests
+        window = _free_copy(guard, page, login, log, note_id)
+        if window is None:
+            duplicates = False
+        elif not _same_content(
+            guard, page, client, window, downloads, progress, request=request
+        ):
+            duplicates = False
+            output.note(
+                output.Note(
+                    note_id=note_id,
+                    outcome="untouched",
+                    reason=OTHER_REQUEST if request else OTHER_PDF,
+                )
+            )
+    if not duplicates:
+        return
+    agent = account(config, profile).agent
+    check = controls.assignee_check(guard, page, login, agent, log)
+    gate = controls.Controls(
+        config.site, config_dir, check, client=client_name(profile)
+    )
+    for note_id in copies:
+        if controls.out_of_time(config, started):
+            return
+        progress.note_id = note_id
+        gate.before_take(note_id)
+        window = _free_copy(guard, page, login, log, note_id)
+        if window is None:  # a person took it since: the rest is theirs too
+            return
+        progress.held[note_id] = driver.UNASSIGNED
+        driver.take_note(guard, window, agent, log, note_id)
+        if not driver.is_unlinked(window, log, note_id):
+            raise UnexpectedScreen(
+                "Link to Project not shown after the take", note_id=note_id, step="V6"
+            )
+        try:
+            variation.solve_note(
+                note_id, pln, guard, page, login, gate, agent, log, "V6"
+            )
+        except SUBMITTED_TYPES as error:
+            if error.step == "V6":  # from its Link on; a refusal before has none
+                progress.submitted = error
+            raise
+        progress.held = {}
+        output.copy_solved(output.Pool(note_ids=[note_id]))
 
 
 def _give_back(

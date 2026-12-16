@@ -523,6 +523,69 @@ def test_an_older_different_po_with_no_request_is_left_and_not_ignored():
     assert older(rows) == set()
 
 
+def solvable(rows: list[NotePoolRow]) -> list[bool]:
+    return [p.solve_copies for p in pairs(rows, sender=SENDER, request_domain=DOMAIN)]
+
+
+def test_copies_of_one_po_and_request_may_be_solved():
+    rows = [
+        note_a("500001", "1 Dec 2026 08:30"),
+        note_b("500002", "1 Dec 2026 08:40"),
+        note_a("500003", "1 Dec 2026 09:00"),
+        note_b("500004", "1 Dec 2026 09:10"),
+    ]
+
+    assert solvable(rows) == [True]
+    assert solvable([rows[0], *rows[2:]]) == [True]  # only the PO sent twice
+
+
+def test_more_requests_than_po_notes_leaves_the_copies_unsolved():
+    # One may be for another PO whose PO Note has not come yet.
+    rows = [
+        note_b("500002", "1 Dec 2026 08:40"),
+        note_a("500003", "1 Dec 2026 09:00"),
+        note_b("500004", "1 Dec 2026 09:10"),
+    ]
+
+    assert older(rows) == {"500002"}
+    assert solvable(rows) == [False]
+    again = note_a("500001", "1 Dec 2026 08:30")
+    third = note_b("500005", "1 Dec 2026 08:50")
+    assert solvable([again, third, *rows]) == [False]
+
+
+@pytest.mark.parametrize(
+    "other",
+    [
+        note_a("500001", "1 Dec 2026 06:30", **OTHER_PO),
+        note_b("500001", "1 Dec 2026 06:30", **OTHER_REQUEST),
+    ],
+)
+def test_another_po_or_request_listed_leaves_the_copies_unsolved(other):
+    # Too far apart to be a second job, but the older request may be the other
+    # PO's: a request Note never says which PO it is for.
+    rows = [
+        other,
+        note_b("500002", "1 Dec 2026 04:00"),
+        note_a("500003", "1 Dec 2026 09:00"),
+        note_b("500004", "1 Dec 2026 09:10"),
+    ]
+
+    assert older(rows) == {"500002"}
+    assert solvable(rows) == [False]
+
+
+def test_an_older_request_with_no_po_note_in_its_2_hours_is_left_unsolved():
+    # Its own PO Note, perhaps another PO, may not have come yet.
+    rows = [
+        note_b("500002", "1 Dec 2026 06:59"),
+        note_a("500003", "1 Dec 2026 09:00"),
+        note_b("500004", "1 Dec 2026 09:10"),
+    ]
+
+    assert solvable(rows) == [False]
+
+
 def test_another_job_s_notes_are_never_named():
     rows = [
         note_a("500001", "1 Dec 2026 08:30"),

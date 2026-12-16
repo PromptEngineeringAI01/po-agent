@@ -74,13 +74,17 @@ class Job:
     Note B, the amended report request; SPEC.md -> Agent 3, Two Notes per
     job). Never the same Note twice. `older_copies` (Agent 3): the
     Note IDs of the job's older copies on the list, which the run remembers
-    before it books the job and ignores from then on (Joey, 15 Dec 2026).
+    before it books the job and ignores from then on, then Links and Solves after it
+    (Joey, 15 Dec 2026); `older_requests`: those that are request Notes;
+    `solve_copies`: False when one may belong to another PO.
     `two_jobs` (Agent 3): a different older job may be listed beside it; the
     run opens neither and prints one NOTE line for a person."""
 
     note: EligibleNote
     request_note: EligibleNote | None = None
     older_copies: tuple[str, ...] = ()
+    older_requests: tuple[str, ...] = ()
+    solve_copies: bool = False
     two_jobs: bool = False
 
     def __post_init__(self) -> None:
@@ -237,6 +241,11 @@ class TwoNoteClient(Client, Protocol):
 
     def request_assignee(self) -> str:
         """The user the other Note goes to once the job is booked (V5)."""
+        ...
+
+    def same_pdf(self, one: bytes, other: bytes) -> bool:
+        """Two PDFs that say the same, by every reader's text; False when
+        one can't be read (an older copy of the job's Note, V6)."""
         ...
 
     def decide_job(

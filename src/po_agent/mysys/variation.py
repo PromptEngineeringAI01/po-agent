@@ -34,7 +34,9 @@ and Solved with B1's W4/W5 read-backs. V5, Note B: found again, "Assignee:"
 still the agent, assigned to the request user (`driver.assign_to_user`),
 then found again, "Assignee:" that user, and Linked to the pln, never
 Solved (decisions, 10 Dec 2026); case c, Linked and Solved as Note A at V4
-and left with the agent (decisions, 9 Dec 2026).
+and left with the agent (decisions, 9 Dec 2026). V6, once the job is booked:
+the run loop calls `solve_note` on each older copy of either Note it took
+(decisions, 15 Dec 2026).
 
 Stops: before the first Submit, the browser context is closed (the form is
 abandoned: nothing saved) and the error is WriteNotStarted step V1 (a
@@ -76,6 +78,7 @@ from po_agent.mysys.guard import (
     Refused,
 )
 
+COPY_STEP = "V6"  # an older copy of a booked job's Note
 NEW_VARIATION = "New Variation"
 SAME_AS_PROJECT = "Same as Project"
 NOT_CHOSEN = booking.NOT_CHOSEN  # "Choose...": PO Contact untouched
@@ -691,6 +694,39 @@ def _owner_checked(log: RunLog | None, note_id: str, ok: bool) -> None:
 # V4 and V5: the two Notes
 
 
+def solve_note(
+    note_id: str,
+    pln: str,
+    guard: ActionGuard,
+    page: Page,
+    login: tuple[str, str, str],
+    controls: Controls,
+    agent: str,
+    log: RunLog,
+    step: str = "V4",
+) -> None:
+    """V4 (Note A; case c's V5, Note B; V6, an older copy the run loop took
+    after the booking): the Note found again and still the
+    agent's, then B1's W4 and W5 on it: Linked to the pln, Solved, each
+    with its read-backs; it stays with the agent. At V6 nothing is written for
+    the copy before its Link, so a stop until then gives it back."""
+    submitted = step != COPY_STEP
+    try:
+        controls.before_variation(note_id, step, submitted=submitted)
+        window = _still_held(guard, page, login, agent, note_id)
+        submitted = True
+        booking.link_project(
+            guard, page, window, pln, log=log, note_id=note_id, step=step
+        )
+        before = driver.log_line_count(window)
+        booking.mark_solved(guard, window, agent, log=log, note_id=note_id, step=step)
+        booking.check_solved_log(window, before)
+        driver.gone_from_pending(guard, page, *login, note_id)
+        _flush(log, note_id, step)
+    except BaseException as error:  # noqa: BLE001 - Ctrl+C too; this raises
+        _stop(page, error, note_id, step, submitted=submitted)
+
+
 def _solve_note(
     note_id: str,
     proceed: JobProceed,
@@ -702,22 +738,8 @@ def _solve_note(
     log: RunLog,
     step: str = "V4",
 ) -> None:
-    """V4 (Note A; case c's V5, Note B): the Note found again and still the
-    agent's, then B1's W4 and W5 on it: Linked to the pln, Solved, each
-    with its read-backs; it stays with the agent."""
-    try:
-        controls.before_variation(note_id, step, submitted=True)
-        window = _still_held(guard, page, login, agent, note_id)
-        booking.link_project(
-            guard, page, window, proceed.pln, log=log, note_id=note_id, step=step
-        )
-        before = driver.log_line_count(window)
-        booking.mark_solved(guard, window, agent, log=log, note_id=note_id, step=step)
-        booking.check_solved_log(window, before)
-        driver.gone_from_pending(guard, page, *login, note_id)
-        _flush(log, note_id, step)
-    except BaseException as error:  # noqa: BLE001 - Ctrl+C too; this raises
-        _stop(page, error, note_id, step, submitted=True)
+    """`solve_note` on one of the job's own two Notes, to its project."""
+    solve_note(note_id, proceed.pln, guard, page, login, controls, agent, log, step)
 
 
 def _note_b(
@@ -786,9 +808,10 @@ def _stop(
     page: Page, error: BaseException, note_id: str, step: str, *, submitted: bool
 ) -> NoReturn:
     """Closes the browser context, then raises: before the first Submit,
-    WriteNotStarted step V1 (KillSwitch, GuardRefusal, ConfigError and a
-    Ctrl+C keep their type); from it on, PartialWrite with `step`, the
-    error's action and its cause (core/errors.py), except AccuracyBreach and
+    WriteNotStarted step V1, or before an older copy's Link, step V6
+    (KillSwitch, GuardRefusal, ConfigError and a Ctrl+C keep their type);
+    from it on, PartialWrite with `step`, the error's action and its cause
+    (core/errors.py), except AccuracyBreach and
     GuardRefusal, which keep their type."""
     _close_context(page)
     if not submitted:
@@ -797,10 +820,20 @@ def _stop(
         if not isinstance(error, Exception):
             raise error  # nothing written; the run's stop path names the job
         known = error if isinstance(error, PoAgentError) else None
+        reason = known.reason if known else None
+        field = known.field if known else None
+        if step == COPY_STEP:
+            raise WriteNotStarted(
+                "older copy not linked",
+                reason=reason,
+                field=field,
+                note_id=note_id,
+                step=step,
+            ) from error
         raise WriteNotStarted(
             "Variation not started",
-            reason=known.reason if known else None,
-            field=known.field if known else None,
+            reason=reason,
+            field=field,
             note_id=note_id,
             step="V1",
         ) from error
@@ -819,11 +852,23 @@ def _stop(
             "wrong value on read-back", field=error.field, note_id=note_id, step=step
         ) from error
     known = error if isinstance(error, PoAgentError) else None
+    action = known.action if known else None
+    reason = cause(error)
+    field = known.field if known else None
+    if step == COPY_STEP:  # the job itself is booked
+        raise PartialWrite(
+            "older copy not finished",
+            action=action,
+            reason=reason,
+            field=field,
+            note_id=note_id,
+            step=step,
+        ) from error
     raise PartialWrite(
         "Variation job not finished",
-        action=known.action if known else None,
-        reason=cause(error),
-        field=known.field if known else None,
+        action=action,
+        reason=reason,
+        field=field,
         note_id=note_id,
         step=step,
     ) from error

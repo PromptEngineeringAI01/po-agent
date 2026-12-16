@@ -58,6 +58,8 @@ class VariationClient:
                 note=pair.po_note,
                 request_note=pair.request_note,
                 older_copies=pair.older_copies,
+                older_requests=pair.older_requests,
+                solve_copies=pair.solve_copies,
                 two_jobs=pair.two_jobs,
             )
             for pair in eligibility.pairs(
@@ -87,6 +89,11 @@ class VariationClient:
     def request_assignee(self) -> str:
         # V5: Note B to the client file's user (SPEC.md -> The take and the writes).
         return self.profile.request_note_assignee
+
+    def same_pdf(self, one: bytes, other: bytes) -> bool:
+        a, b = readers.read(one), readers.read(other)
+        texts = [(a.plumber, b.plumber), (a.pypdf, b.pypdf)]
+        return all(x.split() and x.split() == y.split() for x, y in texts)
 
     def decide(
         self,
