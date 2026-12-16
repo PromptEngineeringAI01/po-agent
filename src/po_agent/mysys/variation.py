@@ -61,6 +61,7 @@ from po_agent.core.errors import (
     PartialWrite,
     PoAgentError,
     WriteNotStarted,
+    cause,
 )
 from po_agent.core.models import Proceed, ProjectRule, TaskWithVariations
 from po_agent.core.models import VariationSubRow as SubRow
@@ -786,8 +787,9 @@ def _stop(
 ) -> NoReturn:
     """Closes the browser context, then raises: before the first Submit,
     WriteNotStarted step V1 (KillSwitch, GuardRefusal, ConfigError and a
-    Ctrl+C keep their type); from it on, PartialWrite with `step`, except
-    AccuracyBreach and GuardRefusal, which keep their type."""
+    Ctrl+C keep their type); from it on, PartialWrite with `step`, the
+    error's action and its cause (core/errors.py), except AccuracyBreach and
+    GuardRefusal, which keep their type."""
     _close_context(page)
     if not submitted:
         if isinstance(error, KillSwitch | GuardRefusal | ConfigError):
@@ -819,7 +821,8 @@ def _stop(
     known = error if isinstance(error, PoAgentError) else None
     raise PartialWrite(
         "Variation job not finished",
-        reason=known.reason if known else None,
+        action=known.action if known else None,
+        reason=cause(error),
         field=known.field if known else None,
         note_id=note_id,
         step=step,

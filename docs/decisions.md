@@ -66,6 +66,16 @@ Source of truth for decisions behind `docs/intent.md`, `SPEC.md` (MVP) and `docs
 
 After `tasks/plan.md` is approved (the freeze point), add a dated entry here for every change to what the agent does in MySys or prints in its run output, and for anything that loosens a safety control, in the same commit as the `SPEC.md` changes (`tasks/plan.md` only when a task's plan changes; 5 Nov 2026). Tightening a dev-tooling rule needs only a clear commit message (24 Oct 2026, below).
 
+## 16 Dec 2026 - An alert after Submit names its cause (advisor task, issue 345; changes what the agent prints and traces; loosens nothing)
+
+- **Why:** the W4 alert of issue 345 read only "Note not linked and solved", and the trace only `PartialWrite`. The booker had dropped the error underneath, so nobody could tell a failed click from a missing window or a ticked box.
+- **Change:** a `PARTIAL_WRITE` from W4 or W5 (B1, Summit) and from Agent 3's steps after its first Submit now carries the inner error's `action` (the guard's name for the click, when it was one) and a `reason`: the inner error's own reason, else its fixed detail in capitals. The issue 345 alert would have read `Note not linked and solved (action=link_select_project, step=W4, note_id=..., reason=GUARD_ACTION_FAILED)`.
+- **Never page text:** an error's detail is a fixed string in the code (`scripts/guard_check.py` fails the build otherwise). An error that isn't the agent's own (Playwright's, Python's) gives its type name only, never its message. Both go through the identifier filter, as before.
+- **Trace:** the `error` event gains a `reason` field when the error has one, also for errors that already had one (`CREATOR_UNKNOWN`, a guard refusal). It is one word, letters, digits and `_`; anything else is dropped. No other event changes.
+- **Not changed:** the ALERT kinds, exit codes and steps; `GUARD_REFUSAL` and `ACCURACY_BREACH` (they already name their cause); W2, W3 and Agent 3's stops before its first Submit, which still drop the inner detail unless it has a reason.
+- **Test changed (CLAUDE.md Must never #8):** `test_send_email_still_ticked_at_w4_or_w5_is_logged_before_the_stop` expected the alert's detail without a reason; it now ends `reason=SEND_EMAIL_NOTIFICATION_STILL_TICKED`.
+- **Carried in:** `SPEC.md` (Output, Safe trace), `docs/ops-runbook.md` (`PARTIAL_WRITE`).
+
 ## 16 Dec 2026 - W4 select: wait for the search's own list (live alerts, issues 345 and 346; changes when the agent presses a button in MySys; loosens nothing)
 
 - **Why:** B1's first two bookings of 16 Dec 2026 both passed W1-W3 and stopped at W4: the click on the project in Choose Project failed at once and the Note stayed Pending, not linked. Issue 289 (8 Dec 2026) stopped at the same click. Each one stops every later B1 run until a person finishes the Note.
