@@ -214,6 +214,8 @@ class B1ProjectRule:
 
     site: Site
     reads_project_creator: bool = False  # B1 takes no creator from the project
+    # Any live task is a duplicate, whatever its PO (Joey, 15 Dec 2026).
+    reads_task_pos: bool = False
 
     def match(
         self, rows: Sequence[SearchRow], more_pages: bool, internal_no: str

@@ -113,6 +113,15 @@ class CompactionTask(Frozen):
     status: str
 
 
+class TaskPo(Frozen):
+    """A live Compaction Test task's PO Number as its task detail shows it
+    (screen-map row 19), whitespace collapsed. A task with no TaskPo was not
+    read, or shows none (decisions, 15 Dec 2026)."""
+
+    task_no: str = Field(pattern=r"^tsk_[0-9]+$")
+    po_number: str = Field(min_length=1)
+
+
 class ProjectTask(Frozen):
     """One task of any name on the project, as the Tasks table shows it:
     its header row "(tsk_<n>) | <name>" and its details row's Task Creator
@@ -174,6 +183,10 @@ class MySysLookup(Frozen):
     # ones (B1's duplicate check), derived when left out.
     project_tasks: tuple[ProjectTask, ...] = ()
     tasks: tuple[CompactionTask, ...] = ()
+    # The PO Number each live one shows on its detail (`mysys.task_po`), read
+    # only for a rule that asks (ProjectRule.reads_task_pos: Summit's Agent
+    # 2); a live task not here was not read. Empty for W1's reopen.
+    task_pos: tuple[TaskPo, ...] = ()
     # Agent 3's Tasks read of the same table (task 10.6,
     # `mysys.tasks.tasks_with_variations`), which its decision judges (10.7);
     # empty for B1 and Summit, and for Agent 3 until its peek fills it (10.9).
@@ -224,7 +237,21 @@ class Proceed(Frozen):
     pdf_bytes: bytes = Field(min_length=1, repr=False)
     # The project's Compaction Test task numbers at step 10, for W2.
     existing_task_nos: tuple[Annotated[str, Field(pattern=r"^tsk_[0-9]+$")], ...]
+    # Those of them not Cancelled at step 10, each with the other PO read on
+    # it: the only ones W1 may find live, and it reads each PO again
+    # (decisions, 15 Dec 2026). None for B1.
+    other_pos: tuple[TaskPo, ...] = ()
     creator: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def _other_po_tasks_exist(self) -> Self:
+        if not set(self.other_po_task_nos) <= set(self.existing_task_nos):
+            raise ValueError("other_pos are not of existing_task_nos")
+        return self
+
+    @property
+    def other_po_task_nos(self) -> tuple[str, ...]:
+        return tuple(po.task_no for po in self.other_pos)
 
     @property
     def document_names(self) -> tuple[str, ...]:
@@ -265,6 +292,12 @@ class ProjectRule(Protocol):
     @property
     def reads_project_creator(self) -> bool:
         """The project reads also fill `MySysLookup.project_creator`."""
+        ...
+
+    @property
+    def reads_task_pos(self) -> bool:
+        """Step 10's lookup also fills `MySysLookup.task_pos`, and W1's
+        reopen reads the same tasks' PO Numbers again."""
         ...
 
     def match(

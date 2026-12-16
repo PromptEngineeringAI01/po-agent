@@ -14,6 +14,8 @@
 #   text as in reader_cases.toml;
 # - search_rows, more_pages, internal_no, address, project_tasks replace
 #   the lookup's (a search row's status: its Status cell, "" when left out);
+# - task_pos is each live Compaction Test task's PO Number as read on its
+#   detail (left out: not read);
 # - project_creator is the project window's Project Creator (left out: not
 #   read, the lookup's empty default).
 #
@@ -23,7 +25,8 @@
 # expect_skip is decide()'s skip reason. Without it, the case PROCEEDs with
 # expect_pln, expect_po, expect_creator, expect_project_creator (true on a Project Creator row:
 # the Proceed carries it for W1's recheck) and expect_task_nos (the Compaction Test task numbers
-# W2 needs; [] when left out). All written out from SPEC, never computed.
+# W2 needs; [] when left out) and expect_other_po_nos (those live, read with
+# another PO; [] when left out). All written out from SPEC, never computed.
 
 [note]
 title = "Summit Homes Group - Lot 1 Fake Street Fakeville - PO: 123456/020/01 - READY"
@@ -445,7 +448,7 @@ search_rows = [{ pln = "pln_20001", client_ref_no = "123456", company = "Summit 
 address = "Lot 1 Other Street Fakeville 6999 WA"
 expect_skip = "ADDRESS_MISMATCH"
 
-# --- Duplicate: a Compaction Test task not Cancelled, whatever its PO
+# --- Duplicate: a Compaction Test task not Cancelled, its PO not read
 # (Joey, 25 Nov 2026: a Cancelled one doesn't block a Summit booking) ---
 
 [[case]]
@@ -488,6 +491,111 @@ project_tasks = [
   { task_no = "tsk_300002", name = "Compaction Test", status = "New Project", task_creator = "Compactions" },
   { task_no = "tsk_300002", name = "Compaction Test", status = "Cancelled", task_creator = "Compactions" },
 ]
+expect_skip = "DUPLICATE_TASK"
+
+# --- Two or three compaction tasks under one PLN (decisions, 15 Dec 2026):
+# task_pos holds the PO Number each live one shows on its detail (left out:
+# not read). Only another PO of the same job lets the booking go on.
+
+[[case]]
+id = "second-compaction-other-po-proceeds"
+project_tasks = [
+  { task_no = "tsk_300002", name = "Compaction Test", status = "On-hold ON HOLD UNTIL CALL UP", task_creator = "Compactions" },
+]
+task_pos = [{ task_no = "tsk_300002", po_number = "123456/020/02" }]
+expect_pln = "pln_20001"
+expect_po = "123456/020/01"
+expect_creator = "Compactions"
+expect_task_nos = ["tsk_300002"]
+expect_other_po_nos = ["tsk_300002"]
+
+[[case]]
+id = "third-compaction-beside-a-cancelled-one-proceeds"
+project_tasks = [
+  { task_no = "tsk_300002", name = "Compaction Test", status = "On-hold ON HOLD UNTIL CALL UP", task_creator = "Compactions" },
+  { task_no = "tsk_300003", name = "Compaction Test", status = "Cancelled", task_creator = "Compactions" },
+  { task_no = "tsk_300004", name = "Compaction Test", status = "Certification Passed", task_creator = "Compactions" },
+]
+task_pos = [{ task_no = "tsk_300002", po_number = "123456/020/02" }, { task_no = "tsk_300004", po_number = "123456/020/11" }]
+expect_pln = "pln_20001"
+expect_po = "123456/020/01"
+expect_creator = "Compactions"
+expect_task_nos = ["tsk_300002", "tsk_300003", "tsk_300004"]
+expect_other_po_nos = ["tsk_300002", "tsk_300004"]
+
+[[case]]
+id = "second-compaction-same-po"
+project_tasks = [
+  { task_no = "tsk_300002", name = "Compaction Test", status = "On-hold ON HOLD UNTIL CALL UP", task_creator = "Compactions" },
+]
+task_pos = [{ task_no = "tsk_300002", po_number = "123456/020/01" }]
+expect_skip = "DUPLICATE_TASK"
+
+[[case]]
+id = "second-compaction-same-po-written-short"
+project_tasks = [
+  { task_no = "tsk_300002", name = "Compaction Test", status = "On-hold ON HOLD UNTIL CALL UP", task_creator = "Compactions" },
+]
+task_pos = [{ task_no = "tsk_300002", po_number = "123456/020/1" }]
+expect_skip = "DUPLICATE_TASK"
+
+[[case]]
+id = "second-compaction-one-of-two-same-po"
+project_tasks = [
+  { task_no = "tsk_300002", name = "Compaction Test", status = "On-hold ON HOLD UNTIL CALL UP", task_creator = "Compactions" },
+  { task_no = "tsk_300003", name = "Compaction Test", status = "New Project", task_creator = "Compactions" },
+]
+task_pos = [{ task_no = "tsk_300002", po_number = "123456/020/02" }, { task_no = "tsk_300003", po_number = "123456/020/01" }]
+expect_skip = "DUPLICATE_TASK"
+
+[[case]]
+id = "second-compaction-one-of-two-not-read"
+project_tasks = [
+  { task_no = "tsk_300002", name = "Compaction Test", status = "On-hold ON HOLD UNTIL CALL UP", task_creator = "Compactions" },
+  { task_no = "tsk_300003", name = "Compaction Test", status = "New Project", task_creator = "Compactions" },
+]
+task_pos = [{ task_no = "tsk_300002", po_number = "123456/020/02" }]
+expect_skip = "DUPLICATE_TASK"
+
+[[case]]
+id = "second-compaction-no-po"
+project_tasks = [
+  { task_no = "tsk_300002", name = "Compaction Test", status = "On-hold ON HOLD UNTIL CALL UP", task_creator = "Compactions" },
+]
+task_pos = [{ task_no = "tsk_300002", po_number = "---" }]
+expect_skip = "DUPLICATE_TASK"
+
+[[case]]
+id = "second-compaction-po-of-another-job"
+project_tasks = [
+  { task_no = "tsk_300002", name = "Compaction Test", status = "On-hold ON HOLD UNTIL CALL UP", task_creator = "Compactions" },
+]
+task_pos = [{ task_no = "tsk_300002", po_number = "123465/020/02" }]
+expect_skip = "DUPLICATE_TASK"
+
+[[case]]
+id = "second-compaction-po-of-another-group"
+project_tasks = [
+  { task_no = "tsk_300002", name = "Compaction Test", status = "On-hold ON HOLD UNTIL CALL UP", task_creator = "Compactions" },
+]
+task_pos = [{ task_no = "tsk_300002", po_number = "123456/02/02" }]
+expect_skip = "DUPLICATE_TASK"
+
+[[case]]
+id = "second-compaction-po-with-more-text"
+project_tasks = [
+  { task_no = "tsk_300002", name = "Compaction Test", status = "On-hold ON HOLD UNTIL CALL UP", task_creator = "Compactions" },
+]
+task_pos = [{ task_no = "tsk_300002", po_number = "123456/020/01 and 123456/020/02" }]
+expect_skip = "DUPLICATE_TASK"
+
+[[case]]
+id = "second-compaction-number-twice-live-then-cancelled"
+project_tasks = [
+  { task_no = "tsk_300002", name = "Compaction Test", status = "On-hold ON HOLD UNTIL CALL UP", task_creator = "Compactions" },
+  { task_no = "tsk_300002", name = "Compaction Test", status = "Cancelled", task_creator = "Compactions" },
+]
+task_pos = []
 expect_skip = "DUPLICATE_TASK"
 
 # --- More boundaries (9.9 review) ---

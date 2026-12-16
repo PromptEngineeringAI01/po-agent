@@ -45,6 +45,7 @@ from fakes.mysys import (
     SUMMIT_AGENT,
     SUMMIT_MAILBOX,
     SUMMIT_SENDER,
+    UNASSIGNED,
     FakeMySys,
     install,
     summit_lookup,
@@ -61,7 +62,14 @@ from po_agent.b1 import readers
 from po_agent.core import controls, run, secrets, trace
 from po_agent.core.config import CONFIG_DIR, load_client
 from po_agent.core.errors import AccuracyBreach, WriteNotStarted
-from po_agent.core.models import MySysLookup, NoteSnapshot, ProjectTask, SearchRow
+from po_agent.core.models import (
+    MySysLookup,
+    NoteSnapshot,
+    ProjectTask,
+    SearchRow,
+    Skip,
+    SkipReason,
+)
 from po_agent.mysys import booker, driver
 from po_agent.mysys.guard import ActionGuard
 from po_agent.summit.decision import SummitProjectRule, decide
@@ -146,7 +154,7 @@ def task_rows(tasks) -> str:
         buttons = "<button>Undo Cancellation</button>" if status == "Cancelled" else ""
         rows += (
             f"<tr><td><div><span>({task_no}) | {name}</span>{buttons}</div></td></tr>"
-            f"<tr><td>Fake Lodger</td><td>{creator}</td><td>{status}</td></tr>"
+            f"<tr><td>Fake Lodger</td><td onclick=\"openTask('{task_no}')\">{creator}</td><td>{status}</td></tr>"
         )
     return rows
 
@@ -164,6 +172,7 @@ def summit_mysys(
     cancelled_twin: bool = False,
     tab_error: str | None = None,
     task_docs: tuple[str, ...] | None = None,
+    older_pos: dict[str, str] | None = None,
 ) -> str:
     """base_url after login: the Project menu, the Projects panel, the
     project window (rows 06-07, 26) and Create New Task (rows 08-09), laid
@@ -195,7 +204,9 @@ def summit_mysys(
     268: "no_document" shows "No Document Found" in every section, the new
     task's too; "empty_table" shows the new task's table header with no row
     (not seen live); "rows_then_none" shows two rows under the new task for
-    2 s, then "No Document Found" everywhere."""
+    2 s, then "No Document Found" everywhere.
+
+    An older task's detail screen shows its PO Number from `older_pos`."""
     compaction = [t for t in tasks if t[1] == "Compaction Test"]
     options = "".join(
         f"<option>({task_no}) [Compaction Test]</option>" for task_no, *_ in compaction
@@ -213,6 +224,7 @@ def summit_mysys(
             "cancelledTwin": cancelled_twin,
             "tabError": tab_error,
             "taskDocs": task_docs,
+            "olderPos": older_pos or {},
         }
     )
     return f"""
@@ -327,7 +339,7 @@ function projectView(on) {{
 }}
 function openTask(task) {{
   document.body.dataset.opened = task;
-  const b = FAKE.booked;
+  const b = task in FAKE.olderPos ? {{creator: 'Compactions', po: FAKE.olderPos[task], note: ''}} : FAKE.booked;
   byId('heading').textContent = 'TSK_' + task.slice(4) + ' PLN_' + '{PLN}'.slice(4) + ' Fake Builder';
   byId('task_select').value = '(' + task + ') [Compaction Test]';
   byId('task_view').innerHTML =
@@ -671,6 +683,89 @@ def test_a_later_task_does_not_matter_to_a_project_creator_row(serve, guard, fol
     )
 
     assert booked(page)["creator"] == PROJECT_CREATOR
+
+
+# --- a second compaction on one project (decisions, 15 Dec 2026) --------------
+# Summit's own rule and decision on the driver's reads of the page. More of
+# W1's checks on the older tasks: tests/test_booker_offline.py.
+
+# Live Compaction Test tasks already on the project, and one task's reads.
+OLDEST = ("tsk_199999", "Compaction Test", "Compactions", "On-hold Notes: fake")
+OLDER = ("tsk_200000", "Compaction Test", "Compactions", "Certification Passed")
+READ_ONE = ["open_new_task_detail", "back_to_project"]
+
+
+def peek(served, guard: ActionGuard) -> Skip | SummitProceed:
+    """The project read by the driver under Summit's rule, judged by
+    Summit's decision engine."""
+    page, login = served
+    companies = load_client("summit", "live", CONFIG_DIR).company
+    lookup = driver.project_lookup(
+        guard, page, *login, CLIENT_REF, SummitProjectRule.agent_2(companies)
+    )
+    return decide(
+        NoteSnapshot(
+            note_id=NOTE_ID,
+            title=summit_titled(PO, TABLE_COMPANY),
+            body=LONG_BODY,
+            attachment_names=(FILE,),
+            project_linked=False,
+            assignee="---",
+        ),
+        "---",
+        readers.read(summit_pdf(PO, TABLE_COMPANY)),
+        lambda: lookup,
+        companies=companies,
+    )
+
+
+def test_a_second_compaction_is_booked_beside_the_older_ones(serve, guard, folder):
+    pos = {OLDEST[0]: "123456/020/03", OLDER[0]: "123456/020/02"}
+    served = serve(company=TABLE_COMPANY, tasks=[OLDEST, *TASKS, OLDER], older_pos=pos)
+
+    proceed = peek(served, guard)
+
+    # Each live task opened and read, the Cancelled one never.
+    assert actions(guard) == REOPEN + READ_ONE * 2
+    assert isinstance(proceed, SummitProceed)
+    assert proceed.other_po_task_nos == (OLDEST[0], OLDER[0])
+    guard.history = []
+
+    task_no = run_book(served, guard, proceed, folder)
+
+    # W1 reads the older tasks' PO again; W2 opens the new task only.
+    assert task_no == NEW_TASK
+    assert actions(guard) == REOPEN + READ_ONE * 2 + FILL + W2
+    assert booked(served[0])["po"] == PO
+    assert served[0].locator("body").get_attribute("data-opened") == NEW_TASK
+
+
+@pytest.mark.parametrize(
+    "older_pos",
+    [
+        {OLDEST[0]: "123456/020/02", OLDER[0]: PO},
+        {OLDEST[0]: PO, OLDER[0]: "123456/020/02"},
+        {OLDEST[0]: "---", OLDER[0]: "123456/020/02"},
+        {OLDEST[0]: "123456/020/02", OLDER[0]: ""},
+    ],
+    ids=["same-po-last", "same-po-first", "dashes", "blank"],
+)
+def test_a_live_task_with_this_po_or_none_is_a_duplicate(older_pos, serve, guard):
+    served = serve(company=TABLE_COMPANY, tasks=[OLDEST, OLDER], older_pos=older_pos)
+
+    assert peek(served, guard) == Skip(reason=SkipReason.DUPLICATE_TASK)
+
+
+def test_summit_s_w1_stops_when_an_older_task_now_shows_this_po(serve, guard, folder):
+    before = {OLDER[0]: "123456/020/02"}
+    proceed = peek(serve(company=TABLE_COMPANY, tasks=[OLDER], older_pos=before), guard)
+    guard.history = []
+    served = serve(company=TABLE_COMPANY, tasks=[OLDER], older_pos={OLDER[0]: PO})
+
+    with pytest.raises(WriteNotStarted):
+        run_book(served, guard, proceed, folder)
+
+    assert actions(guard) == REOPEN + READ_ONE  # read again, the form never opened
 
 
 def test_w1_s_reopen_drops_a_cancelled_twin_project_from_the_search(
@@ -1089,6 +1184,84 @@ def test_a_second_note_for_a_project_booked_in_the_same_run_is_a_duplicate(
     assert summary_of(lines)["booked"] == 1
     assert [c for c in fake.calls if c.startswith("submit")] == ["submit 462002"]
     assert fake.notes["462001"].assignee != AGENT  # never taken
+
+
+# Two or three compaction tasks under one PLN (decisions, 15 Dec 2026).
+
+
+def submits(fake: FakeMySys) -> list[str]:
+    return [c for c in fake.calls if c.startswith("submit")]
+
+
+def test_two_compaction_pos_for_one_project_are_both_booked_in_one_run(
+    env, capsys, tmp_path
+):
+    second = "123456/020/02"
+    fake = fake_mysys(
+        env, tmp_path, {"462002": summit_note(second), "462001": summit_note()}
+    )
+    fake.rows = (
+        summit_row("462002", title=summit_titled(second)),
+        summit_row("462001", title=summit_titled()),
+    )
+    capped(tmp_path, 2)
+
+    code, lines = run_summit(env, capsys, AT_1000_PERTH)
+
+    assert code == 0
+    assert [
+        (n["note_id"], n["outcome"], n["po_number"], n["pln"], n["task_id"])
+        for n in notes_of(lines)
+    ] == [
+        ("462002", "booked", second, "pln_20001", "tsk_200002"),
+        ("462001", "booked", "123456/020/01", "pln_20001", "tsk_200003"),
+    ]
+    assert alerts_of(lines) == []
+    # Each task carries its own PO.
+    assert fake.booked == {
+        "123456": [("tsk_200002", second), ("tsk_200003", "123456/020/01")]
+    }
+
+
+def test_the_same_po_sent_again_after_its_booking_is_a_duplicate_in_a_later_run(
+    env, capsys, tmp_path
+):
+    fake = fake_mysys(env, tmp_path, {"462001": summit_note()})
+    run_summit(env, capsys, AT_1000_PERTH)
+    assert submits(fake) == ["submit 462001"]
+    # The next run: the booked Note left the pool; a fresh copy came in.
+    env.setattr(run.driver, "recheck_hold", lambda *_: "on_hold")
+    fake.notes["462005"] = summit_note()
+    fake.rows = (summit_row("462005", title=summit_titled()),)
+
+    code, lines = run_summit(env, capsys, AT_1000_PERTH)
+
+    assert code == 0
+    assert [(n["note_id"], n["outcome"], n["reason"]) for n in notes_of(lines)] == [
+        ("462005", "untouched", "DUPLICATE_TASK")
+    ]
+    assert submits(fake) == ["submit 462001"]
+
+
+@pytest.mark.parametrize("stop", ["new_task", "detail", "open_hold", "link", "solved"])
+def test_a_note_stopped_after_submit_is_never_booked_again(stop, env, capsys, tmp_path):
+    # The task exists with its PO Number once Submit is pressed; a person
+    # gives the Note back, unlinked, and the next run reads the task.
+    note = summit_note(fail_at=stop)
+    fake = fake_mysys(env, tmp_path, {"462001": note})
+    code, lines = run_summit(env, capsys, AT_1000_PERTH)
+    assert code == 1
+    assert [kind for kind, _ in alerts_of(lines)] == ["PARTIAL_WRITE"]
+    note.fail_at = None
+    note.assignee = UNASSIGNED
+
+    code, lines = run_summit(env, capsys, AT_1000_PERTH)
+
+    assert code == 0
+    assert [(n["outcome"], n["reason"]) for n in notes_of(lines)] == [
+        ("untouched", "DUPLICATE_TASK")
+    ]
+    assert submits(fake) == ["submit 462001"]
 
 
 @pytest.mark.parametrize("original", [STAFF, POOL])
