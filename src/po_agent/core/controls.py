@@ -289,6 +289,14 @@ class Controls:
         if not self._enabled():
             raise KillSwitch(note_id=note_id, step="2")
 
+    def before_hold_again(self, note_id: str) -> None:
+        """Before the hold re-check holds a lost task again (Joey, 16 Dec
+        2026): the kill switch re-read, before any Note is taken. Off ->
+        KillSwitch (the run stops, exit 0); a file that can't be read ->
+        ConfigError."""
+        if not self._enabled():
+            raise KillSwitch(note_id=note_id, step="0")
+
     def before_write(self, note_id: str, step: str) -> None:
         if step not in STEPS:
             raise ValueError("not a write step")

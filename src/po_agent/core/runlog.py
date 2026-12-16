@@ -40,6 +40,7 @@ EVENTS = (
     "skip",
     "error",
     "hold_check",
+    "hold_again",
 )
 NAME_KEYS = ("action", "field", "type", "reason")
 

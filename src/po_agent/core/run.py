@@ -60,7 +60,9 @@ task no longer held, or not found, prints ALERT HOLD_LOST with the booking's Not
 the run goes on; Cancelled is not an alert. Each booking writes a trace
 event after W3 (held) and after W5 (booked) for the next runs, so a Note
 that stopped at W4 or W5 is re-checked too. No trace, no bookings: nothing is read
-or printed.
+or printed. In a B1 run that books, a task MySys released silently is held
+again, once (Joey, 16 Dec 2026; mysys/hold_again.py); the ALERT still goes
+out and says so, and a second hold that fails stops the run.
 """
 
 import argparse
@@ -96,6 +98,7 @@ from po_agent.core.errors import (
     PoAgentError,
     UnexpectedScreen,
     WriteNotStarted,
+    cause,
     identifier,
 )
 from po_agent.core.models import (
@@ -108,7 +111,7 @@ from po_agent.core.models import (
 from po_agent.core.runlog import RunLog
 from po_agent.core.secrets import SecretName, mysys_names
 from po_agent.core.trace import Booking, Trace
-from po_agent.mysys import booker, driver, variation
+from po_agent.mysys import booker, driver, hold_again, variation
 from po_agent.mysys.guard import ActionGuard
 
 # Run-output values only, not skip reasons (SPEC.md -> Code style).
@@ -135,6 +138,14 @@ HOLD_RECHECK_CAP = 10
 HOLD_LOST_DETAIL = {
     "not_on_hold": "booked task not on hold",
     "not_found": "booked task not found",
+}
+# B1 (Joey, 16 Dec 2026): what became of a task not on hold.
+HOLD_AGAIN_DETAIL: dict[hold_again.Outcome, str] = {
+    "held_again": "held again",
+    "log_not_read": "not held again: its Log not read in full",
+    "not_silent": "not held again: its Log shows more than our own hold",
+    "other_status": "not held again: its Status is not New Project",
+    "not_read": "not held again: its project not read",
 }
 # Agent 3's V3 (Joey, 14 Dec 2026): a fixed detail per target task, never
 # page text; the owner names are not printed.
@@ -418,7 +429,10 @@ def _note_loop(
             output.info("logged in")
             if trace is not None:
                 bookings = trace.recent_bookings(config.site, name)
-                _hold_recheck(guard, page, client, login, log, bookings)
+                again = None  # alert only: decide-only, and any client but B1
+                if config_dir is not None and profile is None:
+                    again = _hold_again(guard, page, config, config_dir, agent)
+                _hold_recheck(guard, page, client, login, log, bookings, again)
             if config.stale_read == "my_notes":
                 # Live: the agent's My Notes, between two reloads, so the
                 # Note Pool opens from a fresh page (decisions, 10 Nov 2026,
@@ -606,6 +620,72 @@ def _note_loop(
     return 0
 
 
+def _hold_again(
+    guard: ActionGuard,
+    page: Page,
+    config: Config,
+    config_dir: Path,
+    agent: str,
+) -> Callable[[Booking], hold_again.Outcome]:
+    """`hold_again.hold_again` for this B1 run: the kill switch re-read right
+    before the write."""
+
+    def no_note(note_id: str, step: str) -> None:
+        raise AssertionError("no Note is held at the hold re-check")
+
+    gate = controls.Controls(config.site, config_dir, no_note)
+
+    def again(booked: Booking) -> hold_again.Outcome:
+        return hold_again.hold_again(
+            guard, page, booked, agent, lambda: gate.before_hold_again(booked.note_id)
+        )
+
+    return again
+
+
+def _try_again(
+    again: Callable[[Booking], hold_again.Outcome], booked: Booking, log: RunLog
+) -> tuple[str, BaseException | None]:
+    """What became of the lost hold, for its ALERT, and the error that stops
+    the run after it: the kill switch, a guard refusal, or UnexpectedScreen
+    for a second hold that failed. Traced under the booking's Note."""
+    error: BaseException | None = None
+    became = "holding it again failed"
+    outcome: hold_again.Outcome | None = None
+    try:
+        outcome = again(booked)
+        became = HOLD_AGAIN_DETAIL[outcome]
+    except controls.KillSwitch as stop:
+        became, error = "not held again: kill switch on", stop
+    except ConfigError as stop:
+        became = "not held again: kill switch not read"
+        stop.note_id, stop.step = booked.note_id, "hold_check"
+        error = stop
+    except GuardRefusal as stop:
+        stop.note_id, stop.step = booked.note_id, "hold_check"
+        error = stop
+    except Exception as caught:  # noqa: BLE001 - raised after the ALERT
+        ours = caught if isinstance(caught, PoAgentError) else PoAgentError("")
+        error = UnexpectedScreen(
+            "lost hold not made again",
+            note_id=booked.note_id,
+            step="hold_check",
+            action=ours.action,
+            field=ours.field,
+            reason=cause(caught),
+        )
+        error.__cause__ = caught
+    except BaseException as stop:  # noqa: BLE001 - Ctrl+C: after the ALERT too
+        error = stop
+    try:
+        log.flush(note_id=booked.note_id, step="0")
+        ok = outcome == "held_again"
+        log.event("hold_again", note_id=booked.note_id, step="0", ok=ok)
+    except OSError:
+        pass  # the ALERT still goes out
+    return became, error
+
+
 def _hold_recheck(
     guard: ActionGuard,
     page: Page,
@@ -613,12 +693,15 @@ def _hold_recheck(
     login: tuple[str, str, str],
     log: RunLog,
     bookings: Sequence[Booking],
+    again: Callable[[Booking], hold_again.Outcome] | None = None,
 ) -> None:
     """Re-reads each recent booking's task, read only (driver.recheck_hold),
     then reloads so the Note Pool opens from a fresh page. The reads' guard
     actions are traced with no Note; each result is a hold_check event under
     the booking's Note. A read that fails raises, as any read does, before
-    any Note is taken."""
+    any Note is taken. `again` (B1's run that books) holds a silently
+    released task again, once; the ALERT goes out whatever became of it, and
+    a second hold that fails then stops the run, before any other write."""
     if not bookings:
         return
     checked = bookings[:HOLD_RECHECK_CAP]
@@ -633,14 +716,16 @@ def _hold_recheck(
             pass  # the ALERT still goes out
         if not held:
             lost += 1
+            detail, failed = HOLD_LOST_DETAIL[state], None
+            if state == "not_on_hold" and again is not None:
+                became, failed = _try_again(again, booked, log)
+                detail = f"{detail}; {became}"
             output.alert(
                 "HOLD_LOST",
-                output.Alert(
-                    note_id=booked.note_id,
-                    step="hold_check",
-                    detail=HOLD_LOST_DETAIL[state],
-                ),
+                output.Alert(note_id=booked.note_id, step="hold_check", detail=detail),
             )
+            if failed is not None:
+                raise failed
     output.info(
         "hold re-check: {checked} checked, {lost} not on hold",
         checked=len(checked),
