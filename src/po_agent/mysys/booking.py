@@ -305,25 +305,43 @@ def _pln_cell(picker: Locator, pln: str) -> Locator:
     return cell
 
 
-def _settled_cell(picker: Locator, pln: str) -> Locator:
-    """_pln_cell once the list is the search's own and has stayed: every pln
-    it shows holds the searched one, and the very same cell is still on the
-    page, on LINK_SETTLE_READS reads in a row within LINK_TIMEOUT_MS.
+def _plns_listed(picker: Locator) -> Locator:
+    return picker.get_by_role("cell", name=driver.PROJECT_BUTTON).visible
+
+
+def _old_cell(picker: Locator) -> ElementHandle | None:
+    """A cell of the list on show before the search runs; None: no list yet."""
+    plns = _plns_listed(picker)
+    try:
+        if plns.count() == 0:
+            return None
+        return plns.first.element_handle(timeout=wait.POLL_MS)
+    except PlaywrightError:  # drawn again just now
+        return None
+
+
+def _settled_cell(picker: Locator, pln: str, old: ElementHandle | None) -> Locator:
+    """_pln_cell once the list is the search's own and has stayed: `old`, a
+    cell of the list from before Enter, is gone, every pln shown holds the
+    searched one, and the very same cell is still on the page, on
+    LINK_SETTLE_READS reads in a row within LINK_TIMEOUT_MS.
 
     Choose Project opens on the newest projects and keeps that list after
     Enter until the search's result replaces it, so a new project is on both
     (issues 289, 345 and 346): a cell of the old list is gone by the click. A
     list that never gets there goes on to the guard as it is. Reads only."""
     cell = _pln_cell(picker, pln)
-    plns = picker.get_by_role("cell", name=driver.PROJECT_BUTTON).visible
+    plns = _plns_listed(picker)
     held: ElementHandle | None = None
     reads = 0
 
     def stayed() -> bool:
         nonlocal held, reads
-        searched = all(pln in text for text in plns.all_inner_texts())
         # is_visible: False once the element has left the page:
         # https://playwright.dev/python/docs/api/class-elementhandle#element-handle-is-visible
+        searched = (old is None or not old.is_visible()) and all(
+            pln in text for text in plns.all_inner_texts()
+        )
         if searched and held is not None and held.is_visible():
             reads += 1
         else:
@@ -346,11 +364,12 @@ def _search_choose_project(
     log: RunLog | None = None,
     note_id: str | None = None,
     step: str = "W4",
-) -> Locator:
+) -> tuple[Locator, ElementHandle | None]:
     """Send Email unticked and checked (an event in `log` under `step`),
     Link to Project, then in Choose Project (up to 60 s to load): fill its
     own Search/filter with the pln and run the search. Only reads and
-    opens: nothing is linked until a result is selected."""
+    opens: nothing is linked until a result is selected. Returns the window
+    and a cell of the list it showed before the search (_old_cell)."""
     untick_send_email(guard, window)
     check_send_email(window, log, note_id, step, log_may_fail=True)
     link = window.get_by_role("button", name="Link to Project", exact=True)
@@ -364,9 +383,10 @@ def _search_choose_project(
     search = picker.get_by_role("textbox", name="Search/filter", exact=True)
     guard.act("link_search_project", picker, search, pln)
     _still_open(picker, page, "2-filled", snapshots)
+    old = _old_cell(picker)
     guard.act("submit_link_search", picker, search, "Enter")  # Joey, 28 Oct
     _still_open(picker, page, "3-searched", snapshots)
-    return picker
+    return picker, old
 
 
 def probe_link(guard: ActionGuard, page: Page, window: Locator, pln: str) -> None:
@@ -374,7 +394,7 @@ def probe_link(guard: ActionGuard, page: Page, window: Locator, pln: str) -> Non
     sub-step and the results (demo-probe-link-*.yml), select nothing; stops
     with UnexpectedScreen if the window closes or the pln isn't listed. The
     demo then abandons the window by closing the browser."""
-    picker = _search_choose_project(guard, page, window, pln, snapshots=True)
+    picker, _ = _search_choose_project(guard, page, window, pln, snapshots=True)
     listed = _shows(picker.get_by_text(pln, exact=True).first, wait.LINK_TIMEOUT_MS)
     save_snapshot(page, "probe-link-results")
     if not listed:
@@ -399,10 +419,10 @@ def link_project(
     is a wrong project: AccuracyBreach (docs/specs/spec.md §6). Each check
     is an `email_notification_unticked` event in `log` under `step` (Agent
     3's V4 passes its own)."""
-    picker = _search_choose_project(
+    picker, old = _search_choose_project(
         guard, page, window, pln, snapshots=False, log=log, note_id=note_id, step=step
     )
-    cell = _settled_cell(picker, pln)
+    cell = _settled_cell(picker, pln, old)
     # Right before the committing select.
     check_send_email(window, log, note_id, step, log_may_fail=True)
     guard.act("link_select_project", picker, cell)
