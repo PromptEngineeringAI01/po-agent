@@ -235,7 +235,7 @@ def test_a_silent_release_is_held_again_by_w3s_own_path_once(page, guard, short_
     booking.check_on_hold(booking.project_window(page, PLN), TASK)
 
 
-def test_a_long_log_is_read_to_its_last_row(page, guard, short_waits):
+def test_a_long_log_is_read_to_its_last_row(page, guard, booking_load_waits):
     other = [log_row("Document Upload", "09:48", entity="tsk_200000")] * 150
     page.set_content(project_page(log_table([*CREATED, *HELD, *other])))
     assert go(guard, page) == "held_again"
