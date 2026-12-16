@@ -89,7 +89,7 @@ from po_agent.core.models import (
     SkipReason,
 )
 from po_agent.core.runlog import RunLog
-from po_agent.mysys import booker, booking, driver
+from po_agent.mysys import booker, booking, driver, task_po
 from po_agent.mysys.guard import ActionGuard, Refusal
 
 # Local fakes: every MySys wait short, the page waits BOOKING_LOAD_MS
@@ -122,6 +122,7 @@ PDF = seam1_cases.text_pdf(
     [line for line in CLEAN.pypdf_text.splitlines() if "(" not in line]
 )
 CANCELLED = ("tsk_200001", "Cancelled")
+B1_RULE = B1ProjectRule("test")
 CLOSE = '<div><span title="Close">close</span></div>'
 
 REOPEN = [
@@ -581,6 +582,7 @@ def run_book(
     config_dir: Path = CONFIG_DIR,
     document_type: str = "Client Documents",
     log: RunLog | None = None,
+    rule: B1ProjectRule = B1_RULE,
 ) -> str | None:
     page, login = served
     gate = controls.Controls(
@@ -596,7 +598,7 @@ def run_book(
         login=login,
         controls=gate,
         agent=AGENT,
-        project_rule=B1ProjectRule("test"),
+        project_rule=rule,
         document_type=document_type,
         stop_after=stop_after,
         log=log,
@@ -1054,15 +1056,15 @@ def test_w3_holds_the_new_task_once_and_reads_it_back(serve, guard, search):
 OLDER = ("tsk_199999", "Certification Passed")
 HELD = ("tsk_200000", "On-hold Notes: ON HOLD UNTIL CALL UP")
 OTHER_PO = "2600001B/049"
+# A rule that reads the live tasks' PO, as Summit's does and B1's does not.
+READS_PO = replace(B1_RULE, reads_task_pos=True)
 
 
 def peek(served: tuple[Page, tuple[str, str, str]], guard: ActionGuard) -> Proceed:
-    """The project read by the driver with a rule that reads the live tasks'
-    PO (Summit's does, B1's does not; Summit's decision on them: its seam 1),
-    as the Proceed such a client would book."""
+    """The project read by the driver under READS_PO, as the Proceed such a
+    client would book (Summit's decision on the PO: its seam 1)."""
     page, login = served
-    rule = replace(B1ProjectRule("test"), reads_task_pos=True)
-    lookup = driver.project_lookup(guard, page, *login, INTERNAL_NO, rule)
+    lookup = driver.project_lookup(guard, page, *login, INTERNAL_NO, READS_PO)
     return proceed_for_p1().model_copy(
         update={
             "existing_task_nos": tuple(task.task_no for task in lookup.tasks),
@@ -1086,7 +1088,7 @@ def test_a_second_compaction_is_booked_and_only_the_new_task_is_held(
     assert proceed.other_po_task_nos == (OLDER[0], HELD[0])
     guard.history = []
 
-    task_no = run_book(served, guard, proceed, stop_after="W3")
+    task_no = run_book(served, guard, proceed, stop_after="W3", rule=READS_PO)
 
     assert task_no == NEW_TASK
     # W1 reads the older tasks' PO again; their Hold is never pressed.
@@ -1136,6 +1138,17 @@ def test_b1_s_w1_stops_on_a_live_task_and_never_opens_it(
     assert served[0].locator("body").get_attribute("data-opened") is None
 
 
+def test_b1_s_w1_never_asks_for_an_older_task_s_po(serve, guard, search, monkeypatch):
+    def reached(*_: object) -> None:
+        raise AssertionError("B1 reads no older task's PO Number")
+
+    monkeypatch.setattr(task_po, "task_pos", reached)
+
+    run_book(serve(tasks=[CANCELLED]), guard, proceed_for_p1())
+
+    assert actions(guard) == REOPEN + FILL
+
+
 def test_a_task_live_at_w1_but_not_read_at_the_peek_is_write_not_started(
     serve, guard, search
 ):
@@ -1148,7 +1161,7 @@ def test_a_task_live_at_w1_but_not_read_at_the_peek_is_write_not_started(
     served = serve(tasks=[OLDER, (CANCELLED[0], "New Project")])
 
     with pytest.raises(WriteNotStarted):
-        run_book(served, guard, proceed)
+        run_book(served, guard, proceed, rule=READS_PO)
 
     assert actions(guard) == REOPEN
 
@@ -1165,7 +1178,7 @@ def test_an_older_task_whose_po_changed_by_w1_is_write_not_started(
     served = serve(tasks=[OLDER], older_pos={OLDER[0]: po_now})
 
     with pytest.raises(WriteNotStarted):
-        run_book(served, guard, proceed)
+        run_book(served, guard, proceed, rule=READS_PO)
 
     assert actions(guard)[: len(REOPEN)] == REOPEN
     assert not set(FILL) & set(actions(guard)[len(REOPEN) :])

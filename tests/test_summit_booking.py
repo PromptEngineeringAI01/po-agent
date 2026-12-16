@@ -686,8 +686,8 @@ def test_a_later_task_does_not_matter_to_a_project_creator_row(serve, guard, fol
 
 
 # --- a second compaction on one project (decisions, 15 Dec 2026) --------------
-# Summit's own rule and decision on the driver's reads of the page. W1's checks
-# on the older tasks are the shared booker's (tests/test_booker_offline.py).
+# Summit's own rule and decision on the driver's reads of the page. More of
+# W1's checks on the older tasks: tests/test_booker_offline.py.
 
 # Live Compaction Test tasks already on the project, and one task's reads.
 OLDEST = ("tsk_199999", "Compaction Test", "Compactions", "On-hold Notes: fake")
@@ -754,6 +754,18 @@ def test_a_live_task_with_this_po_or_none_is_a_duplicate(older_pos, serve, guard
     served = serve(company=TABLE_COMPANY, tasks=[OLDEST, OLDER], older_pos=older_pos)
 
     assert peek(served, guard) == Skip(reason=SkipReason.DUPLICATE_TASK)
+
+
+def test_summit_s_w1_stops_when_an_older_task_now_shows_this_po(serve, guard, folder):
+    before = {OLDER[0]: "123456/020/02"}
+    proceed = peek(serve(company=TABLE_COMPANY, tasks=[OLDER], older_pos=before), guard)
+    guard.history = []
+    served = serve(company=TABLE_COMPANY, tasks=[OLDER], older_pos={OLDER[0]: PO})
+
+    with pytest.raises(WriteNotStarted):
+        run_book(served, guard, proceed, folder)
+
+    assert actions(guard) == REOPEN + READ_ONE  # read again, the form never opened
 
 
 def test_w1_s_reopen_drops_a_cancelled_twin_project_from_the_search(
