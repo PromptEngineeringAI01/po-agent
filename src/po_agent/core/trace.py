@@ -29,7 +29,8 @@ needed: `supersede()` says whether they were really written, and
 `superseded()` says when they can't be read (None).
 
 At the start of each run, `recent_bookings(site,
-client)` reads that site's and client's of both back from the files of today and
+client)` reads that site's and client's `held` and
+`booked` events back from the files of today and
 the previous working day (test and live, B1 and Summit share the Mac
 Mini's trace folder; an event without a client is B1's), so the run can
 re-check that each booked task is still On Hold.

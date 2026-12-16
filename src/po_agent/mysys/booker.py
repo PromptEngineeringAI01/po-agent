@@ -96,11 +96,11 @@ def book(
     decided, up to and including `stop_after`. Returns the new task number
     once W2 has run. With `log`, W4's and W5's Send Email read-backs are
     `email_notification_unticked` events (5.2). `on_held` is called with the
-    task number once W3 has read it back On Hold; it must not raise.
-    `project_rule` is the
-    client's project match rule for W1's reopen; `document_type` is W2's
-    expected Type in the project's Documents tab (from the profile). The
-    Creator and the expected Documents file name come from the Proceed."""
+    task number once W3 has read it back On Hold; an error in it is a
+    PartialWrite at W3. `project_rule` is the client's project match rule
+    for W1's reopen; `document_type` is W2's expected Type in the project's
+    Documents tab (from the profile). The Creator and the expected Documents
+    file name come from the Proceed."""
     if not isinstance(proceed, Proceed):
         raise TypeError("book() takes only a Proceed from decide()")
     if stop_after not in BUILT:
@@ -116,9 +116,12 @@ def book(
     if stop_after == "W2":
         return task_no
     _w3(proceed, guard, page, controls, task_no)
-    _flush(log, note_id, "W3")
-    if on_held is not None:
-        on_held(task_no)
+    try:
+        _flush(log, note_id, "W3")
+        if on_held is not None:
+            on_held(task_no)
+    except BaseException as error:  # noqa: BLE001 - Ctrl+C too; this raises
+        _stop_after_submit(page, error, note_id, "W3")
     if stop_after == "W3":
         return task_no
     window = _w4(proceed, guard, page, login, controls, log)
@@ -301,12 +304,12 @@ def _w3(
 def _stop_after_submit(
     page: Page, error: BaseException, note_id: str, step: str
 ) -> NoReturn:
-    """W4 and W5: closes the browser context (an open Choose Project is
-    abandoned unselected), then raises the error with its step:
-    PartialWrite, except AccuracyBreach and GuardRefusal, which keep their
-    type. A PartialWrite that already names the step (before_write's) is
-    raised as it is. The new PartialWrite names the error's action and its
-    cause (core/errors.py)."""
+    """W4 and W5, and after W3's read-back: closes the browser context (an
+    open Choose Project is abandoned unselected), then raises the error with
+    its step: PartialWrite, except AccuracyBreach and GuardRefusal, which
+    keep their type. A PartialWrite that already names the step
+    (before_write's) is raised as it is. The new PartialWrite names the
+    error's action and its cause (core/errors.py)."""
     _close_context(page)
     if isinstance(error, PartialWrite) and error.step == step:
         raise error
