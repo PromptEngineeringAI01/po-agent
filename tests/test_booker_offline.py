@@ -1166,6 +1166,23 @@ def test_a_task_live_at_w1_but_not_read_at_the_peek_is_write_not_started(
     assert actions(guard) == REOPEN
 
 
+def test_an_older_task_cancelled_since_the_peek_does_not_stop_w1(serve, guard, search):
+    # Read with another PO at the peek; Cancelled now, so not read again.
+    proceed = peek(
+        serve(
+            tasks=[OLDER, HELD], older_pos=dict.fromkeys((OLDER[0], HELD[0]), OTHER_PO)
+        ),
+        guard,
+    )
+    guard.history = []
+    served = serve(tasks=[(OLDER[0], "Cancelled"), HELD], older_pos={HELD[0]: OTHER_PO})
+
+    run_book(served, guard, proceed, rule=READS_PO)
+
+    read_one = ["open_new_task_detail", "back_to_project"]
+    assert actions(guard) == REOPEN + read_one + FILL
+
+
 @pytest.mark.parametrize(
     "po_now", ["2600001B/048", "2600001B/050", ""], ids=["this-po", "other", "blank"]
 )
