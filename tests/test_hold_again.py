@@ -12,12 +12,13 @@ agent's own Project Hold. Values are fake.
 from collections.abc import Iterator
 
 import pytest
+from fakes.browser import booking_waits
 from playwright.sync_api import Browser, Page
 
 from po_agent.core.controls import KillSwitch
-from po_agent.core.errors import PartialWrite
+from po_agent.core.errors import PartialWrite, UnexpectedScreen
 from po_agent.core.trace import Booking
-from po_agent.mysys import booking, hold_again
+from po_agent.mysys import booking, hold_again, wait
 from po_agent.mysys.guard import ActionGuard
 from po_agent.mysys.hold_again import LogRow, released_silently
 
@@ -55,6 +56,11 @@ def test_other_tasks_rows_after_it_do_not_matter():
         log_row("Document Upload", "10:00", user="Sample Person", entity="pln_10001"),
     ]
     assert released_silently([*CREATED, *HELD, *later], TASK, AGENT)
+
+
+def test_an_unhold_on_the_project_itself_is_a_persons():
+    later = log_row("Project Unhold", "10:00", user="Sample Person", entity=PLN)
+    assert not released_silently([*CREATED, *HELD, later], TASK, AGENT)
 
 
 def test_held_again_after_an_older_unhold_is_a_silent_release():
@@ -192,6 +198,11 @@ def page(browser: Browser) -> Iterator[Page]:
     page.set_default_timeout(2000)
     yield page
     page.close()
+
+
+@pytest.fixture
+def booking_load_waits(monkeypatch) -> None:
+    booking_waits(monkeypatch)
 
 
 @pytest.fixture
@@ -334,3 +345,66 @@ def test_a_hold_that_does_not_read_back_is_an_error_not_held_again(
         go(guard, page)
 
     assert confirmed(page) == 1
+
+
+def test_a_row_that_loads_late_is_still_read(page, guard, booking_load_waits):
+    """An Un-Hold drawn a moment after the rest of the Log."""
+    call_up = log_row("Project Unhold", "10:30", user="Sample Person")
+    late = log_table([*CREATED, *HELD, call_up]).replace(
+        "<tr><td>tsk_200001</td><td></td><td>Compaction Test</td><td>Project Unhold",
+        '<tr class="late" hidden><td>tsk_200001</td><td></td>'
+        "<td>Compaction Test</td><td>Project Unhold",
+    )
+    # The late row joins the table one and a half polls after the Log opens.
+    joins = f"""<script>
+new MutationObserver((_, seen) => {{
+  const row = document.querySelector('#log .late');
+  if (!row) return;
+  seen.disconnect();
+  const body = row.parentNode;
+  row.remove();
+  setTimeout(() => {{ row.hidden = false; body.append(row); }}, {wait.POLL_MS * 1.5});
+}}).observe(document.getElementById('log'), {{childList: true}});
+</script>"""
+    page.set_content(project_page(late) + joins)
+
+    assert go(guard, page) == "not_silent"
+
+    assert confirmed(page) == 0
+
+
+@pytest.mark.parametrize(
+    "broken",
+    [
+        ("<button onclick=\"tab('log')\">Log</button>", ""),
+        ("<button onclick=\"tab('tasks')\">Tasks</button>", ""),
+        ("hidden = name !== 'tasks';", "hidden = true;"),
+    ],
+    ids=["no-log-button", "no-tasks-button", "tasks-does-not-come-back"],
+)
+def test_a_failed_read_before_the_write_is_not_a_failed_hold(
+    page, guard, short_waits, broken
+):
+    old, new = broken
+    html = project_page(WHOLE)
+    assert old in html
+    page.set_content(html.replace(old, new))
+
+    assert go(guard, page) in ("not_read", "log_not_read")
+
+    assert "open_hold" not in actions(guard)
+    assert confirmed(page) == 0
+
+
+def test_a_task_table_that_never_settles_is_not_a_failed_hold(
+    page, guard, short_waits, monkeypatch
+):
+    def unsettled(project):
+        raise UnexpectedScreen("task table did not settle")
+
+    monkeypatch.setattr(hold_again.driver, "settled_tasks", unsettled)
+    page.set_content(project_page(WHOLE))
+
+    assert go(guard, page) == "not_read"
+
+    assert actions(guard) == []

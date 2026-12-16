@@ -491,6 +491,7 @@ def test_a_silently_released_task_is_held_again_alerted_and_the_run_goes_on(
         ("log_not_read", NOT_READ),
         ("not_silent", "not held again: its Log shows more than our own hold"),
         ("other_status", "not held again: its Status is not New Project"),
+        ("not_read", "not held again: its project not read"),
     ],
 )
 def test_any_other_lost_hold_is_only_alerted_with_why(
@@ -548,6 +549,7 @@ def test_a_failed_second_hold_is_alerted_and_the_run_writes_nothing_more(
         "300009",
         "hold_check",
     )
+    assert second[1]["reason"] == "HOLD_TASK_DID_NOT_CLOSE"  # its cause
     assert rechecked(fake) == ["tsk_200009"]  # not the next one
     assert "open_note_pool" not in fake.calls  # and no Note
     assert summary_of(lines)["partial"] == 0  # no Note is with the agent
