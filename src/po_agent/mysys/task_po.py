@@ -11,6 +11,7 @@ The client's decision judges the numbers; a task not read counts as a
 duplicate there.
 """
 
+import re
 from collections.abc import Sequence
 
 from playwright.sync_api import Error as PlaywrightError
@@ -24,6 +25,8 @@ from po_agent.mysys.guard import ActionGuard, Refused
 
 _OPEN = "open_new_task_detail"
 _TASK_CREATOR_CELL = 1  # the details row's second cell (row 07)
+# A Variation of a Compaction Test task in the task select (row 35).
+_VARIATION_OPTION = re.compile(r"(?:↳ ?)?\(tsk_[0-9]+ Variation\) \[Compaction Test\]")
 
 
 def task_pos(
@@ -41,15 +44,15 @@ def task_pos(
     it, no PO Number, a Task Creator cell the guard would refuse (asked
     first, so a blank one is a skip as today and not an ALERT), or a
     Variation under it, which may be another compaction with a PO of its
-    own. A refused act goes through."""
+    own. None is read when the Variations can't be (`_varied`). A refused
+    act goes through."""
+    if not task_nos:
+        return ()
     found: list[TaskPo] = []
     try:
-        rows = driver.task_rows(project)
-        varied = {
-            task.task_no
-            for task in task_table.tasks_with_variations(rows)
-            if task.variations
-        }
+        varied = _varied(page, project, task_nos)
+        if varied is None:
+            return ()
         for task_no in task_nos:
             if task_no in varied:
                 break
@@ -64,6 +67,30 @@ def task_pos(
     except (PoAgentError, PlaywrightError):
         pass  # what was read stands; the rest counts as not read
     return tuple(found)
+
+
+def _varied(page: Page, project: Locator, task_nos: Sequence[str]) -> set[str] | None:
+    """The tasks with a Variation under them, once two reads in a row of a
+    table showing all of `task_nos` agree. None when they don't, or when the
+    task select lists a Variation of a Compaction Test task: it doesn't say
+    by itself whose, so every task counts as not read."""
+
+    def read() -> tuple[set[str], bool] | None:
+        try:
+            tasks = task_table.tasks_with_variations(driver.task_rows(project))
+            options = project.locator("option").all_inner_texts()
+        except (PoAgentError, PlaywrightError):
+            return None  # a half-rendered row
+        if not set(task_nos) <= {task.task_no for task in tasks}:
+            return None
+        listed = any(_VARIATION_OPTION.fullmatch(" ".join(o.split())) for o in options)
+        return {task.task_no for task in tasks if task.variations}, listed
+
+    settled = wait.settled(wait.within(page), read, lambda _: True)
+    if settled is None:
+        return None
+    varied, listed = settled
+    return None if listed else varied
 
 
 def _open(

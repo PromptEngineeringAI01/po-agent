@@ -1569,8 +1569,9 @@ def reopen_project(
     Compaction Test tasks are the Proceed's (none created meanwhile), the
     live ones among them are those step 10 read with another PO (none for
     B1) and still show it (read again for a rule that `reads_task_pos`: a
-    person may have corrected one to this PO, or put a Variation under it),
-    and the rule's recheck passes (Summit: a Project Creator row's Project
+    person may have corrected one to this PO, or put a Variation under it;
+    then the task numbers once more, as those reads take seconds), and the
+    rule's recheck passes (Summit: a Project Creator row's Project
     Creator unchanged, decisions 4 Dec 2026). Any mismatch ->
     WriteNotStarted."""
     from po_agent.mysys import task_po  # it imports this module
@@ -1598,11 +1599,15 @@ def reopen_project(
         raise WriteNotStarted("project tasks changed since step 10", step="W1")
     if not rule.recheck(lookup, proceed):
         raise WriteNotStarted("project changed since the decision", step="W1")
-    if (
-        rule.reads_task_pos
-        and task_po.task_pos(guard, page, window, proceed.pln, live) != decided
-    ):
-        raise WriteNotStarted("project tasks changed since step 10", step="W1")
+    if rule.reads_task_pos and live:
+        if task_po.task_pos(guard, page, window, proceed.pln, live) != decided:
+            raise WriteNotStarted("project tasks changed since step 10", step="W1")
+        # A person may have added a task, or undone a cancellation, meanwhile.
+        now = settled_tasks(window)
+        if set(now) != set(proceed.existing_task_nos) or not (
+            set(task_table.live_tasks(now)) <= set(live)
+        ):
+            raise WriteNotStarted("project tasks changed since step 10", step="W1")
     return window
 
 
