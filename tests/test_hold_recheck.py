@@ -37,7 +37,7 @@ from po_agent import cli
 from po_agent.b1.decision import B1ProjectRule
 from po_agent.core import controls, run, trace
 from po_agent.core.config import CONFIG_DIR
-from po_agent.core.errors import UnexpectedScreen
+from po_agent.core.errors import PartialWrite, UnexpectedScreen
 from po_agent.core.models import MySysLookup, SearchRow
 from po_agent.mysys import booking, driver
 
@@ -48,6 +48,7 @@ FRIDAY = date(2026, 10, 30)
 THURSDAY = date(2026, 10, 29)
 SEED_RUN = "20261030T010203Z-abcd"
 AGENT = "Agent 1 (MySys Only)"
+NOT_READ = "not held again: its Log not read in full"
 
 
 # --- fixtures --------------------------------------------------------------------
@@ -86,9 +87,13 @@ def trace_dir(tmp_path: Path) -> Path:
 def mysys(env, tmp_path):
     """Seam 2's fake MySys, plus a fake `driver.recheck_hold` whose answer
     per task number is `states` (default held). Each re-check is a call
-    `recheck <task>` and one guard action, as the real one's reads are."""
+    `recheck <task>` and one guard action, as the real one's reads are.
+    `hold_again.hold_again` is faked too: `again` is its answer (or error)
+    per task number, by default its Log not read (nothing written)."""
 
-    def install_fake(notes: dict, states: dict | None = None, **kwargs):
+    def install_fake(
+        notes: dict, states: dict | None = None, again: dict | None = None, **kwargs
+    ):
         rows = tuple(row(n, note.internal_no) for n, note in notes.items())
         fake = FakeMySys(
             notes=notes,
@@ -110,6 +115,20 @@ def mysys(env, tmp_path):
             return answer
 
         env.setattr(run.driver, "recheck_hold", recheck_hold)
+
+        def hold_again(guard, page, booked, agent, before_write):
+            fake.calls.append(f"hold_again {booked.task_id}")
+            fake.agents.append(("hold_again", agent))
+            answer = (again or {}).get(booked.task_id, "log_not_read")
+            if isinstance(answer, BaseException):
+                raise answer
+            if answer == "held_again":
+                before_write()
+                fake.calls.append(f"held_again {booked.task_id}")
+                guard.history.append(("confirm_hold", "done"))
+            return answer
+
+        env.setattr(run.hold_again, "hold_again", hold_again)
         return fake
 
     return install_fake
@@ -328,7 +347,7 @@ def test_a_task_held_by_a_note_that_then_stopped_is_rechecked_by_the_next_run(
             {
                 "note_id": "300002",
                 "step": "hold_check",
-                "detail": "booked task not on hold",
+                "detail": f"booked task not on hold; {NOT_READ}",
             },
         )
     ]
@@ -416,6 +435,153 @@ def test_any_other_error_there_is_a_partial_write_and_the_note_stays(
     assert summary_of(lines)["partial"] == 1
     assert fake.notes["300002"].assignee != POOL
     assert not [c for c in fake.calls if c.startswith("return")]
+
+
+# --- B1 holds a silently released task again (Joey, 16 Dec 2026) -----------------
+# "complete the Hold again." `hold_again.hold_again` reads the Log, judges and
+# writes (tests/test_hold_again.py); here, what the run makes of its answer.
+
+
+def lost(capsys) -> list[tuple[str, dict]]:
+    return alerts_of(stdout_of(capsys))
+
+
+def hold_lost(detail: str, note_id: str = "300009") -> tuple[str, dict]:
+    body = {"note_id": note_id, "step": "hold_check", "detail": detail}
+    return ("HOLD_LOST", body)
+
+
+def test_a_silently_released_task_is_held_again_alerted_and_the_run_goes_on(
+    mysys, capsys, tmp_path
+):
+    seed(tmp_path, FRIDAY, booked(8), booked(9))
+    fake = mysys(
+        {"300002": FakeNote("2600001B")},
+        states={"tsk_200009": "not_on_hold"},
+        again={"tsk_200009": "held_again"},
+    )
+
+    assert book_run() == 0
+
+    lines = stdout_of(capsys)
+    assert alerts_of(lines) == [hold_lost("booked task not on hold; held again")]
+    assert "INFO  hold re-check: 2 checked, 1 not on hold" in lines
+    assert summary_of(lines)["booked"] == 1
+    # Once, for the lost task only, before the next task and any Note.
+    tried = [c for c in fake.calls if "recheck " in c or "held_again " in c]
+    assert tried == [
+        "recheck tsk_200009",
+        "held_again tsk_200009",
+        "recheck tsk_200008",
+    ]
+    assert fake.calls.count("hold_again tsk_200009") == 1
+    assert ("hold_again", "Agent 1 (B1 Homes)") in fake.agents
+    # The trace: the write under the task's Note, and that it was held again.
+    events = [e for e in events_of(tmp_path) if e["note_id"] == "300009"]
+    assert [(e["step"], e["name"], e["outcome"]) for e in events] == [
+        ("0", "hold_check", "fail"),
+        ("0", "confirm_hold", "pass"),
+        ("0", "hold_again", "pass"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("answer", "why"),
+    [
+        ("log_not_read", NOT_READ),
+        ("not_silent", "not held again: its Log shows more than our own hold"),
+        ("other_status", "not held again: its Status is not New Project"),
+    ],
+)
+def test_any_other_lost_hold_is_only_alerted_with_why(
+    mysys, capsys, tmp_path, answer, why
+):
+    seed(tmp_path, FRIDAY, booked(9))
+    fake = mysys({}, states={"tsk_200009": "not_on_hold"}, again={"tsk_200009": answer})
+
+    assert book_run() == 0
+
+    assert lost(capsys) == [hold_lost(f"booked task not on hold; {why}")]
+    assert "held_again tsk_200009" not in fake.calls
+
+
+def test_decide_only_never_holds_again(mysys, capsys, tmp_path):
+    seed(tmp_path, FRIDAY, booked(9))
+    fake = mysys({}, states={"tsk_200009": "not_on_hold"})
+
+    assert decide_only() == 0
+
+    assert lost(capsys) == [hold_lost("booked task not on hold")]
+    assert "hold_again tsk_200009" not in fake.calls
+
+
+@pytest.mark.parametrize("state", ["on_hold", "cancelled", "not_found"])
+def test_a_task_held_cancelled_or_not_found_is_never_held_again(
+    mysys, capsys, tmp_path, state
+):
+    seed(tmp_path, FRIDAY, booked(9))
+    fake = mysys({}, states={"tsk_200009": state})
+
+    assert book_run() == 0
+
+    stdout_of(capsys)
+    assert "hold_again tsk_200009" not in fake.calls
+
+
+def test_a_failed_second_hold_is_alerted_and_the_run_writes_nothing_more(
+    mysys, capsys, tmp_path
+):
+    seed(tmp_path, FRIDAY, booked(8), booked(9))
+    fake = mysys(
+        {"300002": FakeNote("2600001B")},
+        states={"tsk_200008": "not_on_hold", "tsk_200009": "not_on_hold"},
+        again={"tsk_200009": PartialWrite("Hold Task did not close")},
+    )
+
+    assert book_run() == 1
+
+    lines = stdout_of(capsys)
+    first, second = alerts_of(lines)
+    assert first == hold_lost("booked task not on hold; holding it again failed")
+    assert (second[0], second[1]["note_id"], second[1]["step"]) == (
+        "UNEXPECTED_SCREEN",
+        "300009",
+        "hold_check",
+    )
+    assert rechecked(fake) == ["tsk_200009"]  # not the next one
+    assert "open_note_pool" not in fake.calls  # and no Note
+    assert summary_of(lines)["partial"] == 0  # no Note is with the agent
+
+
+def test_the_kill_switch_stops_the_second_hold_and_the_run(
+    mysys, capsys, tmp_path, env
+):
+    seed(tmp_path, FRIDAY, booked(9))
+    fake = mysys(
+        {"300002": FakeNote("2600001B")},
+        states={"tsk_200009": "not_on_hold"},
+        again={"tsk_200009": "held_again"},
+    )
+    recheck = run.driver.recheck_hold
+
+    def switched_off(*args):
+        toml = tmp_path / "config" / "test.toml"
+        text = toml.read_text("utf-8")
+        assert "enabled = true" in text
+        toml.write_text(text.replace("enabled = true", "enabled = false"), "utf-8")
+        return recheck(*args)
+
+    env.setattr(run.driver, "recheck_hold", switched_off)
+
+    assert book_run() == 0
+
+    lines = stdout_of(capsys)
+    assert alerts_of(lines) == [
+        hold_lost("booked task not on hold; not held again: kill switch on")
+    ]
+    assert "INFO  kill switch on: run stopped" in lines
+    assert "held_again tsk_200009" not in fake.calls
+    assert "open_note_pool" not in fake.calls
 
 
 # --- each client re-checks only its own bookings (task 9.5) ---------------------
@@ -564,7 +730,7 @@ def test_the_recheck_reads_the_project_by_b1_s_project_rule(mysys, tmp_path):
 @pytest.mark.parametrize(
     ("state", "detail"),
     [
-        ("not_on_hold", "booked task not on hold"),
+        ("not_on_hold", f"booked task not on hold; {NOT_READ}"),
         ("not_found", "booked task not found"),
     ],
 )
