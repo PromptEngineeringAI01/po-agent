@@ -129,6 +129,9 @@ def test_allowlist_is_spec_section_5_plus_the_spec_additions():
         "back_to_project": "select",
         "open_project_documents": "click",
         "open_project_tasks": "click",
+        # The hold re-check reads a lost hold's project Log (read only; Joey,
+        # 16 Dec 2026), pinned to the project window's "Log" button
+        "open_project_log": "click",
         # Agent 3's peek reads a target task's Stage Table (read only; Joey,
         # 14 Dec 2026), pinned to the task view's "Stage Table" button
         "open_stage_table": "click",
@@ -1040,6 +1043,52 @@ def test_open_stage_table_on_anything_but_its_button_is_refused(page, guard, loc
 
     assert (
         refusal(guard, "open_stage_table", page.locator("section"), locate(page))
+        == Refusal.WRONG_ELEMENT
+    )
+    assert page.locator("[data-clicked]").count() == 0
+
+
+# The hold made again (Joey, 16 Dec 2026): the project window's Log tab, read
+# only. Pinned to the one button named exactly "Log" (row 07).
+
+PROJECT_TABS_PAGE = """
+<section><h3>pln_10001 B1 Homes</h3>
+  <button onclick="this.dataset.clicked='yes'">Tasks</button>
+  <button onclick="this.dataset.clicked='yes'">Log</button>
+  <button onclick="this.dataset.clicked='yes'">Log out</button>
+  <button onclick="this.dataset.clicked='yes'">Documents</button>
+  <a href="#" onclick="this.dataset.clicked='yes'">Log</a>
+  <table><tr><td onclick="this.dataset.clicked='yes'">Log</td></tr></table>
+</section>
+"""
+
+
+def test_open_project_log_clicks_the_log_button(page, guard):
+    page.set_content(PROJECT_TABS_PAGE)
+    target = page.get_by_role("button", name="Log", exact=True)
+
+    guard.act("open_project_log", page.locator("section"), target)
+
+    assert clicked(target)
+    assert guard.history == [("open_project_log", "done")]
+
+
+@pytest.mark.parametrize(
+    "locate",
+    [
+        lambda p: p.get_by_role("button", name="Tasks", exact=True),
+        lambda p: p.get_by_role("button", name="Documents", exact=True),
+        lambda p: p.get_by_role("button", name="Log out", exact=True),
+        lambda p: p.get_by_role("link", name="Log", exact=True),
+        lambda p: p.get_by_role("cell", name="Log", exact=True),
+    ],
+    ids=["tasks", "documents", "log-out", "a-link-reading-log", "a-cell-reading-log"],
+)
+def test_open_project_log_on_anything_but_its_button_is_refused(page, guard, locate):
+    page.set_content(PROJECT_TABS_PAGE)
+
+    assert (
+        refusal(guard, "open_project_log", page.locator("section"), locate(page))
         == Refusal.WRONG_ELEMENT
     )
     assert page.locator("[data-clicked]").count() == 0

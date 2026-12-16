@@ -85,6 +85,7 @@ CHECKS = frozenset(
         "held",
         "booked",
         "hold_check",
+        "hold_again",
         "superseded",
     }
 )
