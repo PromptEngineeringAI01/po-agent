@@ -108,6 +108,9 @@ ALLOWLIST: dict[str, Kind] = {
     "back_to_project": Kind.SELECT,
     "open_project_documents": Kind.CLICK,
     "open_project_tasks": Kind.CLICK,
+    # B1's lost hold (Joey, 16 Dec 2026): the project's Log tab, read for an
+    # Un-Hold before the task is held again; pinned below.
+    "open_project_log": Kind.CLICK,
     # Agent 3's Variation and stage owner (task 10.1; SPEC -> Agent 3 ->
     # Guard additions; screen-map rows 35-39), each pinned below.
     "open_variation_form": Kind.CLICK,
@@ -216,6 +219,7 @@ CLICK_TARGETS: dict[str, tuple[str, str | None]] = {
     "open_new_task_detail": ("cell", None),  # a cell of the details row
     "open_project_documents": ("button", "Documents"),
     "open_project_tasks": ("button", "Tasks"),
+    "open_project_log": ("button", "Log"),
     # W4's select (row 20): the result's pln cell, never its row (whose name
     # holds the Site Address), a link or a button (Joey, 4 Nov 2026).
     "link_select_project": ("cell", None),

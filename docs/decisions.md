@@ -66,6 +66,25 @@ Source of truth for decisions behind `docs/intent.md`, `SPEC.md` (MVP) and `docs
 
 After `tasks/plan.md` is approved (the freeze point), add a dated entry here for every change to what the agent does in MySys or prints in its run output, and for anything that loosens a safety control, in the same commit as the `SPEC.md` changes (`tasks/plan.md` only when a task's plan changes; 5 Nov 2026). Tightening a dev-tooling rule needs only a clear commit message (24 Oct 2026, below).
 
+## 16 Dec 2026 - B1 holds a lost task again (Joey: "complete the Hold again."; changes what the agent writes in MySys and prints; a new write outside a booking; adds one read-only guard target)
+
+- **Why:** MySys put a held task back to "New Project" with no log row on 11 Nov and 16 Dec 2026 (entry below). Asked by the advisor whether the agent should only alert or hold the task again by itself, Joey answered: "complete the Hold again." This replaces "alert only" for B1.
+- **When:** at the hold re-check of a `run` that books, right after login and before any Note. Never in decide-only.
+- **Only a silent release.** All of it must be read, else nothing is written and the alert says why:
+  - the task is one the re-check already lists: the agent's own, put On Hold today or on the previous working day;
+  - its row reads exactly "New Project", with Hold and no Un-Hold;
+  - the project's Log, read in full and in time order, has the agent's own Project Hold as this task's last row. Any later row of the task, a hold by someone else, or an Un-Hold in the same minute (the Log has no seconds) means no write. A builder's call-up is a deliberate Un-Hold and is never overwritten;
+  - back on the Tasks tab the row still says so, and the kill switch, read again, is on.
+- **How the Log is known to be whole** (read-only look on live, 16 Dec 2026; `docs/screen-map.md` -> row 07, the Log tab): live shows every row in one table with no pager (138 rows on the longest seen), oldest first. The agent takes it only with the seven known headings, seven cells in every row, and the same rows three reads in a row. One long project also had an unticked "Show System Logs" box, so rows can be left out there: that text, any checkbox or any pager means "not read in full", alert only. The agent never ticks the box.
+- **The write:** W3's own path through the guard, once per task per run: Hold, the note "ON HOLD UNTIL CALL UP", every dialog check, no checkbox touched, the dialog's Hold, and W3's read-back.
+- **Still alerted:** `HOLD_LOST` goes out every time, with what became of it: `held again`, `not held again: <why>` or `holding it again failed`. So Joey can count how often MySys does this.
+- **Safe side, Joey to confirm:**
+  - B1 only. Joey was talking about Agent 1; Summit's re-check stays alert only.
+  - A second hold that fails stops the run (`UNEXPECTED_SCREEN`, exit 1) before any other write, so no Note is booked that hour.
+- **Guard (Joey merges this PR; he said "可以，加入"):** one new read-only target, `open_project_log`, a CLICK pinned to `("button", "Log")`.
+- **Loosens?** Yes: the hold re-check was read only, and now writes in this one case. The guard's denylist, the dialog checks and the alerts are unchanged.
+- **Tests changed (CLAUDE.md Must never #8):** two expectations in `tests/test_hold_recheck.py`: a B1 run's `HOLD_LOST` detail now also says why the task was not held again.
+
 ## 16 Dec 2026 - Hold re-check after W3: a Note that stopped at W4 or W5 is re-checked too (advisor task, issue 346; changes what the agent reads, traces and alerts on; one safe side for Joey to confirm; loosens nothing)
 
 - **Seen live (issue 346):** B1 stopped at W4, so W3 had read the new task back On Hold. About an hour and a half later the task was at "New Project" with the Hold button, as on 11 Nov 2026. The next run (issue 348) printed no `HOLD_LOST`: only a booking that had passed W5 left the trace event the hold re-check reads.
