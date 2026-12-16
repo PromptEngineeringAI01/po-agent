@@ -41,6 +41,8 @@ def fake_project(
     lodged_by: str = "Fake Admin",
     creator: str = "Compactions",
     variation_under: str | None = None,
+    variation_option: str | None = None,
+    rows_after_ms: int = 0,
     shows_as: str | None = None,
     opens: bool = True,
     comes_back: bool = True,
@@ -49,6 +51,8 @@ def fake_project(
     """The project window with one live Compaction Test task per item of
     `pos` (task number -> its PO Number; None: its detail has no PO Number
     label). `variation_under`: that task has a Variation sub-row (row 35).
+    `variation_option`: the task select lists a Variation of a task of this
+    name (row 35). `rows_after_ms`: the first task rows show this late.
     `shows_as`: every detail names this task instead. `opens`,
     `comes_back`: whether the cell's click, and "-- Select Task --", do
     anything. `po_after_ms`: the detail's PO Number line shows this late."""
@@ -67,6 +71,8 @@ def fake_project(
         return rows
 
     options = "".join(f"<option>({no}) [Compaction Test]</option>" for no in pos)
+    if variation_option is not None:
+        options += f"<option>↳ (tsk_300101 Variation) [{variation_option}]</option>"
     data = json.dumps(
         {
             "pos": pos,
@@ -75,6 +81,7 @@ def fake_project(
             "opens": opens,
             "comesBack": comes_back,
             "poAfterMs": po_after_ms,
+            "rowsAfterMs": rows_after_ms,
         }
     )
     return f"""
@@ -88,7 +95,8 @@ def fake_project(
 <script>
 const FAKE = {data};
 const byId = (id) => document.getElementById(id);
-byId('task_rows').innerHTML = FAKE.rows;
+if (FAKE.rowsAfterMs) setTimeout(() => {{ byId('task_rows').innerHTML = FAKE.rows; }}, FAKE.rowsAfterMs);
+else byId('task_rows').innerHTML = FAKE.rows;
 function openTask(clicked) {{
   document.body.dataset.opened = (document.body.dataset.opened || '') + clicked + ';';
   if (!FAKE.opens) return;
@@ -208,6 +216,36 @@ def test_a_task_with_a_variation_is_not_opened(page, guard):
 
     assert got == (TaskPo(task_no=FIRST, po_number="123456/020/01"),)
     assert opened(page) == f"{FIRST};"
+
+
+def test_a_variation_is_seen_when_the_rows_show_late(page, guard):
+    # One read of a table still empty would show no Variation at all.
+    pos = {FIRST: "123456/020/01"}
+
+    got = read(page, guard, pos, variation_under=FIRST, rows_after_ms=400)
+
+    assert got == ()
+    assert opened(page) is None
+
+
+def test_a_compaction_variation_only_the_select_lists_leaves_every_task_unread(
+    page, guard
+):
+    pos = {FIRST: "123456/020/01"}
+
+    got = read(page, guard, pos, variation_option="Compaction Test")
+
+    assert got == ()
+    assert opened(page) is None
+
+
+def test_another_task_s_variation_in_the_select_does_not_matter(page, guard):
+    # Agent 3 books these on the Residential Analysis task.
+    pos = {FIRST: "123456/020/01"}
+
+    got = read(page, guard, pos, variation_option="Residential Analysis")
+
+    assert got == (TaskPo(task_no=FIRST, po_number="123456/020/01"),)
 
 
 @pytest.mark.parametrize("creator", ["", "Completed Layout"], ids=["blank", "denied"])

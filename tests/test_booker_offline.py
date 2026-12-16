@@ -232,6 +232,7 @@ def fake_mysys(
     tab_error: bool = False,
     task_docs: tuple[str, ...] | None = None,
     older_pos: dict[str, str] | None = None,
+    tasks_on_return: list[tuple[str, str]] | None = None,
 ) -> str:
     """base_url after login: the Project menu, the Projects panel (hidden
     until Projects is chosen), the project window and Create New Task.
@@ -245,7 +246,9 @@ def fake_mysys(
     (None: no section); Create New Task is then hidden, as live (it shows
     on the Tasks tab only). Every task's detail screen shows the same values,
     so only the task number tells them apart, but for the PO Number of the
-    tasks in `older_pos`. The detail screen also shows
+    tasks in `older_pos`. `tasks_on_return`: the project's tasks from the
+    first "-- Select Task --" on (a person changed them meanwhile). The
+    detail screen also shows
     the task's own Client Documents block (issue 268, 4 Dec 2026): heading
     "Client Documents (<n>)" over a row per file, a nameless download link
     and a link named by the file; `task_docs` are its files (None: the Files
@@ -278,6 +281,11 @@ def fake_mysys(
             "tabError": tab_error,
             "taskDocs": task_docs,
             "olderPos": older_pos or {},
+            "onReturn": tasks_on_return
+            and {
+                "rows": task_rows(tasks_on_return),
+                "options": [f"({no}) [Compaction Test]" for no, _ in tasks_on_return],
+            },
         }
     )
     documents_button = "<button onclick=\"show('documents')\">Documents</button>"
@@ -427,6 +435,11 @@ function taskDocs(files) {{
 function choose(value) {{
   if (value !== '-- Select Task --') return;
   document.getElementById('heading').textContent = PROJECT_HEADING;
+  if (FAKE.onReturn) {{
+    document.getElementById('task_rows').innerHTML = FAKE.onReturn.rows;
+    document.getElementById('task_select').innerHTML = '<option selected>-- Select Task --</option>'
+      + FAKE.onReturn.options.map((text) => '<option>' + text + '</option>').join('');
+  }}
   projectView(true);
 }}
 function docSection(task, rows) {{
@@ -1164,6 +1177,27 @@ def test_a_task_live_at_w1_but_not_read_at_the_peek_is_write_not_started(
         run_book(served, guard, proceed, rule=READS_PO)
 
     assert actions(guard) == REOPEN
+
+
+@pytest.mark.parametrize(
+    "now",
+    [[OLDER, CANCELLED, HELD], [OLDER, (CANCELLED[0], "New Project")]],
+    ids=["added", "live-again"],
+)
+def test_a_task_changed_while_w1_reads_the_older_po_is_write_not_started(
+    now, serve, guard, search
+):
+    # The numbers match when W1 opens the project; a person adds a task, or
+    # undoes a cancellation, during the seconds the PO read takes.
+    tasks, pos = [OLDER, CANCELLED], {OLDER[0]: OTHER_PO}
+    proceed = peek(serve(tasks=tasks, older_pos=pos), guard)
+    guard.history = []
+    served = serve(tasks=tasks, older_pos=pos, tasks_on_return=now)
+
+    with pytest.raises(WriteNotStarted):
+        run_book(served, guard, proceed, rule=READS_PO)
+
+    assert actions(guard) == REOPEN + ["open_new_task_detail", "back_to_project"]
 
 
 def test_an_older_task_cancelled_since_the_peek_does_not_stop_w1(serve, guard, search):
