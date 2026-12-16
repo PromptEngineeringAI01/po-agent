@@ -168,6 +168,18 @@ def test_an_old_list_that_already_matches_is_still_waited_out(page, guard, old):
     assert selects(guard) == ["done"]
 
 
+def test_the_old_list_is_never_held_to_one_row_of_the_project(page, guard):
+    # Only the search's own list must show the pln exactly once: the old one
+    # may be half replaced when it is read.
+    searched = "setTimeout(() => list('search', [PLN]), 300);"
+    window = note_on(page, listing(link_page(), searched, newest=[PLN, PLN]))
+
+    booking.link_project(guard, page, window, PLN)
+
+    assert body_data(page, "chosen") == "search"
+    assert selects(guard) == ["done"]
+
+
 def test_a_search_that_finds_nothing_stops_though_the_old_list_had_it(
     page, guard, monkeypatch
 ):
