@@ -206,8 +206,9 @@ def test_a_booking_writes_a_booked_event_with_its_pln_task_and_internal_no(
     )
     # 9.5: the booked event gains `client` (decisions, 23 Nov 2026, separate run).
     assert set(event) == KEYS | {"pln", "task_id", "internal_no", "site", "client"}
-    # Every other event keeps exactly the 7.3 fields.
-    assert all(set(e) == KEYS for e in events if e["name"] != "booked")
+    # Every other event keeps exactly the 7.3 fields, but W3's held event
+    # (decisions, 16 Dec 2026, hold re-check of a Note that stopped after W3).
+    assert all(set(e) == KEYS for e in events if e["name"] not in ("booked", "held"))
 
 
 def test_booked_values_outside_their_closed_type_are_dropped(tmp_path):
@@ -298,6 +299,102 @@ def test_no_trace_folder_lists_no_bookings(tmp_path):
     log.start(tmp_path / "missing" / "trace", MONDAY)
 
     assert log.recent_bookings("test", "b1") == ()
+
+
+# --- a Note that stopped after its task was held (decisions, 16 Dec 2026) --------
+# Seen live on 16 Dec 2026: a Note stopped at W4, so it had no booked event,
+# its task was later back at "New Project", and the next run said nothing.
+
+
+def held_events(tmp_path: Path) -> list[dict]:
+    return [e for e in events_of(tmp_path) if e["name"] == "held"]
+
+
+@pytest.mark.parametrize("stopped_at", ["link", "solved"])  # W4, W5
+def test_a_task_held_by_a_note_that_then_stopped_is_rechecked_by_the_next_run(
+    mysys, capsys, tmp_path, stopped_at
+):
+    mysys({"300002": FakeNote("2600001B", fail_at=stopped_at)})
+    assert book_run() == 1
+    assert [kind for kind, _ in alerts_of(stdout_of(capsys))] == ["PARTIAL_WRITE"]
+
+    fake = mysys({}, states={"tsk_200002": "not_on_hold"})
+    assert book_run() == 0
+
+    assert rechecked(fake) == ["tsk_200002"]
+    assert alerts_of(stdout_of(capsys)) == [
+        (
+            "HOLD_LOST",
+            {
+                "note_id": "300002",
+                "step": "hold_check",
+                "detail": "booked task not on hold",
+            },
+        )
+    ]
+
+
+def test_the_held_event_has_the_booked_event_s_keys_at_w3(mysys, capsys, tmp_path):
+    mysys({"300002": FakeNote("2600001B", fail_at="link")})
+
+    assert book_run() == 1
+
+    stdout_of(capsys)
+    (event,) = held_events(tmp_path)
+    assert set(event) == KEYS | {"pln", "task_id", "internal_no", "site", "client"}
+    assert {k: v for k, v in event.items() if k not in ("run_id", "ts")} == {
+        "note_id": "300002",
+        "step": "W3",
+        "name": "held",
+        "outcome": "pass",
+        "duration_ms": event["duration_ms"],
+        "pln": "pln_10001",
+        "task_id": "tsk_200002",
+        "internal_no": "2600001B",
+        "site": "test",
+        "client": "b1",
+    }
+
+
+@pytest.mark.parametrize("stopped_at", ["new_task", "confirm_hold", "on_hold"])
+def test_a_task_not_read_back_on_hold_is_never_rechecked(
+    mysys, capsys, tmp_path, stopped_at
+):
+    # W2 or W3 stopped: its own ALERT says the task isn't held yet.
+    mysys({"300002": FakeNote("2600001B", fail_at=stopped_at)})
+    assert book_run() == 1
+    assert held_events(tmp_path) == []
+    stdout_of(capsys)
+
+    fake = mysys({})
+    assert book_run() == 0
+
+    assert rechecked(fake) == []
+
+
+def test_a_finished_booking_is_rechecked_once(mysys, capsys, tmp_path):
+    # It has both events, held (W3) and booked (W5).
+    mysys({"300002": FakeNote("2600001B")})
+    assert book_run() == 0
+    stdout_of(capsys)
+
+    fake = mysys({})
+    assert book_run() == 0
+
+    assert rechecked(fake) == ["tsk_200002"]
+    assert "INFO  hold re-check: 1 checked, 0 not on hold" in stdout_of(capsys)
+
+
+def test_a_held_event_that_can_t_be_written_never_stops_the_booking(mysys, env, capsys):
+    def full_disk(*args, **kwargs):
+        raise OSError("no space left")
+
+    env.setattr(run.RunLog, "held", full_disk)
+    mysys({"300002": FakeNote("2600001B")})
+
+    assert book_run() == 0
+
+    assert summary_of(stdout_of(capsys))["booked"] == 1
 
 
 # --- each client re-checks only its own bookings (task 9.5) ---------------------
