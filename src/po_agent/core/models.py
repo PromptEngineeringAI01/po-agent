@@ -296,7 +296,8 @@ class ProjectRule(Protocol):
 
     @property
     def reads_task_pos(self) -> bool:
-        """Step 10's lookup also fills `MySysLookup.task_pos`."""
+        """Step 10's lookup also fills `MySysLookup.task_pos`, and W1's
+        reopen reads the same tasks' PO Numbers again."""
         ...
 
     def match(
