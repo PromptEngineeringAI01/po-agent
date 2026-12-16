@@ -147,7 +147,7 @@ def book(
             state=state,
             log=log,
         )
-    solve_note(proceed.note_id, proceed.pln, guard, page, login, controls, agent, log)
+    _solve_note(proceed.note_id, proceed, guard, page, login, controls, agent, log)
     _note_b(proceed, guard, page, login, controls, agent, log)
     return tuple(state.variations)
 
@@ -727,6 +727,21 @@ def solve_note(
         _stop(page, error, note_id, step, submitted=submitted)
 
 
+def _solve_note(
+    note_id: str,
+    proceed: JobProceed,
+    guard: ActionGuard,
+    page: Page,
+    login: tuple[str, str, str],
+    controls: Controls,
+    agent: str,
+    log: RunLog,
+    step: str = "V4",
+) -> None:
+    """`solve_note` on one of the job's own two Notes, to its project."""
+    solve_note(note_id, proceed.pln, guard, page, login, controls, agent, log, step)
+
+
 def _note_b(
     proceed: JobProceed,
     guard: ActionGuard,
@@ -746,8 +761,7 @@ def _note_b(
     because it's site report")."""
     note_id = proceed.request_note_id
     if proceed.solve_request_note:
-        pln = proceed.pln
-        solve_note(note_id, pln, guard, page, login, controls, agent, log, "V5")
+        _solve_note(note_id, proceed, guard, page, login, controls, agent, log, "V5")
         return
     to = proceed.request_assignee
     try:
