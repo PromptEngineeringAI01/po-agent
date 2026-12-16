@@ -1459,9 +1459,12 @@ def test_send_email_still_ticked_at_w4_or_w5_is_logged_before_the_stop(
         run_book(served, guard, proceed_for_p1(), stop_after="W5", log=log)
 
     assert email_events(tmp_path) == expected
-    # The ALERT's detail is unchanged: the booker retypes the error.
-    unchanged = PartialWrite("Note not linked and solved", note_id=NOTE_ID, step=step)
-    assert str(caught.value) == str(unchanged)
+    # The booker retypes the error; its cause is the reason (decisions, 16
+    # Dec 2026, an alert after Submit names its cause).
+    assert str(caught.value) == (
+        f"Note not linked and solved (step={step}, note_id={NOTE_ID}, "
+        "reason=SEND_EMAIL_NOTIFICATION_STILL_TICKED)"
+    )
     assert actions(guard)[-1] == last
     assert served[0].is_closed()
 

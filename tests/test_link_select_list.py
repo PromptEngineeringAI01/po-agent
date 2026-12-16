@@ -267,3 +267,53 @@ def a3(monkeypatch, short_waits, page, guard, tmp_path):
 def test_agent_3_links_a_new_project_from_the_search_s_list(a3, guard, step):
     assert a3(step, SEARCHED) == "search"
     assert selects(guard) == ["done"]
+
+
+# --- the alert names what failed (decisions, 16 Dec 2026) --------------------------------
+
+# The list is drawn again as the pointer moves onto it for the click, so the
+# click meets a cell that is gone: it raises and presses nothing.
+GONE_BY_THE_CLICK = """list('search', [PLN]);
+  document.addEventListener('mousemove', (moved) => { if (moved.target.closest('#results tr')) list('search', [PLN]); }, true);"""
+
+
+def test_the_w4_alert_names_the_click_that_failed(w4, guard):
+    with pytest.raises(PartialWrite) as caught:
+        w4(GONE_BY_THE_CLICK)
+
+    assert selects(guard) == ["failed"]
+    assert str(caught.value) == (
+        "Note not linked and solved (action=link_select_project, step=W4, "
+        f"note_id={b1.NOTE_ID}, reason=GUARD_ACTION_FAILED)"
+    )
+
+
+@pytest.mark.parametrize("step", ["V4", "V5"])
+def test_agent_3_s_alert_names_the_click_that_failed(a3, guard, step):
+    with pytest.raises(PartialWrite) as caught:
+        a3(step, GONE_BY_THE_CLICK)
+
+    assert selects(guard) == ["failed"]
+    note_id = b1.NOTE_ID if step == "V4" else NOTE_ID
+    assert str(caught.value) == (
+        "Variation job not finished (action=link_select_project, "
+        f"step={step}, note_id={note_id}, reason=GUARD_ACTION_FAILED)"
+    )
+
+
+@pytest.mark.parametrize("client", ["w4", "a3"])
+def test_an_error_from_elsewhere_is_named_by_its_type_only(
+    request, monkeypatch, client
+):
+    # Its message can quote the page.
+    def fail(*args: object, **kwargs: object) -> None:
+        raise RuntimeError("1 Sample Close Sampleville")
+
+    run = request.getfixturevalue(client)
+    monkeypatch.setattr(booking, "link_project", fail)
+
+    with pytest.raises(PartialWrite) as caught:
+        run(SEARCHED) if client == "w4" else run("V4", SEARCHED)
+
+    assert caught.value.reason == "RuntimeError"
+    assert "Sample" not in str(caught.value)
