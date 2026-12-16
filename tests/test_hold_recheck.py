@@ -549,7 +549,8 @@ def test_a_failed_second_hold_is_alerted_and_the_run_writes_nothing_more(
         "300009",
         "hold_check",
     )
-    assert second[1]["reason"] == "HOLD_TASK_DID_NOT_CLOSE"  # its cause
+    # Its cause, in the detail (SPEC.md -> Output, Run mode).
+    assert "reason=HOLD_TASK_DID_NOT_CLOSE" in second[1]["detail"]
     assert rechecked(fake) == ["tsk_200009"]  # not the next one
     assert "open_note_pool" not in fake.calls  # and no Note
     assert summary_of(lines)["partial"] == 0  # no Note is with the agent
