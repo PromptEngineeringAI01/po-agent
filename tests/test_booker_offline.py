@@ -1120,6 +1120,22 @@ def test_b1_skips_any_live_task_and_never_opens_it(older_po, serve, guard):
     ) == Skip(reason=SkipReason.DUPLICATE_TASK)
 
 
+@pytest.mark.parametrize("older_po", ["2600001B/048", OTHER_PO])
+def test_b1_s_w1_stops_on_a_live_task_and_never_opens_it(
+    older_po, serve, guard, search
+):
+    # Cancelled at step 10 and live again by W1, whatever its PO.
+    served = serve(
+        tasks=[(CANCELLED[0], "New Project")], older_pos={CANCELLED[0]: older_po}
+    )
+
+    with pytest.raises(WriteNotStarted):
+        run_book(served, guard, proceed_for_p1())
+
+    assert actions(guard) == REOPEN
+    assert served[0].locator("body").get_attribute("data-opened") is None
+
+
 def test_a_task_live_at_w1_but_not_read_at_the_peek_is_write_not_started(
     serve, guard, search
 ):
