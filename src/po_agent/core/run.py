@@ -535,7 +535,7 @@ def _note_loop(
                 step=getattr(error, "step", None),
                 ok=False,
                 type=type(error).__name__,
-                reason=getattr(error, "reason", None),
+                reason=error.reason if isinstance(error, PoAgentError) else None,
             )
         except OSError:
             pass  # the ALERT and RUN_SUMMARY still go out

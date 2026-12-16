@@ -330,7 +330,10 @@ def _settled_cell(picker: Locator, pln: str, old: ElementHandle | None) -> Locat
     Enter until the search's result replaces it, so a new project is on both
     (issues 289, 345 and 346): a cell of the old list is gone by the click. A
     list that never gets there goes on to the guard as it is. Reads only."""
-    cell = _pln_cell(picker, pln)
+    # Shown on any list yet; exactly once is checked on the settled one.
+    cell = picker.get_by_role("cell", name=pln, exact=True)
+    if not _shows(cell.first, wait.LINK_TIMEOUT_MS):
+        raise UnexpectedScreen("project not listed in Choose Project")
     plns = _plns_listed(picker)
     held: ElementHandle | None = None
     reads = 0
