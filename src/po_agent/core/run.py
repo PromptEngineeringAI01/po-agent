@@ -97,6 +97,7 @@ from po_agent.core.errors import (
     PoAgentError,
     UnexpectedScreen,
     WriteNotStarted,
+    cause,
     identifier,
 )
 from po_agent.core.models import (
@@ -140,6 +141,7 @@ HOLD_AGAIN_DETAIL: dict[hold_again.Outcome, str] = {
     "log_not_read": "not held again: its Log not read in full",
     "not_silent": "not held again: its Log shows more than our own hold",
     "other_status": "not held again: its Status is not New Project",
+    "not_read": "not held again: its project not read",
 }
 # Agent 3's V3 (Joey, 14 Dec 2026): a fixed detail per target task, never
 # page text; the owner names are not printed.
@@ -629,12 +631,22 @@ def _try_again(
         became = HOLD_AGAIN_DETAIL[outcome]
     except controls.KillSwitch as stop:
         became, error = "not held again: kill switch on", stop
-    except (GuardRefusal, ConfigError) as stop:
+    except ConfigError as stop:
+        became = "not held again: kill switch not read"
+        stop.note_id, stop.step = booked.note_id, "hold_check"
+        error = stop
+    except GuardRefusal as stop:
         stop.note_id, stop.step = booked.note_id, "hold_check"
         error = stop
     except Exception as caught:  # noqa: BLE001 - raised after the ALERT
+        ours = caught if isinstance(caught, PoAgentError) else PoAgentError("")
         error = UnexpectedScreen(
-            "lost hold not made again", note_id=booked.note_id, step="hold_check"
+            "lost hold not made again",
+            note_id=booked.note_id,
+            step="hold_check",
+            action=ours.action,
+            field=ours.field,
+            reason=cause(caught),
         )
         error.__cause__ = caught
     except BaseException as stop:  # noqa: BLE001 - Ctrl+C: after the ALERT too
