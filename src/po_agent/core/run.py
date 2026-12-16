@@ -57,14 +57,15 @@ before the stale-Note read and before any Note, both modes re-read the
 tasks the safe trace says were booked on this site today and on the
 previous working day, newest first, at most HOLD_RECHECK_CAP, read only. A
 task no longer held, or not found, prints ALERT HOLD_LOST with the booking's Note ID and
-the run goes on; Cancelled is not an alert. Each booking writes its trace
-event after W5 for the next runs. No trace, no bookings: nothing is read
+the run goes on; Cancelled is not an alert. Each booking writes a trace
+event after W3 (held) and after W5 (booked) for the next runs, so a Note
+that stopped at W4 or W5 is re-checked too. No trace, no bookings: nothing is read
 or printed.
 """
 
 import argparse
 import shutil
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from contextlib import AbstractContextManager
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -844,6 +845,22 @@ def _book_note(
     the NOTE line "booked". From the Submit click on, the booker's own
     error is kept (`progress.submitted`): the Note is never returned."""
     note_id = note.note_id
+
+    def record(write: Callable[..., None], task_no: str) -> None:
+        """The trace's held or booked event, for the next runs' hold
+        re-check. One that can't be written never stops the booking."""
+        try:
+            write(
+                note_id=note_id,
+                pln=proceed.pln,
+                task_id=task_no,
+                internal_no=note.internal_no,
+                site=config.site,
+                client=client_name(profile),
+            )
+        except OSError:
+            pass
+
     try:
         task_no = _book(
             guard,
@@ -856,25 +873,14 @@ def _book_note(
             note_id=note_id,
             log=log,
             profile=profile,
+            on_held=lambda held: record(log.held, held),
         )
     except BaseException as error:
         if _submitted(error):
             progress.submitted = error
         raise
     progress.held = {}  # booked: linked and Solved, never returned
-    try:
-        # Flushes W5's guard actions, then the trace's booked event for the
-        # next runs' hold re-check.
-        log.booked(
-            note_id=note_id,
-            pln=proceed.pln,
-            task_id=task_no,
-            internal_no=note.internal_no,
-            site=config.site,
-            client=client_name(profile),
-        )
-    except OSError:
-        pass  # the NOTE line still goes out
+    record(log.booked, task_no)  # flushes W5's guard actions first
     return output.Note(
         note_id=note_id,
         outcome="booked",
@@ -896,6 +902,7 @@ def _book(
     note_id: str,
     log: RunLog | None = None,
     profile: ClientProfile | None = None,
+    on_held: Callable[[str], None] | None = None,
 ) -> str:
     """W1-W5 for this browser context: the assignee check holds its page.
     `note_id` is the Note the run holds: a decision for another Note is
@@ -917,6 +924,7 @@ def _book(
         document_type=client.document_type(),
         stop_after="W5",
         log=log,
+        on_held=on_held,
     )
     if task_no is None:  # stop_after W5 always returns it
         raise PartialWrite("no task number after W5", note_id=note_id, step="W5")

@@ -66,6 +66,16 @@ Source of truth for decisions behind `docs/intent.md`, `SPEC.md` (MVP) and `docs
 
 After `tasks/plan.md` is approved (the freeze point), add a dated entry here for every change to what the agent does in MySys or prints in its run output, and for anything that loosens a safety control, in the same commit as the `SPEC.md` changes (`tasks/plan.md` only when a task's plan changes; 5 Nov 2026). Tightening a dev-tooling rule needs only a clear commit message (24 Oct 2026, below).
 
+## 16 Dec 2026 - Hold re-check after W3: a Note that stopped at W4 or W5 is re-checked too (advisor task, issue 346; changes what the agent reads, traces and alerts on; one safe side for Joey to confirm; loosens nothing)
+
+- **Seen live (issue 346):** B1 stopped at W4, so W3 had read the new task back On Hold. About an hour and a half later the task was at "New Project" with the Hold button, as on 11 Nov 2026. The next run (issue 348) printed no `HOLD_LOST`: only a booking that had passed W5 left the trace event the hold re-check reads.
+- **Not proven:** what released the hold. The agent has no path that releases one. W3 reads the project window it already has open, not a fresh page, so a hold MySys showed but did not keep can't be ruled out either. This entry does not fix that cause; it makes the loss visible.
+- **Change:** once W3 has read the task back On Hold, one `held` trace event (step `W3`) with the `booked` event's keys. The hold re-check reads both, each task once. So the next run alerts `HOLD_LOST` for such a task even while its Note is still with the agent, and goes on checking it that day and the next working day after a person finishes the Note by hand. Same alert, detail, cap (10) and reads; B1 and Summit alike. A stop at W2 or W3 writes no `held` event: its own ALERT already says the task isn't held.
+- **Safe side, Joey to confirm:** the agent only reads and alerts. It never holds a task again by itself.
+- **Rollback:** a commit from before this one drops a `held` line as unknown and re-checks `booked` ones as before.
+- **Test changed (CLAUDE.md Must never #8):** `test_a_booking_writes_a_booked_event_with_its_pln_task_and_internal_no` allowed the extra keys on the `booked` event only; now on `held` too. `test_a_note_stopped_after_submit_is_never_booked_again` fakes the hold re-check's MySys read, which its second run now makes; what it expects is unchanged.
+- **Carried in:** `SPEC.md` (Assumption 5, Output, Safe trace, Hold re-check, Client 2's table), `docs/ops-runbook.md` (`HOLD_LOST`).
+
 ## 16 Dec 2026 - An alert after Submit names its cause (advisor task, issue 345; changes what the agent prints and traces; loosens nothing)
 
 - **Why:** the W4 alert of issue 345 read only "Note not linked and solved", and the trace only `PartialWrite`. The booker had dropped the error underneath, so nobody could tell a failed click from a missing window or a ticked box.

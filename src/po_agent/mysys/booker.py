@@ -53,6 +53,7 @@ PartialWrite, except AccuracyBreach and GuardRefusal, which keep their type.
 Pending, Discard, Change Project and Unlink are never targeted.
 """
 
+from collections.abc import Callable
 from typing import NoReturn
 
 from playwright.sync_api import Locator, Page
@@ -89,11 +90,14 @@ def book(
     document_type: str,
     stop_after: str,
     log: RunLog | None = None,
+    on_held: Callable[[str], None] | None = None,
 ) -> str | None:
     """Books the Note `note_id` (the one the run loop holds) as `proceed`
     decided, up to and including `stop_after`. Returns the new task number
     once W2 has run. With `log`, W4's and W5's Send Email read-backs are
-    `email_notification_unticked` events (5.2). `project_rule` is the
+    `email_notification_unticked` events (5.2). `on_held` is called with the
+    task number once W3 has read it back On Hold; it must not raise.
+    `project_rule` is the
     client's project match rule for W1's reopen; `document_type` is W2's
     expected Type in the project's Documents tab (from the profile). The
     Creator and the expected Documents file name come from the Proceed."""
@@ -113,6 +117,8 @@ def book(
         return task_no
     _w3(proceed, guard, page, controls, task_no)
     _flush(log, note_id, "W3")
+    if on_held is not None:
+        on_held(task_no)
     if stop_after == "W3":
         return task_no
     window = _w4(proceed, guard, page, login, controls, log)

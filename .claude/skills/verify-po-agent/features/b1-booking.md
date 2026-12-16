@@ -7,7 +7,7 @@
 - Decide: take the Note, two code readers (pdfplumber, pypdf) must agree on the PO PDF, the project is found by internal number (`/048`, company B1 Homes), its address matches the PDF's, no Compaction Test task for it yet.
 - Book (W1-W5): Compaction Test task on the project with the PO PDF in Documents, On Hold, Note linked to the project and Solved; every write read back.
 - Skip: return the Note to the pool by Assign (never Unassign), with its reason.
-- Hold re-check: at run start, recent bookings' tasks are read again; a lost hold alerts `HOLD_LOST`.
+- Hold re-check: at run start, the tasks recently put On Hold are read again (a Note that stopped at W4 or W5 too); a lost hold alerts `HOLD_LOST`.
 
 ## How to get to it (user POV)
 
