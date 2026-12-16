@@ -27,7 +27,7 @@ from test_booking import NOTE_ID, link_page
 from test_summit_take_return import RUN_ID, note_page, window_of
 from test_variation_booker_offline import HOLDER, OWNER, held_note_link_page
 
-from po_agent.core.errors import PartialWrite
+from po_agent.core.errors import PartialWrite, UnexpectedScreen
 from po_agent.core.runlog import RunLog
 from po_agent.mysys import booker, booking, driver, variation, wait
 from po_agent.mysys.guard import ActionGuard
@@ -60,11 +60,13 @@ document.addEventListener('keydown', (event) => {
 </script>"""
 
 
-def listing(html: str, searched: str, pln: str = PLN) -> str:
-    """The fake page, its newest projects listing `pln` first; `PLN` in
-    `searched` is the pln."""
+def listing(
+    html: str, searched: str, pln: str = PLN, newest: list[str] | None = None
+) -> str:
+    """The fake page, its newest projects (`newest`) listing `pln` first;
+    `PLN` in `searched` is the pln."""
     return html + LISTS % {
-        "newest": [pln, "pln_10009", "pln_10002"],
+        "newest": newest or [pln, "pln_10009", "pln_10002"],
         "searched": searched.replace("PLN", f"'{pln}'"),
     }
 
@@ -148,6 +150,36 @@ def test_a_longer_pln_the_search_also_finds_does_not_hold_it_up(page, guard):
 
     assert body_data(page, "chosen") == "search"
     assert selects(guard) == ["done"]
+
+
+@pytest.mark.parametrize(
+    "old", [[PLN], [PLN, "pln_100012"]], ids=["only-the-project", "every-row-matches"]
+)
+def test_an_old_list_that_already_matches_is_still_waited_out(page, guard, old):
+    # Nothing on it tells it from the search's own list, but that it was there
+    # before Enter.
+    searched = "setTimeout(() => list('search', [PLN]), 2500);"
+    window = note_on(page, listing(link_page(), searched, newest=old))
+
+    booking.link_project(guard, page, window, PLN)
+
+    assert body_data(page, "chosen") == "search"
+    assert body_data(page, "picks") == "1"
+    assert selects(guard) == ["done"]
+
+
+def test_a_search_that_finds_nothing_stops_though_the_old_list_had_it(
+    page, guard, monkeypatch
+):
+    shorten_waits(monkeypatch)
+    searched = "setTimeout(() => list('search', []), 600);"
+    window = note_on(page, listing(link_page(), searched))
+
+    with pytest.raises(UnexpectedScreen, match="^project not listed in Choose Project"):
+        booking.link_project(guard, page, window, PLN)
+
+    assert selects(guard) == []
+    assert body_data(page, "picks") == "0"
 
 
 def test_a_list_that_never_narrows_goes_to_the_guard_once_the_wait_is_over(
@@ -301,19 +333,27 @@ def test_agent_3_s_alert_names_the_click_that_failed(a3, guard, step):
     )
 
 
-@pytest.mark.parametrize("client", ["w4", "a3"])
-def test_an_error_from_elsewhere_is_named_by_its_type_only(
-    request, monkeypatch, client
-):
-    # Its message can quote the page.
+@pytest.fixture
+def link_fails(monkeypatch) -> None:
+    """Linking raises an error that isn't ours, whose message quotes a page."""
+
     def fail(*args: object, **kwargs: object) -> None:
         raise RuntimeError("1 Sample Close Sampleville")
 
-    run = request.getfixturevalue(client)
     monkeypatch.setattr(booking, "link_project", fail)
 
+
+def test_w4_names_an_error_from_elsewhere_by_its_type_only(w4, link_fails):
     with pytest.raises(PartialWrite) as caught:
-        run(SEARCHED) if client == "w4" else run("V4", SEARCHED)
+        w4(SEARCHED)
+
+    assert caught.value.reason == "RuntimeError"
+    assert "Sample" not in str(caught.value)
+
+
+def test_agent_3_names_an_error_from_elsewhere_by_its_type_only(a3, link_fails):
+    with pytest.raises(PartialWrite) as caught:
+        a3("V4", SEARCHED)
 
     assert caught.value.reason == "RuntimeError"
     assert "Sample" not in str(caught.value)
