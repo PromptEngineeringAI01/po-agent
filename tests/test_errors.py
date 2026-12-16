@@ -6,6 +6,8 @@ stdout contract's `AlertKind` (core/output.py).
 
 from typing import get_args
 
+import pytest
+
 from po_agent.core.errors import (
     AccuracyBreach,
     ConfigError,
@@ -17,6 +19,7 @@ from po_agent.core.errors import (
     RunLockStuck,
     UnexpectedScreen,
     WriteNotStarted,
+    cause,
 )
 from po_agent.core.output import AlertKind
 
@@ -46,3 +49,34 @@ def test_each_error_class_declares_its_alert_kind():
 def test_every_alert_kind_is_in_the_stdout_contract():
     for cls in [PoAgentError, *_all_subclasses(PoAgentError)]:
         assert cls.alert_kind in get_args(AlertKind), cls.__name__
+
+
+# An alert after Submit names its cause (decisions, 16 Dec 2026): one fixed
+# word, never page text or another library's message.
+
+
+@pytest.mark.parametrize(
+    ("error", "expected"),
+    [
+        # A reason the code gave stands as it is.
+        (UnexpectedScreen("task not found", reason="NO_NEW_TASK"), "NO_NEW_TASK"),
+        # Else the error's own fixed detail, as one word.
+        (
+            UnexpectedScreen("project not listed once in Choose Project"),
+            "PROJECT_NOT_LISTED_ONCE_IN_CHOOSE_PROJECT",
+        ),
+        (PartialWrite("Solved did not read back"), "SOLVED_DID_NOT_READ_BACK"),
+        # Any other error: its type only. Its message can hold page text.
+        (RuntimeError("1 Sample Close Sampleville"), "RuntimeError"),
+        (KeyboardInterrupt(), "KeyboardInterrupt"),
+    ],
+)
+def test_the_cause_of_a_stop_is_one_fixed_word(error, expected):
+    assert cause(error) == expected
+
+
+def test_a_long_detail_still_makes_a_cause_the_alert_can_carry():
+    reason = cause(UnexpectedScreen("a fixed detail that goes on and on " * 4))
+
+    assert reason.startswith("A_FIXED_DETAIL_THAT_GOES_ON_AND_ON_A_FIXED")
+    assert PartialWrite("stopped", reason=reason).reason == reason  # not redacted

@@ -65,6 +65,7 @@ from po_agent.core.errors import (
     PartialWrite,
     PoAgentError,
     WriteNotStarted,
+    cause,
 )
 from po_agent.core.models import Proceed, ProjectRule
 from po_agent.core.runlog import RunLog
@@ -298,7 +299,8 @@ def _stop_after_submit(
     abandoned unselected), then raises the error with its step:
     PartialWrite, except AccuracyBreach and GuardRefusal, which keep their
     type. A PartialWrite that already names the step (before_write's) is
-    raised as it is."""
+    raised as it is. The new PartialWrite names the error's action and its
+    cause (core/errors.py)."""
     _close_context(page)
     if isinstance(error, PartialWrite) and error.step == step:
         raise error
@@ -314,16 +316,14 @@ def _stop_after_submit(
         raise AccuracyBreach(
             "wrong value on read-back", field=error.field, note_id=note_id, step=step
         ) from error
-    if isinstance(error, PoAgentError):
-        raise PartialWrite(
-            "Note not linked and solved",
-            reason=error.reason,
-            field=error.field,
-            note_id=note_id,
-            step=step,
-        ) from error
+    known = error if isinstance(error, PoAgentError) else None
     raise PartialWrite(
-        "Note not linked and solved", note_id=note_id, step=step
+        "Note not linked and solved",
+        action=known.action if known else None,
+        reason=cause(error),
+        field=known.field if known else None,
+        note_id=note_id,
+        step=step,
     ) from error
 
 
