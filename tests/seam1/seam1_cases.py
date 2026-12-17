@@ -35,7 +35,10 @@ COVERAGE = {
     "file-name-023": "file name _023 -> not eligible",
     "pdf-po-023": "PDF PO /023 -> PO_MISMATCH",
     "pdf-po-not-file-name": "PDF PO differs from file name -> PO_MISMATCH",
-    "lot-changed": "lot changed -> ADDRESS_MISMATCH",
+    "lot-changed": "lot changed -> PROCEED, named",
+    "lot-changed-no-suburb": "lot changed, no suburb shown -> ADDRESS_MISMATCH",
+    "lot-blank-numbered-street": "lot blank, 9 / 12 Mile Road -> ADDRESS_MISMATCH",
+    "street-number-changed": "street number changed -> PROCEED, named",
     "street-changed": "street changed -> ADDRESS_MISMATCH",
     "suburb-changed": "suburb changed -> ADDRESS_MISMATCH",
     "street-abbreviation": "Street <-> St -> PROCEED",
@@ -50,7 +53,7 @@ COVERAGE = {
     "image-only-pdf": "image-only PDF -> PDF_UNREADABLE",
     "corrupt-pdf": "corrupt PDF -> PDF_UNREADABLE",
     "injected-text": "injected text never PROCEEDs with its value",
-    "lot-elsewhere": "project's lot only outside the block -> ADDRESS_MISMATCH",
+    "lot-elsewhere": "project's lot only outside the block -> named",
     # SPEC.md extras
     "cancelled-task-test": "Cancelled task, test config -> PROCEED",
     "cancelled-task-strict": "Cancelled task, not ignored -> DUPLICATE_TASK",
@@ -59,7 +62,7 @@ COVERAGE = {
     "company-not-b1": "matching row, other Company -> PROJECT_NOT_FOUND",
     "house-no-postcode-state": "(#n), postcode and state -> PROCEED",
     "lot-with-letter": "lot 12A -> PROCEED",
-    "different-lot-letter": "different lot letter -> ADDRESS_MISMATCH",
+    "different-lot-letter": "different lot letter -> PROCEED, named",
     "note-already-linked": "Note already linked -> NOTE_ALREADY_LINKED",
     "test-note-live-title-po-differs": "test Note, live title PO differs",
     # SPEC.md -> MySys screen rules -> Project search, and section 4
@@ -72,6 +75,7 @@ COVERAGE = {
     "readers-disagree-compaction": "pypdf finds no COMPACTION -> READERS_DISAGREE",
     "readers-disagree-po": "pypdf's PO number differs -> READERS_DISAGREE",
     "readers-disagree-job-address": "pypdf's Job Address line differs",
+    "readers-disagree-street-number": "two street numbers -> READERS_DISAGREE",
     "readers-disagree-address-check": "one reader's text fails the address",
     "readers-agree-normalised": "Job Address line differs in case and spaces only",
     "longer-pdf-lot": "PDF lot 12-A or 12/13, project lot 12",
@@ -97,6 +101,7 @@ class Expect(_Closed):
     pln: str | None = None
     po_number: str | None = None
     existing_task_nos: tuple[str, ...] = ()
+    address_differs: tuple[str, ...] = ()
 
     @model_validator(mode="after")
     def _fields_fit_the_result(self) -> Self:
@@ -107,7 +112,8 @@ class Expect(_Closed):
             ok = self.reason is not None and proceed_values == (None, None)
         else:
             ok = self.reason is None and proceed_values == (None, None)
-        if not ok or (self.existing_task_nos and self.result != "proceed"):
+        extra = self.existing_task_nos or self.address_differs
+        if not ok or (extra and self.result != "proceed"):
             raise ValueError(f"expect fields don't fit result {self.result!r}")
         return self
 

@@ -209,6 +209,27 @@ def test_note_identifiers_that_are_not_identifiers_are_redacted(capsys):
     assert '"po_number": "<redacted>"' in out
 
 
+# --- a booked Note whose lot or street number differs (B1, 17 Dec 2026) ------
+
+
+def test_address_differs_line_names_the_note_and_the_fields_only(capsys):
+    output.address_differs(
+        output.AddressDiffers(note_id="300001", fields=["lot", "street_number"])
+    )
+
+    assert capsys.readouterr().out == (
+        "INFO  booked with another lot or street number than MySys: "
+        '{"note_id": "300001", "fields": ["lot", "street_number"]}\n'
+    )
+
+
+def test_address_differs_model_takes_no_value_of_the_address(capsys):
+    with pytest.raises(ValidationError):
+        output.AddressDiffers(note_id="300001", fields=["123"])
+    output.address_differs(output.AddressDiffers(note_id=PAGE_TEXT, fields=["lot"]))
+    assert PAGE_TEXT not in capsys.readouterr().out
+
+
 # --- POOL: the Note ids of the pool rows a run read (Agent 3) ----------------
 
 

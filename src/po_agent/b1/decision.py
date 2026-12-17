@@ -14,6 +14,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from po_agent.b1 import reader_rules as rules
 from po_agent.b1 import readers
+from po_agent.b1.address import address_differences
 from po_agent.b1.models import B1Proceed, DeterministicReading
 from po_agent.core.models import (
     CompactionTask,
@@ -260,7 +261,8 @@ def decide(
     texts holds both readers' text layers (readers.read). lookup is the
     project read in MySys (step 8): called once, and only when steps 2a-4
     and the second reader pass. The address check runs on both texts
-    (readers.check_address).
+    (readers.check_address); another lot or street number passes it and goes
+    into the Proceed by name (decisions, 17 Dec 2026).
     """
     checked = check_note_and_pdf(note, internal_no, texts.plumber)
     if isinstance(checked, Skip):
@@ -288,4 +290,5 @@ def decide(
         pdf_bytes=texts.data,
         existing_task_nos=task_nos,
         creator=CREATOR,
+        address_differs=address_differences(texts.plumber, found.address),
     )

@@ -8,6 +8,7 @@ Strategy). Fake values only.
 
 import pytest
 
+from po_agent.b1 import address
 from po_agent.b1.address import (
     ProjectAddress,
     job_address_block,
@@ -340,7 +341,7 @@ def test_a_pdf_lot_that_is_not_one_word_is_unverifiable(pdf_lot: str) -> None:
 @pytest.mark.parametrize(
     ("pdf_old", "pdf_new"),
     [
-        ("Lot 123", "Lot 124"),
+        ("Sample Lane Sampleville WA", "Other Lane Sampleville WA"),
         ("Sample Lane Sampleville WA", "Sample Road Sampleville WA"),
         ("Sample Lane Sampleville WA", "Sample Lane Exampleton WA"),
     ],
@@ -352,18 +353,20 @@ def test_a_block_value_that_differs_from_the_project_is_a_mismatch(
     assert verify_address(text, PROJECT) is SkipReason.ADDRESS_MISMATCH
 
 
-def test_a_different_lot_letter_is_a_mismatch() -> None:
+def test_a_different_lot_letter_passes_and_is_named() -> None:
     text = PDF_TEXT.replace("Lot 123", "Lot 12B")
     project = "Lot 12A (#7) Sample Lane Sampleville 6001 WA"
-    assert verify_address(text, project) is SkipReason.ADDRESS_MISMATCH
+    assert verify_address(text, project) is None
+    assert address.address_differences(text, project) == ("lot",)
 
 
 @pytest.mark.parametrize("lot", ["1", "2", "12"])
 def test_the_lot_is_the_whole_word_after_lot_in_the_block(lot: str) -> None:
     # "Unit 1, 2 Supplier Road" is in the block, and 12 starts 123: neither
-    # is the block's lot.
+    # is the block's lot, so each is a lot that differs.
     project = f"Lot {lot} Sample Lane Sampleville"
-    assert verify_address(PDF_TEXT, project) is SkipReason.ADDRESS_MISMATCH
+    assert verify_address(PDF_TEXT, project) is None
+    assert address.address_differences(PDF_TEXT, project) == ("lot",)
 
 
 def test_the_lot_with_a_word_after_it_on_one_line_is_a_mismatch() -> None:
@@ -371,11 +374,13 @@ def test_the_lot_with_a_word_after_it_on_one_line_is_a_mismatch() -> None:
     assert verify_address(text, LOT_12) is SkipReason.ADDRESS_MISMATCH
 
 
-def test_a_lot_found_elsewhere_that_matches_the_project_is_a_mismatch() -> None:
-    # Concern C15: the project's lot is in the PDF, but not in the block.
+def test_a_lot_found_elsewhere_is_not_the_blocks_lot() -> None:
+    # Concern C15: the project's lot is in the PDF, but not in the block: it
+    # passes as a lot that differs, never as the same lot.
     text = PDF_TEXT.replace("test 1 each", "test as for Lot 77 1 each")
     project = "Lot 77 (#45) Sample Lane Sampleville 6000 WA"
-    assert verify_address(text, project) is SkipReason.ADDRESS_MISMATCH
+    assert verify_address(text, project) is None
+    assert address.address_differences(text, project) == ("lot",)
 
 
 def test_the_supplier_street_and_suburb_are_a_mismatch() -> None:
@@ -619,19 +624,9 @@ Total $11.00"""
     [
         (HOUSE_PDF_TEXT, HOUSE_PROJECT, False, None),
         (HOUSE_PYPDF_TEXT, HOUSE_PROJECT, True, None),
-        # The house number must be the project's.
-        (
-            HOUSE_PDF_TEXT.replace("(45)", "(46)"),
-            HOUSE_PROJECT,
-            False,
-            SkipReason.ADDRESS_MISMATCH,
-        ),
-        (
-            HOUSE_PYPDF_TEXT.replace("(45)", "(46)"),
-            HOUSE_PROJECT,
-            True,
-            SkipReason.ADDRESS_MISMATCH,
-        ),
+        # Another house number passes (Joey, 17 Dec 2026).
+        (HOUSE_PDF_TEXT.replace("(45)", "(46)"), HOUSE_PROJECT, False, None),
+        (HOUSE_PYPDF_TEXT.replace("(45)", "(46)"), HOUSE_PROJECT, True, None),
         # A project with no house number never matches a house-number line.
         (
             HOUSE_PDF_TEXT,
@@ -702,3 +697,163 @@ def test_the_line_after_the_address_is_not_read_without_a_house_line() -> None:
     # there must not change the normal layout's result (review, 11 Nov 2026).
     text = PYPDF_TEXT.replace("Supervisor:", "Supervisor: Zoë Example")
     assert verify_address(text, PROJECT, exact_line_under=True) is None
+
+
+# 6. Another lot or street number passes and is named (Joey, 17 Dec 2026:
+#    "as long as the street name and suburb is the same, also the Client
+#    Internal No is the same, we can book it"; decisions, 17 Dec 2026, B1
+#    books a different lot or street number). Only a number: digits and one
+#    optional letter on both sides.
+
+BOTH_READERS = pytest.mark.parametrize(
+    ("pdf_text", "exact"),
+    [(HOUSE_PDF_TEXT, False), (HOUSE_PYPDF_TEXT, True)],
+    ids=["pdfplumber", "pypdf"],
+)
+
+
+@BOTH_READERS
+@pytest.mark.parametrize(
+    ("project", "differs"),
+    [
+        (HOUSE_PROJECT, ()),
+        ("Lot 124 (#45) Sample Lane Sampleville 6000 WA", ("lot",)),
+        ("Lot 123 (#46) Sample Lane Sampleville 6000 WA", ("street_number",)),
+        ("Lot 123 (#45a) Sample Lane Sampleville", ("street_number",)),
+        ("Lot 124 (#46) Sample Lane Sampleville", ("lot", "street_number")),
+    ],
+    ids=["same", "lot", "street-number", "street-number-letter", "both"],
+)
+def test_a_different_lot_or_street_number_passes_and_is_named(
+    pdf_text: str, exact: bool, project: str, differs: tuple[str, ...]
+) -> None:
+    assert verify_address(pdf_text, project, exact_line_under=exact) is None
+    assert address.address_differences(pdf_text, project) == differs
+
+
+def test_a_pdf_without_a_street_number_names_none() -> None:
+    # As before: most B1 POs show no street number, and that is no difference.
+    assert address.address_differences(PDF_TEXT, PROJECT) == ()
+
+
+@BOTH_READERS
+@pytest.mark.parametrize(
+    "project",
+    [
+        "Lot 124 (#46) Other Lane Sampleville 6000 WA",  # another street
+        "Lot 124 (#46) Sample Road Sampleville 6000 WA",  # another type
+        "Lot 124 (#46) Sample Lane Exampleton 6000 WA",  # another suburb
+        "Lot 124 Sample Lane Sampleville 6000 WA",  # no street number
+        "Lot 124 (#) Sample Lane Sampleville 6000 WA",  # an empty one
+        "Lot 123 (#45-47) Sample Lane Sampleville 6000 WA",  # not one number
+    ],
+)
+def test_another_number_never_excuses_the_rest_of_the_address(
+    pdf_text: str, exact: bool, project: str
+) -> None:
+    result = verify_address(pdf_text, project, exact_line_under=exact)
+    assert result is SkipReason.ADDRESS_MISMATCH
+
+
+@pytest.mark.parametrize(
+    ("pdf_lot", "project"),
+    [
+        # The lot is missing and a street's first word sits in its place:
+        # two different streets would differ only there.
+        ("Lot Upper", "Lot Lower Sample Lane Sampleville"),
+        ("Lot 1st", "Lot 2nd Sample Lane Sampleville"),
+        ("Lot 123", "Lot Upper Sample Lane Sampleville"),
+        ("Lot Upper", "Lot 123 Sample Lane Sampleville"),
+    ],
+)
+def test_a_word_in_the_lots_place_is_not_a_different_lot(
+    pdf_lot: str, project: str
+) -> None:
+    for text in (PDF_TEXT, f"Job Address: {pdf_lot} Sample Lane Sampleville WA"):
+        changed = text.replace("Lot 123", pdf_lot)
+        assert verify_address(changed, project) is SkipReason.ADDRESS_MISMATCH
+
+
+@pytest.mark.parametrize(
+    ("pdf_text", "project"),
+    [
+        (PDF_TEXT, "Sample Lane Sampleville 6000 WA"),
+        (PDF_TEXT.replace("Job Address: Lot 123", "Job Address:"), PROJECT),
+    ],
+    ids=["project", "pdf"],
+)
+def test_a_lot_missing_on_one_side_is_unverifiable(pdf_text: str, project: str) -> None:
+    assert verify_address(pdf_text, project) is SkipReason.ADDRESS_UNVERIFIABLE
+
+
+# 7. A number may differ only where the suburb is shown and the lot is surely
+#    a lot (advisor's verify of PR 351, 17 Dec 2026). Otherwise the skip stays
+#    as it was before. Equal numbers: nothing changes, so the same address
+#    without these passes as it always did.
+
+
+@pytest.mark.parametrize(
+    "rest",
+    [
+        "Sample Lane",  # no suburb
+        "Sample Lane North",  # a street's direction, still no suburb
+        "Sample Grove Road",  # two street types, no suburb
+        "Broadway Sampleville",  # no street type: a suburb can't be told
+        "Lane Sampleville",  # no street name
+    ],
+)
+@BOTH_READERS
+def test_a_number_that_differs_needs_a_suburb_on_the_address(
+    pdf_text: str, exact: bool, rest: str
+) -> None:
+    text = pdf_text.replace("Sample Lane Sampleville", rest)
+    assert rest in text
+
+    def verdict(project: str) -> SkipReason | None:
+        return verify_address(text, project, exact_line_under=exact)
+
+    assert verdict(f"Lot 123 (#45) {rest} 6000 WA") is None  # equal: as before
+    assert verdict(f"Lot 124 (#45) {rest} 6000 WA") is SkipReason.ADDRESS_MISMATCH
+    assert verdict(f"Lot 123 (#46) {rest} 6000 WA") is SkipReason.ADDRESS_MISMATCH
+
+
+@pytest.mark.parametrize(
+    "rest",
+    [
+        "Sample Lane North Sampleville",
+        "Sample Way Sampleville Heights",
+        "The Esplanade Sampleville",
+        "Upper Sample Pde Two Samples",
+    ],
+)
+@BOTH_READERS
+def test_a_suburb_after_the_street_type_lets_a_number_differ(
+    pdf_text: str, exact: bool, rest: str
+) -> None:
+    text = pdf_text.replace("Sample Lane Sampleville", rest)
+    project = f"Lot 124 (#46) {rest} 6000 WA"
+    assert verify_address(text, project, exact_line_under=exact) is None
+
+
+@pytest.mark.parametrize("exact", [False, True], ids=["pdfplumber", "pypdf"])
+def test_a_street_name_starting_with_a_number_is_not_a_different_lot(
+    exact: bool,
+) -> None:
+    # The lot is blank on both sides: 9 Mile Road and 12 Mile Road are two
+    # streets. On one line nothing tells them from lots 9 and 12 of Mile Road.
+    text = "Job Address: Lot 9 Mile Road Sampleville WA"
+    other = verify_address(
+        text, "Lot 12 Mile Road Sampleville 6000 WA", exact_line_under=exact
+    )
+    assert other is SkipReason.ADDRESS_MISMATCH
+    same = verify_address(
+        text, "Lot 9 Mile Road Sampleville 6000 WA", exact_line_under=exact
+    )
+    assert same is None  # equal: as before
+
+
+def test_a_blank_lot_above_the_street_is_unverifiable() -> None:
+    text = PDF_TEXT.replace("Job Address: Lot 123", "Job Address: Lot")
+    text = text.replace("Sample Lane Sampleville", "9 Mile Road Sampleville")
+    project = "Lot 12 Mile Road Sampleville 6000 WA"
+    assert verify_address(text, project) is SkipReason.ADDRESS_UNVERIFIABLE

@@ -41,7 +41,7 @@ If it can't complete a PO safely, it sends the note back to the pool for a perso
 ## Constraints
 
 - **Access:** browser/UI only. There is no official MySys API.
-- **Address check:** the PO PDF and the project must match on lot number, street and suburb. Formatting, letter case, St/Street and a missing postcode or state don't count as differences. Any difference → skip.
+- **Address check:** the PO PDF and the project must match on lot number, street and suburb. Formatting, letter case, St/Street and a missing postcode or state don't count as differences. Any difference → skip (since 17 Dec 2026 another lot or street number is booked and named in the run output: `docs/decisions.md`).
   - **How it's checked:** Claude extracts lot, street and suburb. The deterministic code then **verifies** each one: it must appear in the PDF text and match the MySys project after normalisation. The deterministic side does not extract the address independently.
 - **Duplicates:** skip if the project already has a Compaction Test task with the same PO number. Exception: the agent's own half-finished booking, which it completes on the next run (approved safeguard).
 - **What a skip does:** the agent assigns the note back to the pool. There is no separate exception report.

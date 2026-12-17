@@ -441,6 +441,10 @@ The username works the same way with `mysys_live_username`. For the test site, u
 - **Do:** as `poagent`, `ps aux | grep po-agent` finds the holder (its pid is in `~/po-agent/state/run-<site>.lock` for B1, `~/po-agent/state/run-live-summit.lock` for Summit, `~/po-agent/state/run-live-summit_variation.lock` for Agent 3; each client has its own lock, so one client's run never holds another's). If it is a manual run Joey left open, end it; the lock frees itself. Don't delete the lock file.
 - **Told:** Joey (automatic).
 
+### B1 line that is not an alert
+
+- **`INFO  booked with another lot or street number than MySys: {"note_id": "...", "fields": [...]}`**: the Note was booked (its NOTE line is next), but the PO's lot (`lot`) or street number (`street_number`) is not the project's. Open the Note's PO and the project in MySys, compare the two, and correct MySys or ask B1 Homes which is right (decisions, 17 Dec 2026). The values are never in `runs.log`.
+
 ### Summit lines that are not alerts
 
 - **`NOTE ... "outcome": "untouched", "reason": "NOTE_TAKEN"`**: a person took the Note between Agent 2's read and its take, so Agent 2 left it alone. Nothing to do.

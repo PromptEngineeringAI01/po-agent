@@ -1,7 +1,8 @@
-"""Section 4, the address check: the project's address in MySys gives the lot
-and street-and-suburb, and the PDF's Job Address block must hold them
+"""Section 4, the address check: the project's address in MySys gives the
+street-and-suburb, and the PDF's Job Address block must hold it where the rule
+needs it; another lot or street number passes and is named
 (docs/specs/spec.md section 4; SPEC.md -> MySys screen rules -> Project
-address; decisions, 2 Nov 2026).
+address; decisions, 2 Nov and 17 Dec 2026).
 
 Pure functions. Address text is untrusted page and PDF data: it never goes
 into a return value other than these comparisons, or into run output.
@@ -10,7 +11,7 @@ into a return value other than these comparisons, or into run output.
 import re
 from typing import NamedTuple
 
-from po_agent.core.models import SkipReason
+from po_agent.core.models import AddressField, SkipReason
 
 # Section 4's street-type abbreviations, mapped to one form. Only these, until
 # the real-PO seam shows a need for more (approved 2.4).
@@ -29,6 +30,17 @@ _STREET_TYPES = {
     "hwy": "highway",
     "ln": "lane",
 }
+# The words a suburb can follow, for a number that differs only (decisions, 17
+# Dec 2026): the types above, and more that normalise() leaves as written. A
+# type not here makes the address skip, as before that decision. Words also
+# common in suburbs (Heights, Gardens, View) are left out on purpose.
+_TYPE_WORDS = frozenset(_STREET_TYPES.values()) | {
+    "way", "wy", "circuit", "cct", "cir", "grove", "gr", "gve", "loop",
+    "esplanade", "esp", "parkway", "pkwy", "square", "sq", "promenade", "prom",
+    "approach", "app", "entrance", "ent", "mews", "link", "turn", "retreat",
+    "ramble", "rise",
+}  # fmt: skip
+_DIRECTIONS = {"north", "south", "east", "west", "n", "s", "e", "w"}
 _STATES = {"wa", "nsw", "vic", "qld", "sa", "tas", "nt", "act"}
 _POSTCODE = re.compile(r"[0-9]{4}")
 _NOT_WORD = re.compile(r"[^0-9a-z]+")
@@ -45,6 +57,10 @@ _PROJECT = re.compile(
 _HOUSE_LINE = re.compile(r"(.*?)\(\s*#?\s*([0-9]+[a-z]?)\s*\)\s*", re.IGNORECASE)
 # The label line's start: Lot <lot>, the lot one word of letters and digits.
 _BLOCK_LOT = re.compile(r"\s*lot\s+([0-9a-z]+)(?=\s|$)(.*)", re.IGNORECASE)
+# What may differ from the project's (decisions, 17 Dec 2026): a number, digits
+# and one optional letter. Any other word in its place is not a number read
+# ("Lot Upper Lane ..." has no lot; "Lot 1st Avenue ..." neither).
+_NUMBER = re.compile(r"[0-9]+[a-z]?")
 _JOB_ADDRESS = re.compile(r"Job Address\s*:", re.IGNORECASE)
 # Any spelling of the label ("Job  Address", "JobAddress", "Job Address -"),
 # on case-folded text: a second one, however written, is never missed.
@@ -91,6 +107,22 @@ def project_house_number(address: str) -> str | None:
     if match is None or match.group(2) is None:
         return None
     return "".join(_words(match.group(2))) or None
+
+
+def _project_house_is_a_number(address: str) -> bool:
+    """The project's "(#...)" group holds one number ("45-47" is not one)."""
+    match = _PROJECT.fullmatch(address)
+    group = None if match is None else match.group(2)
+    return group is not None and bool(_NUMBER.fullmatch(group.strip().casefold()))
+
+
+def _shows_a_suburb(address: list[str]) -> bool:
+    """R is a street name, its type, then a suburb: after the last type word
+    comes a word that is not only a direction ("Sample Lane North")."""
+    types = [index for index, word in enumerate(address) if word in _TYPE_WORDS]
+    if not types or types[-1] == 0:
+        return False
+    return any(word not in _DIRECTIONS for word in address[types[-1] + 1 :])
 
 
 def _block_lines(pdf_text: str) -> tuple[str, str, str] | None:
@@ -156,30 +188,75 @@ def job_address_line(pdf_text: str) -> str | None:
     return None if lines is None else lines[0]
 
 
+class BlockNumbers(NamedTuple):
+    """The Job Address block's numbers, case-folded."""
+
+    lot: str
+    house: str | None  # None: no house-number line
+
+
+def block_numbers(pdf_text: str) -> BlockNumbers | None:
+    """The lot on the label line and, when it is a lone lot, the house number
+    in brackets that ends the line under it; None when no lot is read."""
+    lines = _block_lines(pdf_text)
+    match = None if lines is None else _BLOCK_LOT.fullmatch(lines[0])
+    if lines is None or match is None:
+        return None
+    house = None if _words(match.group(2)) else _HOUSE_LINE.fullmatch(lines[1])
+    return BlockNumbers(
+        lot=match.group(1).casefold(),
+        house=None if house is None else house.group(2).casefold(),
+    )
+
+
+def address_differences(
+    pdf_text: str, project_address: str
+) -> tuple[AddressField, ...]:
+    """For an address verify_address passes: which numbers are not the
+    project's. A PDF that shows no house number differs in none."""
+    numbers = block_numbers(pdf_text)
+    project = parse_project_address(project_address)
+    if numbers is None or project is None:
+        return ()
+    differs: list[AddressField] = []
+    if numbers.lot != project.lot:
+        differs.append("lot")
+    if numbers.house not in (None, project_house_number(project_address)):
+        differs.append("street_number")
+    return tuple(differs)
+
+
 def verify_address(
     pdf_text: str, project_address: str, *, exact_line_under: bool = False
 ) -> SkipReason | None:
-    """Step 9: None when the PDF's Job Address block holds the project's lot
-    and R, else the skip (decisions, 30 Oct and 2 Nov 2026).
+    """Step 9: None when the PDF's Job Address block holds a lot and the
+    project's R, else the skip (decisions, 30 Oct, 2 Nov and 17 Dec 2026).
 
     The label line must start "Lot <lot>", the lot one word of letters and
-    digits, equal to the project's. If more follows on it, that rest must be
-    exactly R plus an optional tail (state, postcode, or both in either
-    order); if nothing follows, the line under it must end with R and an
-    optional tail. With exact_line_under (pypdf's text, which reads the
-    Supplier column apart), that line must be exactly R and a tail.
+    digits. If more follows on it, that rest must be exactly R plus an
+    optional tail (state, postcode, or both in either order); if nothing
+    follows, the line under it must end with R and an optional tail. With
+    exact_line_under (pypdf's text, which reads the Supplier column apart),
+    that line must be exactly R and a tail.
 
     A lone lot whose line under ends with a house number in brackets
     ("(13)"; exactly that with exact_line_under) takes the address from the
-    line after, by the same rules, and the house number must equal the
-    project's "(#13)"; a project without one is ADDRESS_MISMATCH
-    (decisions, 11 Nov 2026, address house-number line).
+    line after, by the same rules. The project's "(#...)" must hold a house
+    number too, the same or another; a project without one is
+    ADDRESS_MISMATCH (decisions, 11 Nov 2026, address house-number line).
+
+    A lot or house number that differs from the project's passes
+    (address_differences names it) when both are numbers, digits and one
+    optional letter; R shows a suburb; and, for the lot, it is alone on its
+    line: on the street's line "Lot 9 Mile Road" may be a blank lot and
+    another street (decisions, 17 Dec 2026).
 
     ADDRESS_UNVERIFIABLE when something can't be parsed: the project address
     (R of at least two words), no single label in any spelling, a label line
     not starting "Lot <lot>", a lone lot with nothing under it, or a non-ASCII
     letter in the project address or the block. ADDRESS_MISMATCH when both
-    parse and the lot or R is not where the rule needs it.
+    parse and R is not where the rule needs it, or a number differs and may
+    not.
     """
     project = parse_project_address(project_address)
     lines = _block_lines(pdf_text)
@@ -200,21 +277,27 @@ def verify_address(
         if _non_ascii_letter(after):
             return SkipReason.ADDRESS_UNVERIFIABLE
         after_words = normalise(after).split()
-        same_house = house.group(2).casefold() == project_house_number(project_address)
         if exact_line_under:
-            found = (
-                not house.group(1).strip()
-                and same_house
-                and _is_address(after_words, address)
-            )
+            found = not house.group(1).strip() and _is_address(after_words, address)
         else:
-            found = same_house and _ends_with_address(after_words, address)
+            found = _ends_with_address(after_words, address)
     elif rest:
         found = _is_address(rest, address)
     elif exact_line_under:
         found = _is_address(under_words, address)
     else:
         found = _ends_with_address(under_words, address)
-    if match.group(1).casefold() != project.lot or not found:
+    lot = match.group(1).casefold()
+    lot_differs = lot != project.lot
+    house_differs = house is not None and (
+        house.group(2).casefold() != project_house_number(project_address)
+    )
+    lot_may = not rest and all(map(_NUMBER.fullmatch, (lot, project.lot)))
+    if (
+        not found
+        or (lot_differs and not lot_may)
+        or (house_differs and not _project_house_is_a_number(project_address))
+        or ((lot_differs or house_differs) and not _shows_a_suburb(address))
+    ):
         return SkipReason.ADDRESS_MISMATCH
     return None
