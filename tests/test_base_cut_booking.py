@@ -354,10 +354,17 @@ def switch_off(folder) -> Callable[[], None]:
 @pytest.fixture
 def serve(browser: Browser, tmp_path: Path) -> Iterator:
     """`serve(*tasks, **fake)`: `mysys` in a file that is base_url, in a
-    fresh browser context; returns its page and the login."""
+    fresh browser context; returns its page and the login. Without `tasks`
+    the project holds one Cancelled compaction, so each Tasks read settles
+    at once: "no such task" takes the whole load wait, which
+    `empty=True` (no task at all) tests once."""
     contexts = []
 
-    def open_page(*tasks, **fake) -> tuple[Page, tuple[str, str, str]]:
+    def open_page(
+        *tasks, empty: bool = False, **fake
+    ) -> tuple[Page, tuple[str, str, str]]:
+        if not tasks and not empty:
+            tasks = (task("tsk_100001", COMPACTION_TEST, OTHER_PO, "Cancelled"),)
         home = tmp_path / "mysys.html"
         home.write_text(mysys(tasks, **fake), encoding="utf-8")
         context = browser.new_context()
@@ -563,8 +570,11 @@ def test_both_tasks_are_made_the_compaction_held_the_base_cut_not(
         assert made_task["file"] == FILE
 
 
-def test_only_a_base_cut_is_made_in_w1_and_w2_and_never_held(serve, guard, folder):
-    served = serve()
+def test_only_a_base_cut_is_made_in_w1_and_w2_and_never_held(
+    serve, guard, folder, monkeypatch
+):
+    monkeypatch.setattr(wait, "LOAD_TIMEOUT_MS", 3000)  # read empty to the end
+    served = serve(empty=True)
     held: list[str] = []
 
     made = book(served, guard, folder, ONLY, on_held=held.append)
@@ -770,8 +780,9 @@ def owner_run(served, guard, folder) -> int:
 
 
 @pytest.fixture
-def short_owner_wait(monkeypatch) -> None:
-    """An owner that isn't the pool is read for the whole load wait."""
+def short_owner_wait(short_waits, monkeypatch) -> None:
+    """An owner that isn't the pool is read for the whole load wait. After
+    `short_waits`, which would set it back to 10 s."""
     monkeypatch.setattr(wait, "LOAD_TIMEOUT_MS", 3000)
 
 
