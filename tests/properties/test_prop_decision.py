@@ -283,15 +283,20 @@ def test_a_world_passing_every_check_proceeds_with_its_values(world):
 @given(proceed_worlds(), st.booleans(), st.booleans(), st.data())
 def test_another_lot_or_street_number_proceeds_and_is_named(world, lot, house, data):
     """decisions, 17 Dec 2026, B1 books a different lot or street number. A
-    street number is compared only when the PDF shows one (house_line)."""
+    street number is compared only when the PDF shows one (house_line). With
+    the lot on the street's own line, or no street type to tell the suburb
+    by, a number that differs still skips."""
     fresh = data.draw(fresh_values(world))
     if lot:
         world = dataclasses.replace(world, project_lot=fresh.other_lot)
     if house:
         world = dataclasses.replace(world, project_house=fresh.other_house)
     result = run(world)
-    assert result.kind == "proceed", result
     shown = house and world.layout == "house_line"
+    if (lot or shown) and not world.typed or lot and world.layout == "label_line":
+        assert (result.kind, result.value) == ("skip", "ADDRESS_MISMATCH")
+        return
+    assert result.kind == "proceed", result
     differs = ("lot",) * lot + ("street_number",) * shown
     assert result.value["address_differs"] == differs
 

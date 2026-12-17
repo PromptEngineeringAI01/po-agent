@@ -784,3 +784,76 @@ def test_a_word_in_the_lots_place_is_not_a_different_lot(
 )
 def test_a_lot_missing_on_one_side_is_unverifiable(pdf_text: str, project: str) -> None:
     assert verify_address(pdf_text, project) is SkipReason.ADDRESS_UNVERIFIABLE
+
+
+# 7. A number may differ only where the suburb is shown and the lot is surely
+#    a lot (advisor's verify of PR 351, 17 Dec 2026). Otherwise the skip stays
+#    as it was before. Equal numbers: nothing changes, so the same address
+#    without these passes as it always did.
+
+
+@pytest.mark.parametrize(
+    "rest",
+    [
+        "Sample Lane",  # no suburb
+        "Sample Lane North",  # a street's direction, still no suburb
+        "Sample Grove Road",  # two street types, no suburb
+        "Broadway Sampleville",  # no street type: a suburb can't be told
+        "Lane Sampleville",  # no street name
+    ],
+)
+@BOTH_READERS
+def test_a_number_that_differs_needs_a_suburb_on_the_address(
+    pdf_text: str, exact: bool, rest: str
+) -> None:
+    text = pdf_text.replace("Sample Lane Sampleville", rest)
+    assert rest in text
+
+    def check(project: str) -> SkipReason | None:
+        return verify_address(text, project, exact_line_under=exact)
+
+    assert check(f"Lot 123 (#45) {rest} 6000 WA") is None  # equal: as before
+    assert check(f"Lot 124 (#45) {rest} 6000 WA") is SkipReason.ADDRESS_MISMATCH
+    assert check(f"Lot 123 (#46) {rest} 6000 WA") is SkipReason.ADDRESS_MISMATCH
+
+
+@pytest.mark.parametrize(
+    "rest",
+    [
+        "Sample Lane North Sampleville",
+        "Sample Way Sampleville Heights",
+        "The Esplanade Sampleville",
+        "Upper Sample Pde Two Samples",
+    ],
+)
+@BOTH_READERS
+def test_a_suburb_after_the_street_type_lets_a_number_differ(
+    pdf_text: str, exact: bool, rest: str
+) -> None:
+    text = pdf_text.replace("Sample Lane Sampleville", rest)
+    project = f"Lot 124 (#46) {rest} 6000 WA"
+    assert verify_address(text, project, exact_line_under=exact) is None
+
+
+@pytest.mark.parametrize("exact", [False, True], ids=["pdfplumber", "pypdf"])
+def test_a_street_name_starting_with_a_number_is_not_a_different_lot(
+    exact: bool,
+) -> None:
+    # The lot is blank on both sides: 9 Mile Road and 12 Mile Road are two
+    # streets. On one line nothing tells them from lots 9 and 12 of Mile Road.
+    text = "Job Address: Lot 9 Mile Road Sampleville WA"
+    other = verify_address(
+        text, "Lot 12 Mile Road Sampleville 6000 WA", exact_line_under=exact
+    )
+    assert other is SkipReason.ADDRESS_MISMATCH
+    same = verify_address(
+        text, "Lot 9 Mile Road Sampleville 6000 WA", exact_line_under=exact
+    )
+    assert same is None  # equal: as before
+
+
+def test_a_blank_lot_above_the_street_is_unverifiable() -> None:
+    text = PDF_TEXT.replace("Job Address: Lot 123", "Job Address: Lot")
+    text = text.replace("Sample Lane Sampleville", "9 Mile Road Sampleville")
+    project = "Lot 12 Mile Road Sampleville 6000 WA"
+    assert verify_address(text, project) is SkipReason.ADDRESS_UNVERIFIABLE

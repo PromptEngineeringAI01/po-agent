@@ -36,6 +36,8 @@ COVERAGE = {
     "pdf-po-023": "PDF PO /023 -> PO_MISMATCH",
     "pdf-po-not-file-name": "PDF PO differs from file name -> PO_MISMATCH",
     "lot-changed": "lot changed -> PROCEED, named",
+    "lot-changed-no-suburb": "lot changed, no suburb shown -> ADDRESS_MISMATCH",
+    "lot-blank-numbered-street": "lot blank, 9 / 12 Mile Road -> ADDRESS_MISMATCH",
     "street-number-changed": "street number changed -> PROCEED, named",
     "street-changed": "street changed -> ADDRESS_MISMATCH",
     "suburb-changed": "suburb changed -> ADDRESS_MISMATCH",

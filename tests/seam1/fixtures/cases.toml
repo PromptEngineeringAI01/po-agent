@@ -590,6 +590,27 @@ pypdf_replace = [["Job Address: Lot 123", "Job Address: Lot 123\n(48)"]]
 expect = { result = "skip", reason = "READERS_DISAGREE" }
 
 [[case]]
+id = "lot-changed-no-suburb"
+base = "p1"
+covers = ["lot-changed-no-suburb"]
+pdf_replace = [["Job Address: Lot 123", "Job Address: Lot 124"], ["Sample Lane Sampleville WA", "Sample Lane WA"]]
+lookup = { address = "Lot 123 (#45) Sample Lane WA" }
+expect = { result = "skip", reason = "ADDRESS_MISMATCH" }
+
+[[case]]
+id = "lot-blank-street-starts-with-a-number"
+base = "p1"
+covers = ["lot-blank-numbered-street"]
+# 9 Mile Road and 12 Mile Road, the lot blank on both sides.
+plumber_replace = [
+  ["Job Address: Lot 123", "Job Address: Lot 9 Mile Road Sampleville WA"],
+  ["Supplierton WA Sample Lane Sampleville WA", "Supplierton WA"],
+]
+pypdf_replace = [["Job Address: Lot 123\nSample Lane Sampleville WA", "Job Address: Lot 9 Mile Road Sampleville WA"]]
+lookup = { address = "Lot 12 Mile Road Sampleville 6000 WA" }
+expect = { result = "skip", reason = "ADDRESS_MISMATCH" }
+
+[[case]]
 id = "lot-changed-street-type-too"
 base = "p1"
 covers = ["street-changed"]

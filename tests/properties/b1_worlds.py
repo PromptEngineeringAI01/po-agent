@@ -62,6 +62,7 @@ class Street(NamedTuple):
 
     shown: list[str]
     normalised: list[str]
+    typed: bool  # a street type between the name and the suburb
 
 
 @st.composite
@@ -74,7 +75,7 @@ def streets(draw: st.DrawFn) -> Street:
     shown = name + ([kind[0]] if kind else []) + suburb
     normalised = [w.lower() for w in name] + ([kind[1]] if kind else [])
     normalised += [w.lower() for w in suburb]
-    return Street(shown, normalised)
+    return Street(shown, normalised, kind is not None)
 
 
 @dataclass(frozen=True)
@@ -107,6 +108,7 @@ class World:
     pdf_lot: str
     pdf_house: str | None
     layout: str
+    typed: bool  # R has a street type, so its suburb can be told
 
     @property
     def address(self) -> str:
@@ -241,6 +243,7 @@ def proceed_worlds(draw: st.DrawFn) -> World:
         pdf_lot=lot,
         pdf_house=house,
         layout=layout,
+        typed=street.typed,
     )
 
 

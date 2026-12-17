@@ -158,11 +158,13 @@ def test_a_lot_differing_only_at_its_end_is_named(case, extra, drop):
     """12 vs 12A vs 120 vs 1: SPEC compares the lot as a case-folded word.
     Another lot number passes and is named (decisions, 17 Dec 2026, B1 books
     a different lot or street number); a lot that isn't digits and one
-    optional letter (12AB) is no number, so a mismatch."""
+    optional letter (12AB) is no number, so a mismatch; so is another lot on
+    the street's own line, or with no street type to tell the suburb by."""
     other = case.lot[:-1] if drop and len(case.lot) > 1 else case.lot + extra
     assume(other.casefold() != case.lot.casefold())
     project = case.project(lot=other)
-    if re.fullmatch(r"[0-9]+[A-Za-z]?", other):
+    may_differ = case.layout != "label_line" and case.street.typed
+    if may_differ and re.fullmatch(r"[0-9]+[A-Za-z]?", other):
         assert both(project, case.plumber, case.pypdf) == (None, None)
         for text in (case.plumber, case.pypdf):
             assert address.address_differences(text, project) == ("lot",)
@@ -191,12 +193,16 @@ def test_an_extra_word_in_r_never_verifies(case, extra, data):
 @given(matching(), houses)
 def test_the_house_number_line_needs_a_house_number_in_the_project(case, other):
     """decisions, 11 Nov 2026: a project without one is ADDRESS_MISMATCH;
-    17 Dec 2026: one with another passes and is named."""
+    17 Dec 2026: one with another passes and is named, when a street type
+    tells the suburb."""
     assume(case.layout == "house_line")
     assume(other.casefold() != str(case.house).casefold())
     without = case.project(house=None)
     assert both(without, case.plumber, case.pypdf) == (MISMATCH, MISMATCH)
     project = case.project(house=other)
+    if not case.street.typed:
+        assert both(project, case.plumber, case.pypdf) == (MISMATCH, MISMATCH)
+        return
     assert both(project, case.plumber, case.pypdf) == (None, None)
     for text in (case.plumber, case.pypdf):
         assert address.address_differences(text, project) == ("street_number",)
