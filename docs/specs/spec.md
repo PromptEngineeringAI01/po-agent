@@ -68,9 +68,9 @@ Where `SPEC.md` and this file differ, `SPEC.md` governs the MVP and this file go
 13. As the PO admin, I want the agent to skip any PO whose PDF doesn't contain "COMPACTION", so that non-compaction work isn't booked as a Compaction Test.
 14. As the PO admin, I want the PO number taken from the PDF's "Purchase Order No" and checked against the file name (`_048` → `/048`), and on live against the title too, so that a typo in any one source stops the booking.
 15. As the PO admin, I want the agent to find the project by the client internal number and skip if there is no match or more than one match, so that the task never lands on a guessed project.
-16. As the PO admin, I want the PDF's lot number, street and suburb to match the project, so that a PO sent with the wrong internal number is caught.
+16. As the PO admin, I want the PDF's lot number, street and suburb to match the project, so that a PO sent with the wrong internal number is caught. *(17 Dec 2026, B1: another lot or street number is booked and named; `docs/decisions.md`.)*
 17. As the PO admin, I want differences in letter case, spacing, "St" vs "Street", and a missing postcode or state to be ignored, so that harmless formatting doesn't cause skips.
-18. As the PO admin, I want any real difference in lot, street or suburb (or one of them missing) to cause a skip, so that I check those by hand.
+18. As the PO admin, I want any real difference in lot, street or suburb (or one of them missing) to cause a skip, so that I check those by hand. *(17 Dec 2026, B1: another lot or street number is booked and named; `docs/decisions.md`.)*
 19. As the CEO, I want the address Claude reads to be confirmed by code against both the PDF text and the MySys project, so that Claude's reading is never trusted on its own.
 20. As the PO admin, I want the agent to skip if the project already has a Compaction Test task with the same PO number, so that a PO is never booked twice.
 21. As the CEO, I want every check to finish before the agent opens Create New Task, so that a failed check can never leave a half-made task.
@@ -227,12 +227,12 @@ The deterministic reading also carries `po_from_filename` and, on live, `po_from
 ### 4. Address check against MySys (ADR action item 2; decisions, 30 Oct and 2 Nov 2026)
 
 - **MySys gives the values.** The project holds one Address string (`Lot <lot> [(#<house no>)] <street> <suburb> [<postcode>] [<state>]`): the lot is the word after "Lot" (letters and digits only), the `(#…)` group is dropped, and the remaining text, without a trailing state and postcode, is the street-and-suburb *R* (`SPEC.md` → MySys screen rules → Project address). No reader extracts the address.
-- **The PDF's Job Address block must hold them, in place:** the label line must start `Lot <lot>`, the lot one word of letters and digits, equal to the project's. If more follows on that line, the rest must be exactly *R* plus an optional tail; if nothing follows, the line under it must end with *R* plus an optional tail. The tail is nothing, a state, a 4-digit postcode, or both in either order. Compared on normalised text; exactly one `Job Address:` label, on one line. Not scattered across the document (concern C15), not taken from the Supplier text that shares the block's lines.
-- **Reasons:** `ADDRESS_UNVERIFIABLE` when something can't be parsed (the project address, no single label, a label line not starting `Lot <lot>`, a lone lot with nothing under it); `ADDRESS_MISMATCH` when both parse and the lot or *R* is not where the rule needs it.
+- **The PDF's Job Address block must hold them, in place:** the label line must start `Lot <lot>`, the lot one word of letters and digits, the project's, or another number when it is alone on its line and *R* shows a suburb (decisions, 17 Dec 2026, B1 books a different lot or street number; the run names it). If more follows on that line, the rest must be exactly *R* plus an optional tail; if nothing follows, the line under it must end with *R* plus an optional tail. The tail is nothing, a state, a 4-digit postcode, or both in either order. Compared on normalised text; exactly one `Job Address:` label, on one line. Not scattered across the document (concern C15), not taken from the Supplier text that shares the block's lines.
+- **Reasons:** `ADDRESS_UNVERIFIABLE` when something can't be parsed (the project address, no single label, a label line not starting `Lot <lot>`, a lone lot with nothing under it); `ADDRESS_MISMATCH` when both parse and *R* is not where the rule needs it, or a number differs and may not.
 - **Both readers:** the check runs on pdfplumber's and pypdf's text; if the two results differ, `READERS_DISAGREE`. pypdf reads the Supplier column apart, so on its text the line under a lone lot must be exactly *R* plus the tail.
 - **Also unverifiable** (2.5 review): *R* of fewer than two words; a second label in any spelling; a non-ASCII letter in the project address or the block.
 - **Normalisation:** case-fold; collapse whitespace and punctuation; strip a leading "Lot"; map street-type abbreviations to one form (St/Street, Rd/Road, Ave/Avenue, Dr/Drive, Cres/Crescent, Ct/Court, Pl/Place, Bvd/Boulevard, Pde/Parade, Tce/Terrace, Cl/Close, Hwy/Highway, Ln/Lane, and others found in fixtures); ignore postcode and state.
-- **Not normalised:** lot numbers must be equal as case-folded strings (they can carry a letter, e.g. `12A`); street names and suburbs must be equal after the rules above (no fuzzy matching, no edit distance).
+- **Not normalised:** lot numbers are compared as case-folded strings (they can carry a letter, e.g. `12A`); street names and suburbs must be equal after the rules above (no fuzzy matching, no edit distance).
 - Example that must pass (fake values): PDF "Job Address: Lot 123 / Sample Lane Sampleville WA" vs project "Lot 123 (#45) Sample Lane Sampleville 6000 WA".
 - Anything missing, not found in the block, or different → skip.
 
@@ -331,7 +331,8 @@ Run in two modes:
 | "COMPACTION" removed | SKIP `NOT_COMPACTION` |
 | File name `_023` / PDF PO `/023` | Not eligible (untouched) / SKIP `PO_MISMATCH` |
 | PDF PO number ≠ file name | SKIP `PO_MISMATCH` |
-| Lot, street or suburb changed (each separately) | SKIP `ADDRESS_MISMATCH` |
+| Street or suburb changed (each separately, and with the lot) | SKIP `ADDRESS_MISMATCH` |
+| Lot or street number changed (each separately, and both) | PROCEED, the field named (decisions, 17 Dec 2026) |
 | "Street" ↔ "St", case changes, postcode/state removed | PROCEED |
 | Address split across non-adjacent parts of the PDF | SKIP `ADDRESS_UNVERIFIABLE` |
 | Internal no not in MySys / matches two projects | SKIP `PROJECT_NOT_FOUND` (retryable) / `PROJECT_AMBIGUOUS` |

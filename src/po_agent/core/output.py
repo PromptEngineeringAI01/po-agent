@@ -12,7 +12,8 @@ that prints; scripts/guard_check.py fails on `print` anywhere else in src/.
     NEXT  <fixed step> [Enter / n]      (demo only: waits for Joey's Enter)
 
 INFO messages are fixed templates whose only fill-ins are counts (and, in
-`ignored()` and `copy_solved()`, Note ids through the Pool model). NOTE, ALERT and
+`ignored()` and `copy_solved()`, Note ids through the Pool model; in
+`address_differs()`, a Note id and field names). NOTE, ALERT and
 RUN_SUMMARY are pydantic models with exactly the contract fields;
 identifier fields that don't look like an identifier are replaced by
 "<redacted>". An ALERT detail is a typed
@@ -27,6 +28,7 @@ from typing import Annotated, Literal, get_args
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field
 
 from po_agent.core.errors import identifier
+from po_agent.core.models import AddressField
 from po_agent.core.secrets import SecretName, SecretStatus
 
 InfoMessage = Literal[
@@ -120,6 +122,14 @@ class Pool(_Line):
     note_ids: list[Identifier]
 
 
+class AddressDiffers(_Line):
+    """A booked Note whose PDF has another lot or street number than MySys
+    (B1; decisions, 17 Dec 2026): which of them, never a value."""
+
+    note_id: Identifier
+    fields: list[AddressField]
+
+
 class Alert(_Line):
     note_id: Identifier | None = None
     step: Identifier | None = None
@@ -185,6 +195,11 @@ def ignored(line: Pool) -> None:
 def copy_solved(line: Pool) -> None:
     """One older copy Agent 3 Linked and Solved (15 Dec 2026): its id."""
     _emit(f"INFO  older copy linked and solved: {_json(line)}")
+
+
+def address_differs(line: AddressDiffers) -> None:
+    """For a person, not an alert: correct MySys or ask the builder."""
+    _emit("INFO  booked with another lot or street number than MySys: " + _json(line))
 
 
 def alert(kind: AlertKind, line: Alert) -> None:

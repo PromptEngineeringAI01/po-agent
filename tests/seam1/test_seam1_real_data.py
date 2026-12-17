@@ -149,7 +149,7 @@ def test_a_proceed_the_case_doesnt_expect_is_a_false_proceed(tmp_path) -> None:
 
 
 def test_a_skip_is_reported_with_its_reason_and_case_id_only(tmp_path) -> None:
-    moved = MYSYS_CASE.replace(FAKE_ADDRESS, "Lot 124 Sample Lane Sampleville WA")
+    moved = MYSYS_CASE.replace(FAKE_ADDRESS, "Lot 123 Other Lane Sampleville WA")
     results = evaluate(fake_private(tmp_path / "private", moved))
     lines = report_lines(results)
     assert "case real-1: SKIP ADDRESS_MISMATCH (expected PROCEED)" in lines

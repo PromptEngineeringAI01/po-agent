@@ -242,6 +242,10 @@ def _compaction(project_tasks: Sequence[ProjectTask]) -> tuple[CompactionTask, .
     return tuple(CompactionTask(task_no=n, status=s) for n, s in statuses.items())
 
 
+# A part of the site address a booking may differ in from MySys's.
+AddressField = Literal["lot", "street_number"]
+
+
 class Proceed(Frozen):
     """Step 11: the only input the booker takes. Every value is checked here
     again, so a malformed decision can't reach a write. MySys's own formats
@@ -266,6 +270,9 @@ class Proceed(Frozen):
     # (decisions, 15 Dec 2026). None for B1.
     other_pos: tuple[TaskPo, ...] = ()
     creator: str = Field(min_length=1)
+    # What the PDF's address differs in from the project's, for the run to
+    # print (B1; decisions, 17 Dec 2026). Always empty for Summit.
+    address_differs: tuple[AddressField, ...] = ()
 
     @model_validator(mode="after")
     def _other_po_tasks_exist(self) -> Self:

@@ -10,7 +10,13 @@ and the address check on both texts, exact under the label on pypdf's.
 from pydantic import BaseModel, ConfigDict, Field
 
 from po_agent.b1 import reader_rules as rules
-from po_agent.b1.address import job_address_line, normalise, verify_address
+from po_agent.b1.address import (
+    address_differences,
+    block_numbers,
+    job_address_line,
+    normalise,
+    verify_address,
+)
 from po_agent.core.models import Skip, SkipReason
 
 
@@ -41,11 +47,19 @@ def check_address(texts: PdfTexts, project_address: str) -> SkipReason | None:
     """Step 9 on both texts: verify_address's result, or READERS_DISAGREE
     when the texts give different results. pypdf reads the Supplier column
     apart, so its line under the label must be exactly the address
-    (review, 2.5)."""
+    (review, 2.5). When either text's lot or street number is not the
+    project's, both must have read the same numbers (decisions, 17 Dec
+    2026)."""
     plumber = verify_address(texts.plumber, project_address)
     pypdf = verify_address(texts.pypdf, project_address, exact_line_under=True)
     if pypdf != plumber:
         return SkipReason.READERS_DISAGREE
+    if plumber is None and any(
+        address_differences(text, project_address)
+        for text in (texts.plumber, texts.pypdf)
+    ):
+        if block_numbers(texts.plumber) != block_numbers(texts.pypdf):
+            return SkipReason.READERS_DISAGREE
     return plumber
 
 
