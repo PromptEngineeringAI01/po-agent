@@ -809,12 +809,12 @@ def test_a_number_that_differs_needs_a_suburb_on_the_address(
     text = pdf_text.replace("Sample Lane Sampleville", rest)
     assert rest in text
 
-    def check(project: str) -> SkipReason | None:
+    def verdict(project: str) -> SkipReason | None:
         return verify_address(text, project, exact_line_under=exact)
 
-    assert check(f"Lot 123 (#45) {rest} 6000 WA") is None  # equal: as before
-    assert check(f"Lot 124 (#45) {rest} 6000 WA") is SkipReason.ADDRESS_MISMATCH
-    assert check(f"Lot 123 (#46) {rest} 6000 WA") is SkipReason.ADDRESS_MISMATCH
+    assert verdict(f"Lot 123 (#45) {rest} 6000 WA") is None  # equal: as before
+    assert verdict(f"Lot 124 (#45) {rest} 6000 WA") is SkipReason.ADDRESS_MISMATCH
+    assert verdict(f"Lot 123 (#46) {rest} 6000 WA") is SkipReason.ADDRESS_MISMATCH
 
 
 @pytest.mark.parametrize(
