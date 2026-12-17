@@ -91,6 +91,7 @@ def test_seam1_case_end_to_end(seam1_case: Seam1Case) -> None:
         assert result.pdf_file_name == note.attachment_names[0]
         assert result.pdf_bytes == PDF_BYTES
         assert result.existing_task_nos == expect.existing_task_nos
+        assert result.address_differs == expect.address_differs
 
 
 def test_seam1_case_never_carries_its_injected_text(seam1_case: Seam1Case) -> None:
@@ -216,7 +217,15 @@ def test_the_project_lookup_comes_before_the_address_and_duplicate_steps(
     ("plumber_old", "plumber_new", "pypdf_old", "pypdf_new", "reason"),
     [
         # the same change in both texts: the address check's own reason
-        ("Lot 123", "Lot 124", "Lot 123", "Lot 124", SkipReason.ADDRESS_MISMATCH),
+        (
+            "Sample Lane Sampleville WA",
+            "Other Lane Sampleville WA",
+            "Sample Lane Sampleville WA",
+            "Other Lane Sampleville WA",
+            SkipReason.ADDRESS_MISMATCH,
+        ),
+        # another lot passes the address check, so the duplicate check decides
+        ("Lot 123", "Lot 124", "Lot 123", "Lot 124", SkipReason.DUPLICATE_TASK),
         ("Lot 123", "Lot 12-A", "Lot 123", "Lot 12-A", SkipReason.ADDRESS_UNVERIFIABLE),
         # the readers' texts give different results: READERS_DISAGREE
         (

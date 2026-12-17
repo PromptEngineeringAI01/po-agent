@@ -105,6 +105,7 @@ class World:
     # Fixed at generation (never mutated): what a PROCEED carries.
     pln: str
     pdf_lot: str
+    pdf_house: str | None
     layout: str
 
     @property
@@ -238,6 +239,7 @@ def proceed_worlds(draw: st.DrawFn) -> World:
         ignores_cancelled=ignores,
         pln=pln,
         pdf_lot=lot,
+        pdf_house=house,
         layout=layout,
     )
 
@@ -247,6 +249,7 @@ class Fresh(NamedTuple):
 
     other_no: str
     other_lot: str
+    other_house: str
     other_word: str
     pln: str
     task: str
@@ -258,6 +261,9 @@ def fresh_values(draw: st.DrawFn, world: World) -> Fresh:
         other_no=draw(internal_nos.filter(lambda n: n != world.internal_no)),
         other_lot=draw(
             lots.filter(lambda lot: lot.casefold() != world.pdf_lot.casefold())
+        ),
+        other_house=draw(
+            houses.filter(lambda h: h.casefold() != str(world.pdf_house).casefold())
         ),
         other_word=draw(words.filter(lambda w: w not in world.project_rest)),
         pln=draw(plns.filter(lambda p: p != world.pln)),
@@ -382,9 +388,6 @@ MUTATIONS: dict[str, Mutation] = {
         lambda w, f: R(w, project_internal_no=f.other_no), "UNEXPECTED_SCREEN", False
     ),
     # Step 9: the address check (SPEC -> Project address).
-    "project_lot": Mutation(
-        lambda w, f: R(w, project_lot=f.other_lot), "ADDRESS_MISMATCH", False
-    ),
     "project_word": Mutation(
         lambda w, f: R(
             w,
@@ -403,9 +406,9 @@ MUTATIONS: dict[str, Mutation] = {
         "ADDRESS_UNVERIFIABLE",
         False,
     ),
-    "project_house_other": Mutation(
-        lambda w, f: R(w, project_house=f"{w.project_house}0"),
-        "ADDRESS_MISMATCH",
+    "pypdf_house": Mutation(
+        lambda w, f: _pypdf(w, f"\n({w.pdf_house})\n", f"\n({f.other_house})\n"),
+        "READERS_DISAGREE",
         False,
         lambda w: w.layout == "house_line",
     ),

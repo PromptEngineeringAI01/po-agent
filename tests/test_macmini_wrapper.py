@@ -287,6 +287,21 @@ def box(tmp_path) -> Box:
     return Box(tmp_path)
 
 
+def test_an_address_that_differs_is_logged_and_opens_no_issue(box):
+    # B1, decisions, 17 Dec 2026: a line for a person in runs.log, no alert.
+    line = (
+        "INFO  booked with another lot or street number than MySys: "
+        '{"note_id": "1002", "fields": ["lot"]}'
+    )
+    box.agent([INFO, line, NOTE, summary(0)], 0)
+
+    result = box.run("run", "test")
+
+    assert result.returncode == 0
+    assert box.gh_args() is None
+    assert line in box.runs_log()
+
+
 def test_clean_run_logs_stdout_and_opens_no_issue(box):
     box.agent([INFO, NOTE, summary(0)], 0)
 

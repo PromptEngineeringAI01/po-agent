@@ -5,6 +5,7 @@ Expectations come from SPEC's rules on generated fake addresses
 (b1_worlds.py), never from a copy of the parser.
 """
 
+import re
 import string
 from typing import NamedTuple
 
@@ -12,6 +13,7 @@ from b1_worlds import STATES, TAILS, Street, houses, lots, pdf_texts, streets, w
 from hypothesis import assume, given
 from hypothesis import strategies as st
 
+from po_agent.b1 import address
 from po_agent.b1.address import normalise, parse_project_address, verify_address
 from po_agent.core.models import SkipReason
 
@@ -152,12 +154,20 @@ def test_a_street_type_spelt_the_other_way_still_verifies(case, data):
 
 
 @given(matching(), st.sampled_from(["A", "0", "1", "B"]), st.booleans())
-def test_a_lot_differing_only_at_its_end_is_a_mismatch(case, extra, drop):
-    """12 vs 12A vs 120 vs 1: SPEC compares the lot as a case-folded word."""
+def test_a_lot_differing_only_at_its_end_is_named(case, extra, drop):
+    """12 vs 12A vs 120 vs 1: SPEC compares the lot as a case-folded word.
+    Another lot number passes and is named (decisions, 17 Dec 2026, B1 books
+    a different lot or street number); a lot that isn't digits and one
+    optional letter (12AB) is no number, so a mismatch."""
     other = case.lot[:-1] if drop and len(case.lot) > 1 else case.lot + extra
     assume(other.casefold() != case.lot.casefold())
     project = case.project(lot=other)
-    assert both(project, case.plumber, case.pypdf) == (MISMATCH, MISMATCH)
+    if re.fullmatch(r"[0-9]+[A-Za-z]?", other):
+        assert both(project, case.plumber, case.pypdf) == (None, None)
+        for text in (case.plumber, case.pypdf):
+            assert address.address_differences(text, project) == ("lot",)
+    else:
+        assert both(project, case.plumber, case.pypdf) == (MISMATCH, MISMATCH)
 
 
 @given(matching(), words, st.data())
@@ -178,13 +188,18 @@ def test_an_extra_word_in_r_never_verifies(case, extra, data):
     assert None not in both(case.project(shown=shown), case.plumber, case.pypdf)
 
 
-@given(matching(), st.booleans())
-def test_the_house_number_line_needs_the_projects_house_number(case, drop):
-    """decisions, 11 Nov 2026: a project without one, or with another, is
-    ADDRESS_MISMATCH."""
+@given(matching(), houses)
+def test_the_house_number_line_needs_a_house_number_in_the_project(case, other):
+    """decisions, 11 Nov 2026: a project without one is ADDRESS_MISMATCH;
+    17 Dec 2026: one with another passes and is named."""
     assume(case.layout == "house_line")
-    project = case.project(house=None if drop else f"{case.house}0")
-    assert both(project, case.plumber, case.pypdf) == (MISMATCH, MISMATCH)
+    assume(other.casefold() != str(case.house).casefold())
+    without = case.project(house=None)
+    assert both(without, case.plumber, case.pypdf) == (MISMATCH, MISMATCH)
+    project = case.project(house=other)
+    assert both(project, case.plumber, case.pypdf) == (None, None)
+    for text in (case.plumber, case.pypdf):
+        assert address.address_differences(text, project) == ("street_number",)
 
 
 # A9: the tail
@@ -273,10 +288,12 @@ EDITS = st.lists(
 
 
 @given(matching(), EDITS, st.booleans())
-def test_whenever_it_verifies_the_lot_and_r_are_in_the_text(case, edits, exact):
+def test_whenever_it_verifies_r_is_in_the_text_and_the_lot_or_its_name(
+    case, edits, exact
+):
     """Safety: random edits to the PDF text ("" deletes a character), and
-    whenever the check still passes, the text holds `lot <lot>` and R's
-    words in a row."""
+    whenever the check still passes, the text holds R's words in a row, and
+    `lot <lot>` or the lot is named as different."""
     text = case.pypdf if exact else case.plumber
     for at, insert in edits:
         at %= len(text) + 1
@@ -285,5 +302,6 @@ def test_whenever_it_verifies_the_lot_and_r_are_in_the_text(case, edits, exact):
         parsed = parse_project_address(case.project())
         assert parsed is not None
         flat = f" {normalise(text)} "
-        assert f" lot {parsed.lot} " in flat
+        if "lot" not in address.address_differences(text, case.project()):
+            assert f" lot {parsed.lot} " in flat
         assert f" {parsed.rest} " in flat

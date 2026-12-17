@@ -543,15 +543,80 @@ expect = { result = "skip", reason = "UNEXPECTED_SCREEN" }
 # ADDRESS_UNVERIFIABLE: no single Job Address label, the label line doesn't
 # start "Lot <lot>" with a lot of letters and digits only, nothing under a
 # lone lot, or a project address without its shape. ADDRESS_MISMATCH: the
-# block parses but its lot, or the street and suburb where the rule needs
-# them, are not the project's.
+# block parses but the street and suburb are not the project's where the rule
+# needs them. A different lot or street number PROCEEDs, and address_differs
+# names it (decisions, 17 Dec 2026, B1 books a different lot or street number).
 
 [[case]]
 id = "lot-changed"
 base = "p1"
 covers = ["lot-changed"]
 pdf_replace = [["Job Address: Lot 123", "Job Address: Lot 124"]]
+expect = { result = "proceed", pln = "pln_10001", po_number = "2600001B/048", address_differs = ["lot"] }
+
+[[case]]
+id = "street-number-changed"
+base = "p1"
+covers = ["street-number-changed"]
+plumber_replace = [
+  ["Supplierton WA Sample Lane Sampleville WA", "Supplierton WA (46)"],
+  ["Supplierton WA 6998", "Supplierton WA 6998 Sample Lane Sampleville WA"],
+]
+pypdf_replace = [["Job Address: Lot 123", "Job Address: Lot 123\n(46)"]]
+expect = { result = "proceed", pln = "pln_10001", po_number = "2600001B/048", address_differs = ["street_number"] }
+
+[[case]]
+id = "lot-and-street-number-changed"
+base = "p1"
+covers = ["lot-changed", "street-number-changed"]
+plumber_replace = [
+  ["Supplierton WA Sample Lane Sampleville WA", "Supplierton WA (46)"],
+  ["Supplierton WA 6998", "Supplierton WA 6998 Sample Lane Sampleville WA"],
+]
+pypdf_replace = [["Job Address: Lot 123", "Job Address: Lot 123\n(46)"]]
+lookup = { address = "Lot 124 (#45) Sample Lane Sampleville 6000 WA" }
+expect = { result = "proceed", pln = "pln_10001", po_number = "2600001B/048", address_differs = ["lot", "street_number"] }
+
+[[case]]
+id = "street-number-readers-differ"
+base = "p1"
+covers = ["readers-disagree-street-number"]
+# Neither number is the project's (45), but the readers read two of them.
+plumber_replace = [
+  ["Supplierton WA Sample Lane Sampleville WA", "Supplierton WA (46)"],
+  ["Supplierton WA 6998", "Supplierton WA 6998 Sample Lane Sampleville WA"],
+]
+pypdf_replace = [["Job Address: Lot 123", "Job Address: Lot 123\n(48)"]]
+expect = { result = "skip", reason = "READERS_DISAGREE" }
+
+[[case]]
+id = "lot-changed-street-type-too"
+base = "p1"
+covers = ["street-changed"]
+pdf_replace = [["Job Address: Lot 123", "Job Address: Lot 124"], ["Sample Lane Sampleville WA", "Sample Road Sampleville WA"]]
 expect = { result = "skip", reason = "ADDRESS_MISMATCH" }
+
+[[case]]
+id = "lot-changed-street-name-too"
+base = "p1"
+covers = ["street-changed"]
+pdf_replace = [["Job Address: Lot 123", "Job Address: Lot 124"], ["Sample Lane Sampleville WA", "Other Lane Sampleville WA"]]
+expect = { result = "skip", reason = "ADDRESS_MISMATCH" }
+
+[[case]]
+id = "lot-changed-suburb-too"
+base = "p1"
+covers = ["suburb-changed"]
+pdf_replace = [["Job Address: Lot 123", "Job Address: Lot 124"], ["Sample Lane Sampleville WA", "Sample Lane Exampleton WA"]]
+expect = { result = "skip", reason = "ADDRESS_MISMATCH" }
+
+[[case]]
+id = "lot-changed-project-internal-no-too"
+base = "p1"
+covers = ["project-internal-no-differs"]
+pdf_replace = [["Job Address: Lot 123", "Job Address: Lot 124"]]
+lookup = { project_internal_no = "2600004B" }
+expect = { result = "skip", reason = "UNEXPECTED_SCREEN" }
 
 [[case]]
 id = "street-changed"
@@ -572,7 +637,7 @@ id = "different-lot-letter"
 base = "p2"
 covers = ["different-lot-letter"]
 pdf_replace = [["Job Address: Lot 12A", "Job Address: Lot 12B"]]
-expect = { result = "skip", reason = "ADDRESS_MISMATCH" }
+expect = { result = "proceed", pln = "pln_10002", po_number = "2600002B/048", address_differs = ["lot"] }
 
 [[case]]
 id = "street-abbreviated"
@@ -615,10 +680,11 @@ expect = { result = "skip", reason = "ADDRESS_MISMATCH" }
 id = "lot-elsewhere-matches-project"
 base = "p1"
 covers = ["lot-elsewhere"]
-# C15: the project's lot is in the PDF, but not in the Job Address block.
+# C15: the project's lot is in the PDF, but not in the Job Address block: the
+# block's own lot is the one compared, so it is named as different.
 pdf_replace = [["COMPACTION Compaction test 1 each", "COMPACTION Compaction test as for Lot 77 1 each"]]
 lookup = { address = "Lot 77 (#45) Sample Lane Sampleville 6000 WA" }
-expect = { result = "skip", reason = "ADDRESS_MISMATCH" }
+expect = { result = "proceed", pln = "pln_10001", po_number = "2600001B/048", address_differs = ["lot"] }
 
 [[case]]
 id = "pdf-lot-12-dash-a-project-lot-12"
