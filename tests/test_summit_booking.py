@@ -61,7 +61,7 @@ from po_agent import cli
 from po_agent.b1 import readers
 from po_agent.core import controls, run, secrets, trace
 from po_agent.core.config import CONFIG_DIR, load_client
-from po_agent.core.errors import AccuracyBreach, WriteNotStarted
+from po_agent.core.errors import AccuracyBreach, GuardRefusal, WriteNotStarted
 from po_agent.core.models import (
     MySysLookup,
     NoteSnapshot,
@@ -1411,8 +1411,8 @@ BOTH_ITEMS = ("COMPACTION TEST", "BASE CUT INSPECTION")
 OWNER_ALERT = "Base Cut stage owner not as expected; set it by hand"
 
 
-def base_cut_note(items=BOTH_ITEMS, **kwargs):
-    return summit_note(pdf=summit_pdf(items=items), **kwargs)
+def base_cut_note(items=BOTH_ITEMS, *, po=PO, **kwargs):
+    return summit_note(po, pdf=summit_pdf(po, items=items), **kwargs)
 
 
 def trace_events(tmp_path: Path) -> list[dict]:
@@ -1504,15 +1504,120 @@ def test_a_stop_after_the_compaction_leaves_the_note_with_agent_2(
     assert notes_of(lines) == []
 
 
-def test_a_base_cut_only_stopped_before_submit_goes_back(env, capsys, tmp_path):
-    note = base_cut_note(("BASE CUT INSPECTION",), fail_at="fill")
+# Joey, 17 Dec 2026 (the added rule): a task form that differs before anything
+# is submitted skips only its Note; the run goes on.
+
+BASE_CUT_ITEM = ("BASE CUT INSPECTION",)
+FORM_SKIP = "FORM_NOT_AS_EXPECTED"
+
+
+@pytest.mark.parametrize("original", [UNASSIGNED, STAFF, POOL])
+@pytest.mark.parametrize("items", [BASE_CUT_ITEM, BOTH_ITEMS])
+@pytest.mark.parametrize("stop", ["form", "fill"])
+def test_a_form_that_differs_before_submit_skips_only_its_note(
+    stop, items, original, env, capsys, tmp_path
+):
+    note = base_cut_note(items, fail_at=stop, assignee=original)
+    other = base_cut_note(po="654321/020/01", assignee=original)
+    fake = fake_mysys(env, tmp_path, {"462001": note, "462002": other})
+
+    code, lines = run_summit(env, capsys, AT_0759_PERTH)
+
+    assert code == 0
+    assert note.assignee == original  # returned, as any stop before Submit
+    assert [(n["note_id"], n["outcome"], n["reason"]) for n in notes_of(lines)] == [
+        ("462001", "skipped", FORM_SKIP),
+        ("462002", "booked", None),
+    ]
+    ((kind, alert),) = alerts_of(lines)
+    assert (kind, alert["note_id"], alert["step"]) == (
+        "UNEXPECTED_SCREEN",
+        "462001",
+        "W1",
+    )
+    assert alert["detail"].startswith("task form not as expected, Note skipped (")
+    assert submits(fake) == ["submit 462002", "submit 462002"]
+    summary = summary_of(lines)
+    counts = [summary[key] for key in ("booked", "skipped", "partial")]
+    assert counts == [1, 1, 0]
+
+
+def test_a_creator_not_in_the_select_skips_only_a_base_cut_note(env, capsys, tmp_path):
+    note = base_cut_note(BASE_CUT_ITEM)
+    fake_mysys(env, tmp_path, {"462001": note}, creator_options=("NH Sub Floor",))
+
+    code, lines = run_summit(env, capsys, AT_1000_PERTH)
+
+    assert code == 0
+    ((_, alert),) = alerts_of(lines)
+    assert "reason=CREATOR_UNKNOWN" in alert["detail"]
+    assert note.assignee == UNASSIGNED
+
+
+def test_a_skipped_base_cut_note_that_cannot_go_back_stops_the_run(
+    env, capsys, tmp_path
+):
+    note = base_cut_note(BASE_CUT_ITEM, fail_at="fill")
+    fake = fake_mysys(
+        env,
+        tmp_path,
+        {"462001": note, "462002": base_cut_note(po="654321/020/01")},
+        fail_return=True,
+    )
+
+    code, lines = run_summit(env, capsys, AT_1000_PERTH)
+
+    assert code == 1
+    assert note.assignee == AGENT
+    ((kind, alert),) = alerts_of(lines)
+    assert kind == "UNEXPECTED_SCREEN"
+    assert "Note not returned" in alert["detail"]
+    assert notes_of(lines) == []
+    assert submits(fake) == []
+
+
+def test_a_guard_refusal_on_a_base_cut_form_still_stops_the_run(env, capsys, tmp_path):
+    note = base_cut_note(BASE_CUT_ITEM, fail_at="fill", fail_with=GuardRefusal)
+    fake_mysys(env, tmp_path, {"462001": note})
+
+    code, lines = run_summit(env, capsys, AT_1000_PERTH)
+
+    assert code == 1
+    assert [kind for kind, _ in alerts_of(lines)] == ["GUARD_REFUSAL"]
+    assert note.assignee == UNASSIGNED
+
+
+def test_a_compaction_only_form_that_differs_still_stops_the_run(env, capsys, tmp_path):
+    note = summit_note(fail_at="fill")
     fake_mysys(env, tmp_path, {"462001": note})
 
     code, lines = run_summit(env, capsys, AT_1000_PERTH)
 
     assert code == 1
     assert note.assignee == UNASSIGNED
-    assert "PARTIAL_WRITE" not in {kind for kind, _ in alerts_of(lines)}
+    assert notes_of(lines) == []
+
+
+def test_a_base_cut_only_booking_s_last_clicks_are_traced_under_its_own_note(
+    env, capsys, tmp_path
+):
+    # The trace check of SPEC 5.2: mark_solved under the Note it solved.
+    fake_mysys(
+        env,
+        tmp_path,
+        {
+            "462001": base_cut_note(BASE_CUT_ITEM),
+            "462002": base_cut_note(BASE_CUT_ITEM, po="654321/020/01"),
+        },
+    )
+
+    run_summit(env, capsys, AT_1000_PERTH)
+
+    solved = [e for e in trace_events(tmp_path) if "mark_solved" in e.values()]
+    assert [(e["note_id"], e["step"]) for e in solved] == [
+        ("462001", "W5"),
+        ("462002", "W5"),
+    ]
 
 
 def test_the_same_both_item_po_sent_again_is_a_duplicate(env, capsys, tmp_path):

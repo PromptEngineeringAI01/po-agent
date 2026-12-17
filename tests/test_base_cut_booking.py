@@ -30,6 +30,7 @@ from po_agent.core.errors import (
     AccuracyBreach,
     GuardRefusal,
     PartialWrite,
+    TaskFormDiffers,
     WriteNotStarted,
 )
 from po_agent.core.models import (
@@ -129,6 +130,8 @@ def mysys(
     detail_opens: int = 99,
     added_at_hold: dict[str, object] | None = None,
     wrong_tick: bool = False,
+    form_without: str | None = None,
+    pool_preselected: bool = False,
 ) -> str:
     """base_url after login, holding `tasks`. A new Base Cut's row shows
     `base_cut_status` and its Active Stage owner `owner` (no owner element
@@ -137,8 +140,10 @@ def mysys(
     the owner the chosen pool, or `owner_after`. Only the first
     `detail_opens` clicks open a task's screen. `added_at_hold`: a task a
     person adds while the new compaction is put On Hold. `wrong_tick`: the
-    Base Cut's checkbox ticks the compaction's too. The body's `data-tasks`
-    holds every task MySys has."""
+    Base Cut's checkbox ticks the compaction's too. `form_without`: the id of
+    a Create New Task control that isn't there. `pool_preselected`: Assign
+    Stage Owner opens with the stage's own pool chosen. The body's
+    `data-tasks` holds every task MySys has."""
     data = json.dumps(
         {
             "tasks": tasks,
@@ -153,6 +158,8 @@ def mysys(
             "detailOpens": detail_opens,
             "addedAtHold": added_at_hold,
             "wrongTick": wrong_tick,
+            "formWithout": form_without,
+            "poolPreselected": pool_preselected,
         }
     )
     return f"""<!doctype html><meta charset="utf-8"><body>
@@ -236,6 +243,7 @@ function openForm() {{
     + line('Sale Office', '<select><option selected>Prompt Engineering Pty Ltd</option></select>')
     + line('Delivery Office', '<select><option selected>Choose...</option></select>')
     + line('Note', '<textarea id="note"></textarea>') + '</div><button onclick="submitTask()">Submit</button></div>{CLOSE}';
+  if (FAKE.formWithout) byId(FAKE.formWithout).remove();
   byId('form').hidden = false;
 }}
 function ticked(i) {{
@@ -288,6 +296,7 @@ function openAssign(t) {{
     + ' <select id="stage_pool"><option>--- Select Pool ---</option>' + FAKE.pools.map((pool) => '<option>' + pool + '</option>').join('') + '</select></div>'
     + '<div><label>Attach client file</label><input type="checkbox" checked aria-label="Attach client file"></div>'
     + '<div><label>Note</label><input aria-label="Note"></div><div><button id="assign_submit">Submit</button></div></div>{CLOSE}';
+  if (FAKE.poolPreselected) byId('stage_pool').value = t.owner;
   byId('assign_submit').onclick = () => {{
     document.body.dataset.assigned = byId('stage_user').value + '|' + byId('stage_pool').value;
     t.owner = FAKE.ownerAfter || byId('stage_pool').value;
@@ -653,11 +662,65 @@ def test_a_form_not_read_back_stops_c1_with_nothing_more_submitted(
     assert actions(guard).count("submit_task") == 1
 
 
-def test_the_same_on_a_base_cut_only_order_is_write_not_started(serve, guard, folder):
-    with pytest.raises(WriteNotStarted) as caught:
-        book(serve(wrong_tick=True), guard, folder, ONLY)
+# Joey, 17 Dec 2026, the added rule: a form that differs before anything is
+# submitted skips only its Note. The booker names it with its own error.
 
-    assert caught.value.field == "ticked"
+
+@pytest.mark.parametrize(
+    ("items", "fake", "field"),
+    [
+        (ONLY, {"wrong_tick": True}, "ticked"),
+        # Gone or renamed: found before the guard is asked, so no refusal.
+        (ONLY, {"form_without": "tick_1"}, "task"),
+        (BOTH, {"form_without": "tick_0"}, "task"),
+        (ONLY, {"form_without": "creator"}, "creator"),
+        (ONLY, {"form_without": "po_number"}, "po_number"),
+        (ONLY, {"form_without": "docs"}, "documents"),
+        (ONLY, {"form_without": "note"}, "note"),
+        (BOTH, {"form_without": "note"}, "note"),
+    ],
+)
+def test_a_form_that_differs_before_any_submit_is_task_form_differs(
+    items, fake, field, serve, guard, folder, monkeypatch
+):
+    monkeypatch.setattr(wait, "LOAD_TIMEOUT_MS", 3000)
+    served = serve(**fake)
+
+    with pytest.raises(TaskFormDiffers) as caught:
+        book(served, guard, folder, items)
+
+    assert (caught.value.step, caught.value.field) == ("W1", field)
+    assert "submit_task" not in actions(guard)
+    assert all(outcome == "done" for _, outcome in guard.history)
+    assert served[0].is_closed()  # the form is abandoned
+
+
+def test_a_form_that_differs_at_c1_is_still_a_partial_write(
+    serve, guard, folder, monkeypatch
+):
+    monkeypatch.setattr(wait, "LOAD_TIMEOUT_MS", 3000)
+
+    error = stops(serve(form_without="tick_1"), guard, folder)
+
+    assert error.step == "C1"
+    assert actions(guard).count("submit_task") == 1
+
+
+def test_a_guard_refusal_on_the_form_still_stops_the_run(
+    serve, guard, folder, monkeypatch
+):
+    real = guard.vet
+
+    def vet(action, *args):
+        if action == "set_task_note":
+            return Refused(Refusal.TARGET_AMBIGUOUS)
+        return real(action, *args)
+
+    monkeypatch.setattr(guard, "vet", vet)
+
+    with pytest.raises(GuardRefusal):
+        book(serve(), guard, folder, ONLY)
+
     assert "submit_task" not in actions(guard)
 
 
@@ -710,6 +773,26 @@ def owner_run(served, guard, folder) -> int:
 def short_owner_wait(monkeypatch) -> None:
     """An owner that isn't the pool is read for the whole load wait."""
     monkeypatch.setattr(wait, "LOAD_TIMEOUT_MS", 3000)
+
+
+@pytest.mark.usefixtures("short_owner_wait")
+@pytest.mark.parametrize("preselected", [False, True])
+def test_another_pool_is_replaced_however_the_window_opens(
+    preselected, serve, guard, folder
+):
+    # The window may open with the stage's own pool chosen (row 39).
+    served = serve(owner="Fake Pool", pool_preselected=preselected)
+
+    assert owner_run(served, guard, folder) == 0
+    assert stored(served[0])[FIRST]["owner"] == OWNER_POOL
+
+
+@pytest.mark.usefixtures("short_owner_wait")
+def test_a_pool_option_with_spaces_around_it_is_chosen(serve, guard, folder):
+    served = serve(owner="Unassigned", pools=("Fake Pool", f"\u00a0{OWNER_POOL} "))
+
+    assert owner_run(served, guard, folder) == 0
+    assert all(outcome == "done" for _, outcome in guard.history)
 
 
 @pytest.mark.usefixtures("short_owner_wait")

@@ -542,7 +542,6 @@ class FakeMySys:
         rule,
         *,
         task=None,
-        step="W1",
     ):
         # The project window (screen-map row 07).
         self._call("reopen", proceed.note_id)
