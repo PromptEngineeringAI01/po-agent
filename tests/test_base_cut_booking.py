@@ -735,6 +735,8 @@ def test_a_base_cut_not_held_is_a_partial_write(
     fake, field, last, items, task_no, step, serve, guard, folder
 ):
     served = serve(**{fake: task_no})
+    if fake == "hold_lost":  # Un-Hold is waited for in full
+        served[0].set_default_timeout(3000)
     held: list[str] = []
 
     with pytest.raises(PartialWrite) as caught:
