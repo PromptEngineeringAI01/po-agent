@@ -45,6 +45,11 @@ SCENARIOS: dict[str, tuple[tuple[str, str], ...]] = {
             "test_the_note_cap_leaves_the_rest_for_the_next_run",
         ),
         (
+            "book-another-lot",
+            "tests/test_b1_address_differs.py::"
+            "test_a_different_lot_is_booked_and_named_without_an_alert",
+        ),
+        (
             "kill-switch-return",
             "tests/test_run_controls_offline.py::"
             "test_a_kill_switch_mid_note_returns_it_in_a_fresh_context_and_exits_0",

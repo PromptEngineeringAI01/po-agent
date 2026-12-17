@@ -992,6 +992,10 @@ def _book_note(
         raise
     progress.held = {}  # booked: linked and Solved, never returned
     record(log.booked, task_no)  # flushes W5's guard actions first
+    if proceed.address_differs:
+        output.address_differs(
+            output.AddressDiffers(note_id=note_id, fields=list(proceed.address_differs))
+        )
     return output.Note(
         note_id=note_id,
         outcome="booked",
