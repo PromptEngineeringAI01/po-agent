@@ -68,7 +68,7 @@ _FILE_NAME = re.compile(r"^(\d{4}-\d{2}-\d{2})\.jsonl$")
 
 STEPS = frozenset(
     {str(n) for n in range(12)}
-    | {"2a", "W1", "W2", "W3", "W4", "W5", "return", "decide"}
+    | {"2a", "W1", "W2", "W3", "C1", "C2", "C3", "W4", "W5", "return", "decide"}
 )
 # The run log's checks (core/runlog.py) and the trace's own events.
 CHECKS = frozenset(

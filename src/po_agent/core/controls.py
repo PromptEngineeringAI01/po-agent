@@ -17,7 +17,7 @@ built before any booking code (D1).
   older ones every run (`run_order`).
 - Stale-Note stop (D6): `run` and `run --decide-only`, after login and
   before the eligible list is read; `spike` skips it.
-- Assignee check (3.6), before W1 and W4 only (D7): a fresh Note Pool read,
+- Assignee check (3.6), before W1, C1 and W4 only (D7): a fresh Note Pool read,
   never the open Note window (row 23: it doesn't refresh its Assignee).
   The booker reopens the window it needs afterwards (row 25).
 
@@ -50,12 +50,15 @@ from po_agent.core.runlog import RunLog
 from po_agent.mysys import driver
 from po_agent.mysys.guard import ActionGuard
 
-STEPS = ("W1", "W2", "W3", "W4", "W5")
-# Nothing is submitted before W3 (W2 submits the task), so a stop there
+# C1-C3: Agent 2's second task, a Base Cut Inspection, made after the
+# compaction's W3 (or C3 alone after W2; Joey, 17 Dec 2026).
+STEPS = ("W1", "W2", "W3", "C1", "C2", "C3", "W4", "W5")
+# Nothing is submitted before W2's click (C1-C3 come after one), so a stop there
 # leaves nothing in MySys but the Note with the agent.
 NOT_SUBMITTED = ("W1", "W2")
-# D7: a fresh Note Pool read leaves the window the booker is in.
-ASSIGNEE_CHECK_STEPS = ("W1", "W4")
+# D7: a fresh Note Pool read leaves the window the booker is in. C1 is W1's
+# checks again, for the second task.
+ASSIGNEE_CHECK_STEPS = ("W1", "C1", "W4")
 # Agent 3's Variation writes (task 10.10; SPEC.md -> Agent 3, The take and
 # the writes): V1-V3 per target task, V4 on Note A, V5 on Note B, V6
 # on each older copy of either.
@@ -209,10 +212,10 @@ def assignee_check(
     agent: str,
     log: RunLog | None = None,
 ) -> AssigneeCheck:
-    """The check `Controls` runs before W1 and W4: reload, search the Note
+    """The check `Controls` runs before W1, C1 and W4: reload, search the Note
     ID under All Pools, and the one row whose ID cell equals it must have
-    Assignee `agent`. Someone else -> NoteTaken before W1. Before W4 the
-    task exists and is on hold, so any failure is PartialWrite: the Note
+    Assignee `agent`. Someone else -> NoteTaken before W1. Before C1 and W4
+    a task exists, so any failure is PartialWrite: the Note
     stays with the agent and is never returned to the pool, where it would
     look unbooked (3.6 review). `page` is the booker's browser context:
     build one check per context. With `log`, each check is an

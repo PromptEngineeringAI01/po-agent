@@ -30,7 +30,7 @@ from po_agent.core.errors import (
     UnexpectedScreen,
     WriteNotStarted,
 )
-from po_agent.core.models import SkipReason
+from po_agent.core.models import BASE_CUT, COMPACTION_TEST, SkipReason
 from po_agent.core.runlog import RunLog
 from po_agent.mysys import driver, wait
 from po_agent.mysys import tasks as task_table
@@ -47,7 +47,17 @@ SELECT_POOL = driver.SELECT_POOL
 ALL_POOLS = driver.ALL_POOLS
 ALL_LOCKED = driver.ALL_LOCKED
 PROJECTS_NO_RECORD = driver.PROJECTS_NO_RECORD
-NEW_TASK_STATUSES = ("New Project", "Inspection Analysis")
+# A new task's Status cell (row 10). A Base Cut Inspection goes on to Report
+# Analysis (Joey, 17 Dec 2026).
+NEW_TASK_STATUSES = {
+    COMPACTION_TEST: ("New Project", "Inspection Analysis"),
+    BASE_CUT: ("New Project", "Report Analysis"),
+}
+# Each task's own checkbox in Create New Task, `- <name>` (row 08).
+TICK_ACTIONS = {
+    COMPACTION_TEST: "tick_compaction_test",
+    BASE_CUT: "tick_base_cut_inspection",
+}
 SNAPSHOT_DIR = Path(__file__).resolve().parents[3] / "private" / "captures" / "test"
 # The Projects list as a hashable state (_project_list): ("none",) or
 # ("rows", row texts, pages).
@@ -728,20 +738,21 @@ def fill_task_form(
     *,
     creator: str,
     filed_as: Sequence[str] | None = None,
+    name: str = COMPACTION_TEST,
 ) -> None:
     """Step 6 up to Submit: Creator (the Proceed's, an option read first:
-    `creator_option`), - Compaction Test, PO Number, the PDF to Documents
+    `creator_option`), the task's own checkbox (`name`), PO Number, the PDF to Documents
     from memory (the admin's block: the task's own Client Documents;
     decisions, 12 Nov 2026), Note = the email body; then every read-back.
     `filed_as`: the names the Documents block may show the PDF as (the
     Proceed's `document_names`; None: `file_name` only)."""
     select = _field(form, "Creator", "select")
     guard.act("set_creator", form, select, creator_option(select, creator))
-    compaction = form.get_by_role("checkbox", name="- Compaction Test", exact=True)
-    guard.act("tick_compaction_test", form, compaction)
+    tick = form.get_by_role("checkbox", name=f"- {name}", exact=True)
+    guard.act(TICK_ACTIONS[name], form, tick)
     po_box = _field(form, "PO Number", "input")
     if not _shows(po_box, wait.LOAD_TIMEOUT_MS):
-        raise WriteNotStarted("Compaction Test form did not open")
+        raise WriteNotStarted("the task's form did not open")
     guard.act("set_po_number", form, po_box, po_number)
     upload = _field(form, "Documents", 'input[type="file"]')
     payload: FilePayload = {
@@ -752,7 +763,7 @@ def fill_task_form(
     guard.act("upload_document", form, upload, payload)
     guard.act("set_task_note", form, _field(form, "Note", "textarea"), body)
     check_task_form(
-        form, po_number, body, file_name, creator=creator, filed_as=filed_as
+        form, po_number, body, file_name, creator=creator, filed_as=filed_as, name=name
     )
 
 
@@ -764,15 +775,17 @@ def check_task_form(
     *,
     creator: str,
     filed_as: Sequence[str] | None = None,
+    name: str = COMPACTION_TEST,
 ) -> None:
     """Row 09 read-back before Submit; any mismatch -> WriteNotStarted.
+    The one ticked checkbox is `- <name>`.
     The Documents block shows the PDF as exactly one of `filed_as` (None:
     `file_name`)."""
     documents = _container(form, "Documents", 'input[type="file"]')
     names = tuple(filed_as) if filed_as else (file_name,)
     shown = documents.get_by_text(names[0], exact=True)
-    for name in names[1:]:
-        shown = shown.or_(documents.get_by_text(name, exact=True))
+    for filed in names[1:]:
+        shown = shown.or_(documents.get_by_text(filed, exact=True))
     if not _shows(shown, wait.LOAD_TIMEOUT_MS):
         raise WriteNotStarted("task form not as expected", field="documents")
     # No file row (a header row is not one); not found once is not empty.
@@ -781,9 +794,7 @@ def check_task_form(
         checks = {
             "creator": _chosen(_field(form, "Creator", "select")) == creator,
             "ticked": form.get_by_role("checkbox", checked=True).count() == 1
-            and form.get_by_role(
-                "checkbox", name="- Compaction Test", exact=True
-            ).is_checked(),
+            and form.get_by_role("checkbox", name=f"- {name}", exact=True).is_checked(),
             "task_client": "Same as Project"
             in _container(form, "Task Client", "button").inner_text(),
             "task_name": form.get_by_role(
@@ -801,9 +812,9 @@ def check_task_form(
         }
     except PlaywrightError:
         raise WriteNotStarted("task form not readable") from None
-    for name, ok in checks.items():
+    for field, ok in checks.items():
         if not ok:
-            raise WriteNotStarted("task form not as expected", field=name)
+            raise WriteNotStarted("task form not as expected", field=field)
 
 
 def submit_task(guard: ActionGuard, form: Locator) -> None:
@@ -829,7 +840,7 @@ def wait_new_task(form: Locator, project: Locator, before: set[str]) -> str:
         try:
             tasks = task_table.compaction_tasks(task_rows(project))
             task_id = task_table.new_task(before, tasks)
-            if tasks[task_id] not in NEW_TASK_STATUSES:
+            if tasks[task_id] not in NEW_TASK_STATUSES[COMPACTION_TEST]:
                 raise PartialWrite(
                     "new task status not as expected", reason="TASK_STATUS"
                 )
@@ -847,10 +858,12 @@ def wait_new_task(form: Locator, project: Locator, before: set[str]) -> str:
 # W2: the new task and its read-back (rows 10, 19)
 
 
-def new_task_after_submit(form: Locator, project: Locator, before: set[str]) -> str:
+def new_task_after_submit(
+    form: Locator, project: Locator, before: set[str], *, name: str = COMPACTION_TEST
+) -> str:
     """Row 10: the form closes, then the settled task table (as at step 10)
-    shows exactly one Compaction Test number not in `before`, with Status New
-    Project or Inspection Analysis, within 15 s (one settled read may add up
+    shows exactly one number of a task called `name` not in `before`, with one
+    of its new Statuses (NEW_TASK_STATUSES), within 15 s (one settled read may add up
     to its own 15 s). None, more than one (rows that arrived after step 10's
     wait, decisions 4 Nov 2026) or the form still open -> PartialWrite."""
     if not _gone(form):
@@ -861,14 +874,14 @@ def new_task_after_submit(form: Locator, project: Locator, before: set[str]) -> 
     def read() -> bool:
         nonlocal problem
         try:
-            tasks = driver.settled_tasks(project)
+            tasks = driver.settled_tasks(project, name)
         except UnexpectedScreen:
             return False
         new = [task for task in tasks if task not in before]
         if len(new) > 1:
             raise PartialWrite("more than one new task", reason="NO_NEW_TASK")
         if len(new) == 1:
-            if tasks[new[0]] in NEW_TASK_STATUSES:
+            if tasks[new[0]] in NEW_TASK_STATUSES[name]:
                 found.append(new[0])
                 return True
             problem = "TASK_STATUS"  # the Status cell can fill in later
@@ -879,21 +892,28 @@ def new_task_after_submit(form: Locator, project: Locator, before: set[str]) -> 
     return found[0]
 
 
-def _details_row(project: Locator, task_no: str) -> Locator:
+def _details_row(
+    project: Locator, task_no: str, name: str = COMPACTION_TEST
+) -> Locator:
     """The row right after the task's own header row: anchored on the task
     number, never on a value older tasks share."""
-    header = _task_header(project, task_no)
+    header = _task_header(project, task_no, name)
     if header.count() != 1:
         raise UnexpectedScreen("task row not found once")
     return header.locator("xpath=following-sibling::tr[1]")
 
 
 def check_new_task_row(
-    project: Locator, task_no: str, agent: str, *, creator: str
+    project: Locator,
+    task_no: str,
+    agent: str,
+    *,
+    creator: str,
+    name: str = COMPACTION_TEST,
 ) -> Locator:
     """Row 10: the new task's details row shows Lodged By the agent and Task
     Creator the Proceed's creator (the first two columns); returns that row."""
-    details = _details_row(project, task_no)
+    details = _details_row(project, task_no, name)
     try:
         cells = [c.strip() for c in details.locator("td").all_inner_texts()]
     except PlaywrightError:
@@ -918,14 +938,16 @@ def _bold(page: Page, label: str) -> Locator:
     return page.locator("strong").filter(has_text=driver._label_pattern(label))
 
 
-def task_detail_window(page: Page, task_no: str) -> Locator:
+def task_detail_window(
+    page: Page, task_no: str, name: str = COMPACTION_TEST
+) -> Locator:
     """Row 19: the project window showing the task: its heading `TSK_<n> `
-    and its section `tsk_<n> [Compaction Test]`, for this number only."""
+    and its section `tsk_<n> [<name>]`, for this number only."""
     number = task_no.removeprefix("tsk_")
     return _innermost(
         page,
         page.get_by_role("heading", name=re.compile(rf"^TSK_{number} ")),
-        page.get_by_role("heading", name=f"{task_no} [Compaction Test]", exact=True),
+        page.get_by_role("heading", name=f"{task_no} [{name}]", exact=True),
     )
 
 
@@ -939,18 +961,25 @@ def open_task_detail(
 
 
 def check_task_detail(
-    page: Page, task_no: str, po_number: str, body: str, agent: str, *, creator: str
+    page: Page,
+    task_no: str,
+    po_number: str,
+    body: str,
+    agent: str,
+    *,
+    creator: str,
+    name: str = COMPACTION_TEST,
 ) -> Locator:
     """Row 19: the screen must name the new task, else PartialWrite; then
-    PO Number, Lodged By and Notes in its `tsk_<n> [Compaction Test]`
+    PO Number, Lodged By and Notes in its `tsk_<n> [<name>]`
     section and Task Creator in the Client section. Nothing here is
     clicked. Returns the window."""
-    window = task_detail_window(page, task_no)
+    window = task_detail_window(page, task_no, name)
     if not _shows(window, wait.LOAD_TIMEOUT_MS):
         raise PartialWrite("task detail not as mapped")
     task = _section(
         window,
-        page.get_by_role("heading", name=f"{task_no} [Compaction Test]", exact=True),
+        page.get_by_role("heading", name=f"{task_no} [{name}]", exact=True),
         _bold(page, "PO Number:"),
     )
     client = _section(
@@ -964,9 +993,9 @@ def check_task_detail(
         "notes": (_labelled(task, "Notes"), " ".join(body.split())),
         "task_creator": (_labelled(client, "Task Creator:"), creator),
     }
-    for name, (read, wanted) in values.items():
+    for field, (read, wanted) in values.items():
         if read != wanted:
-            raise AccuracyBreach("task detail not as booked", field=name)
+            raise AccuracyBreach("task detail not as booked", field=field)
     return window
 
 
@@ -1097,6 +1126,7 @@ def check_project_document(
     *,
     filed_as: Sequence[str] | None = None,
     task_documents: bool = False,
+    name: str = COMPACTION_TEST,
 ) -> bool:
     """Row 19: the project's Documents tab, the section headed by the new
     task number (older tasks have their own copies): exactly one row, Type
@@ -1172,12 +1202,12 @@ def check_project_document(
         if len(cells) < 3 or cells[1] != document_type:
             raise AccuracyBreach("document not as booked", field="document_type")
         names = tuple(filed_as) if filed_as else (file_name,)
-        if not any(cells[2].startswith(name) for name in names):
+        if not any(cells[2].startswith(filed) for filed in names):
             raise AccuracyBreach("document not as booked", field="document_file")
     tasks = window.get_by_role("button", name="Tasks", exact=True)
     guard.act("open_project_tasks", window, tasks)
     project = project_window(page, pln)
-    if not _shows(_task_header(project, task_no), wait.LOAD_TIMEOUT_MS):
+    if not _shows(_task_header(project, task_no, name), wait.LOAD_TIMEOUT_MS):
         raise PartialWrite("task table did not come back")
     return fallback
 
@@ -1185,8 +1215,10 @@ def check_project_document(
 # Hold (rows 11-12)
 
 
-def _task_header(project: Locator, task_id: str) -> Locator:
-    text = project.page.get_by_text(f"({task_id}) | Compaction Test", exact=True)
+def _task_header(
+    project: Locator, task_id: str, name: str = COMPACTION_TEST
+) -> Locator:
+    text = project.page.get_by_text(f"({task_id}) | {name}", exact=True)
     return project.get_by_role("row").filter(has=text)
 
 

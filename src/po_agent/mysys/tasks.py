@@ -58,16 +58,18 @@ def _details(rows: Sequence[Sequence[str]], index: int) -> Sequence[str] | None:
     return rows[index + 1]
 
 
-def project_tasks(rows: Sequence[Sequence[str]]) -> tuple[ProjectTask, ...]:
+def project_tasks(
+    rows: Sequence[Sequence[str]], needed: Sequence[str] = (COMPACTION_TEST,)
+) -> tuple[ProjectTask, ...]:
     """Every task in table order (task 9.8): each header row's number and
     name, and the details row right below it, whose second cell is the Task
-    Creator and last the Status (row 07). A Compaction Test header without a
-    details row is UnexpectedScreen; another task's keeps an empty
+    Creator and last the Status (row 07). A header of a `needed` name without
+    a details row is UnexpectedScreen; another task's keeps an empty
     (unknown) status and Task Creator, as B1 never stopped on one."""
     found = []
     for index, task_no, name in _headers(rows):
         details = _details(rows, index)
-        if details is None and name == COMPACTION_TEST:
+        if details is None and name in needed:
             raise UnexpectedScreen("task row not recognised")
         found.append(
             ProjectTask(

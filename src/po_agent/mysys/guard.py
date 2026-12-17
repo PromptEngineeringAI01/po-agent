@@ -92,6 +92,8 @@ ALLOWLIST: dict[str, Kind] = {
     "open_create_new_task": Kind.CLICK,
     "set_creator": Kind.SELECT,
     "tick_compaction_test": Kind.CHECK,
+    # Agent 2's Base Cut Inspection (Joey, 17 Dec 2026): pinned below.
+    "tick_base_cut_inspection": Kind.CHECK,
     "set_po_number": Kind.FILL,
     "upload_document": Kind.UPLOAD,
     "set_task_note": Kind.FILL,
@@ -121,6 +123,8 @@ ALLOWLIST: dict[str, Kind] = {
     "open_variation_detail": Kind.CLICK,
     "open_stage_owner": Kind.CLICK,  # its value: the owner it shows
     "select_stage_owner": Kind.SELECT,
+    # A new Base Cut Inspection's owner pool (Joey, 17 Dec 2026).
+    "select_stage_owner_pool": Kind.SELECT,
     "submit_stage_owner": Kind.CLICK,
     # Agent 3's peek (Joey, 14 Dec 2026; row 19): a target task's Stage Table
     # tab, read for its Certify Analysis person; pinned below.
@@ -214,7 +218,7 @@ PRESS_TARGETS = {
 }
 PRESS_KEY = "Enter"
 # W2's read-only clicks (row 19) and W4's select (row 20): the role, and the
-# exact name (None: any), of the one kind of element each may click.
+# exact name (None: any), of the one kind of element each may click or tick.
 CLICK_TARGETS: dict[str, tuple[str, str | None]] = {
     "open_new_task_detail": ("cell", None),  # a cell of the details row
     "open_project_documents": ("button", "Documents"),
@@ -231,6 +235,8 @@ CLICK_TARGETS: dict[str, tuple[str, str | None]] = {
     "open_variation_detail": ("cell", None),
     "submit_stage_owner": ("button", "Submit"),
     "open_stage_table": ("button", "Stage Table"),
+    # Create New Task's own checkbox for the task (row 08).
+    "tick_base_cut_inspection": ("checkbox", "- Base Cut Inspection"),
 }
 # A CLICK action whose one target's whole text (whitespace collapsed) is
 # exactly this: a Project menu item has no role or name of its own.
@@ -260,6 +266,7 @@ SCOPE_HEADINGS = {
     "set_variation_note": NEW_VARIATION_HEADING,
     "submit_variation": NEW_VARIATION_HEADING,
     "select_stage_owner": ASSIGN_STAGE_HEADING,
+    "select_stage_owner_pool": ASSIGN_STAGE_HEADING,
     "submit_stage_owner": ASSIGN_STAGE_HEADING,
 }
 # A field action's one target: the only `control` (CSS) in the window's one
@@ -267,8 +274,10 @@ SCOPE_HEADINGS = {
 # driver's label_block finds it (rows 09, 36, 39). Client Documents, never PO
 # Documents; on live its file input is Fine Uploader's, opacity 0 inside the
 # visible Upload button, which Playwright counts as visible (flag 6). The
-# stage owner's user select, never the Pool select (`--- Select Pool ---`).
+# stage owner's user select, never the Pool select (`--- Select Pool ---`),
+# which is `select_stage_owner_pool`'s only target.
 STAGE_USER_PLACEHOLDER = "--- Select User ---"
+STAGE_POOL_PLACEHOLDER = "--- Select Pool ---"
 LABEL_TARGETS = {
     "set_variation_po_number": ("PO Number", "input"),
     "upload_variation_client_document": ("Client Documents", 'input[type="file"]'),
@@ -277,10 +286,17 @@ LABEL_TARGETS = {
         "Assign Stage to",
         f'select:has(option:text-is("{STAGE_USER_PLACEHOLDER}"))',
     ),
+    "select_stage_owner_pool": (
+        "Assign Stage to",
+        f'select:has(option:text-is("{STAGE_POOL_PLACEHOLDER}"))',
+    ),
 }
 # A SELECT action that may never choose this option: the placeholder would
 # leave the stage with no owner on Submit (10.1 review).
-SELECT_NEVER = {"select_stage_owner": STAGE_USER_PLACEHOLDER}
+SELECT_NEVER = {
+    "select_stage_owner": STAGE_USER_PLACEHOLDER,
+    "select_stage_owner_pool": STAGE_POOL_PLACEHOLDER,
+}
 # `open_stage_owner` (row 38; Joey's DevTools look, 1 Dec 2026): a span bound
 # exactly to this, whose text is exactly the owner the caller read (its
 # value), the only element so bound in the one innermost block holding the

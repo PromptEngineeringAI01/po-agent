@@ -213,6 +213,8 @@ class SummitProfile(ClientProfile):
     client: Literal["summit"]
     any_assignee_before: time
     project_document_type: str = Field(min_length=1)
+    # A new Base Cut Inspection's stage owner (Joey, 17 Dec 2026).
+    base_cut_owner_pool: str = Field(min_length=1, pattern=r"\S")
     company: tuple[Company, ...] = Field(min_length=1)
 
     @field_validator("company", mode="after")

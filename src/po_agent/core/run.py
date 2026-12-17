@@ -88,7 +88,7 @@ from po_agent.core.client import (
     WritePath,
 )
 from po_agent.core.client import newest_first as newest_first  # moved (10.3)
-from po_agent.core.config import ClientProfile, Config
+from po_agent.core.config import ClientProfile, Config, SummitProfile
 from po_agent.core.errors import (
     AccuracyBreach,
     ConfigError,
@@ -128,12 +128,12 @@ OTHER_PDF = "OTHER_PDF"
 # The booker's steps from the Submit click on (4.2): with one of these types,
 # the task may exist in MySys. W2's before_write errors (KillSwitch, a config
 # error) also say W2 but are other types and come before the click.
-SUBMITTED_STEPS = ("W2", "W3", "W4", "W5")
+SUBMITTED_STEPS = ("W2", "W3", "C1", "C2", "C3", "W4", "W5")
 SUBMITTED_TYPES = (PartialWrite, AccuracyBreach, GuardRefusal)
 # Past W2's click every booker error is one of SUBMITTED_TYPES (Ctrl+C
 # included); any other error that names one of these steps is still a
 # partial write.
-AFTER_W2 = ("W3", "W4", "W5")
+AFTER_W2 = ("W3", "C1", "C2", "C3", "W4", "W5")
 # The hold re-check: tasks read per run, newest first (about 15-20 s each).
 HOLD_RECHECK_CAP = 10
 HOLD_LOST_DETAIL = {
@@ -155,6 +155,8 @@ OWNER_MISMATCH_DETAIL = {
     for task in ("Residential Analysis", "Site Classification & Footing Details")
 }
 OWNER_MISMATCH_ANY = "Variation stage owner not as expected; set it by hand"
+# Agent 2's C3 (Joey, 17 Dec 2026).
+BASE_CUT_OWNER_DETAIL = "Base Cut stage owner not as expected; set it by hand"
 
 
 class Account(NamedTuple):
@@ -953,10 +955,14 @@ def _book_note(
     config_dir: Path,
     profile: ClientProfile | None,
 ) -> output.Note:
-    """W1-W5 for a Note the agent holds, then the trace's booked event and
-    the NOTE line "booked". From the Submit click on, the booker's own
-    error is kept (`progress.submitted`): the Note is never returned."""
+    """W1-W5 (C1-C3 too for a Base Cut Inspection) for a Note the agent
+    holds, then the trace's booked event and the NOTE line "booked", its
+    task_id every task made. The held and booked events are the compaction's
+    only: the hold re-check reads no other task. From the Submit click on,
+    the booker's own error is kept (`progress.submitted`): the Note is never
+    returned."""
     note_id = note.note_id
+    held: list[str] = []
 
     def record(write: Callable[..., None], task_no: str) -> None:
         """The trace's held or booked event, for the next runs' hold
@@ -973,8 +979,12 @@ def _book_note(
         except OSError:
             pass
 
+    def on_held(task_no: str) -> None:
+        held.append(task_no)
+        record(log.held, task_no)
+
     try:
-        task_no = _book(
+        task_nos = _book(
             guard,
             page,
             config,
@@ -985,20 +995,21 @@ def _book_note(
             note_id=note_id,
             log=log,
             profile=profile,
-            on_held=lambda held: record(log.held, held),
+            on_held=on_held,
         )
     except BaseException as error:
         if _submitted(error):
             progress.submitted = error
         raise
     progress.held = {}  # booked: linked and Solved, never returned
-    record(log.booked, task_no)  # flushes W5's guard actions first
+    for task_no in held:
+        record(log.booked, task_no)  # flushes W5's guard actions first
     return output.Note(
         note_id=note_id,
         outcome="booked",
         po_number=client.po_number(note),
         pln=proceed.pln,
-        task_id=task_no,
+        task_id=task_nos,
     )
 
 
@@ -1018,7 +1029,17 @@ def _book(
 ) -> str:
     """W1-W5 for this browser context: the assignee check holds its page.
     `note_id` is the Note the run holds: a decision for another Note is
-    WriteNotStarted before W1."""
+    WriteNotStarted before W1. Returns the new task's number, or two joined
+    by "/". A Base Cut Inspection whose owner C3 leaves another than the
+    client file's pool gets one ALERT OWNER_MISMATCH at once; it stops
+    nothing."""
+
+    def owner_mismatch() -> None:
+        output.alert(
+            "OWNER_MISMATCH",
+            output.Alert(note_id=note_id, step="C3", detail=BASE_CUT_OWNER_DETAIL),
+        )
+
     agent = account(config, profile).agent
     check = controls.assignee_check(guard, page, login, agent, log)
     gate = controls.Controls(
@@ -1037,6 +1058,10 @@ def _book(
         stop_after="W5",
         log=log,
         on_held=on_held,
+        base_cut_owner_pool=(
+            profile.base_cut_owner_pool if isinstance(profile, SummitProfile) else None
+        ),
+        on_owner_mismatch=owner_mismatch,
     )
     if task_no is None:  # stop_after W5 always returns it
         raise PartialWrite("no task number after W5", note_id=note_id, step="W5")
@@ -1079,7 +1104,12 @@ def _decide(
         note,
         pdf.data if pdf else None,
         lambda task_names=(COMPACTION_TEST,): driver.project_lookup(
-            guard, page, *login, note.internal_no, client.project_rule()
+            guard,
+            page,
+            *login,
+            note.internal_no,
+            client.project_rule(),
+            task_names=task_names,
         ),
     )
 

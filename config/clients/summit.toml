@@ -15,6 +15,7 @@ any_assignee_before = "08:00"       # Perth; a run starting earlier takes any no
 max_notes_per_run = 15              # bookings per run, hourly (Joey, 27 Nov 2026: "limit 15 is fine"); 12 minutes and 10 peeks bind first
 max_peeks_per_run = 10              # Notes opened per run; set from the spike and decide-only (S3)
 project_document_type = "Client Documents"         # W2 Type, to confirm (S4)
+base_cut_owner_pool = "Site Works Allocation Pool" # a new Base Cut Inspection's stage owner (Joey, 17 Dec 2026)
 
 # The creator table: one [[company]] per row; exactly one of creator /
 # creator_rule. Names and aliases are compared trimmed and case-insensitive,
