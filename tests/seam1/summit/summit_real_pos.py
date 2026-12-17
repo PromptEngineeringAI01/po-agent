@@ -13,6 +13,8 @@ Reads <private>/summit/pdfs/*.pdf and, when present,
   skip reason (a `SkipReason` value).
 - `expect_pln`, `expect_creator`: PROCEED only, the project's pln and the
   Creator the task gets. The PO written is checked against the file name's.
+- `expect_base_cut`: PROCEED only, a Base Cut Inspection task is made too
+  (left out: false; decisions, 17 Dec 2026).
 - `[case.lookup]`, what MySys shows before this PO is booked: `more_pages`,
   `project_internal_no` (the project's Client Internal No.), `address` (the
   project's Address, decisions 10 Dec 2026), `project_creator` (the project
@@ -35,7 +37,7 @@ Everything read here is real data: only field names, counts, case ids
 import os
 import re
 import tomllib
-from collections.abc import Callable
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -44,13 +46,19 @@ import pytest
 from real_pos import PRIVATE_DIR_ENV, _main_checkout_private
 
 from po_agent.core.config import load_client
-from po_agent.core.models import MySysLookup, NoteSnapshot, Skip, SkipReason
+from po_agent.core.models import (
+    MySysLookup,
+    NoteSnapshot,
+    ProjectLookup,
+    Skip,
+    SkipReason,
+)
 from po_agent.summit import reader_rules as rules
 from po_agent.summit.decision import decide
 from po_agent.summit.models import SummitProceed
 
 CASES = Path("fixtures") / "cases.toml"
-FIELDS = ("company", "po number", "compaction")
+FIELDS = ("company", "po number", "compaction", "base cut")
 REPORT = pytest.StashKey[list[str]]()
 SEAM_REPORT = pytest.StashKey[list[str]]()
 # "<sender prefix>-123456_020_01.pdf" -> 123456/020/01 (the real names' shape).
@@ -157,6 +165,7 @@ class CaseResult:
     expect_po: str  # the file name's PO
     agree: dict[str, bool]
     result: Skip | SummitProceed
+    expect_base_cut: bool = False
 
     @property
     def false_proceed(self) -> bool:
@@ -167,6 +176,7 @@ class CaseResult:
             or self.result.pln != self.expect_pln
             or self.result.creator != self.expect_creator
             or self.result.po_number != self.expect_po
+            or (self.result.base_cut is not None) != self.expect_base_cut
         )
 
     @property
@@ -214,11 +224,11 @@ def _one_booking_per_project(cases: list[CaseResult]) -> None:
         first[case.expect_pln] = case.case_id
 
 
-def _lookup(raw: dict[str, Any], case_id: str) -> Callable[[], MySysLookup]:
+def _lookup(raw: dict[str, Any], case_id: str) -> ProjectLookup:
     """The case's MySys lookup as decide() calls it; a case without one
     fails only if decide() gets that far."""
 
-    def found() -> MySysLookup:
+    def found(task_names: Sequence[str] = ()) -> MySysLookup:
         lookup = raw.get("lookup")
         if lookup is None:
             raise ValueError(f"case {case_id}: decide() needs its [case.lookup]")
@@ -276,6 +286,7 @@ def evaluate_cases(folder: Path) -> SeamRun:
                 expect_po=file_name_po(raw["pdf"]),
                 agree=rules.agreement(texts),
                 result=result,
+                expect_base_cut=raw.get("expect_base_cut", False),
             )
         )
     _one_booking_per_project(cases)
