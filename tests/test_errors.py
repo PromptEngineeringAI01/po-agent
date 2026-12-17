@@ -17,6 +17,7 @@ from po_agent.core.errors import (
     PartialWrite,
     PoAgentError,
     RunLockStuck,
+    TaskFormDiffers,
     UnexpectedScreen,
     WriteNotStarted,
     cause,
@@ -37,6 +38,8 @@ def test_each_error_class_declares_its_alert_kind():
         UnexpectedScreen: "UNEXPECTED_SCREEN",
         MorePages: "MORE_PAGES",
         WriteNotStarted: "UNEXPECTED_SCREEN",
+        # Agent 2's Base Cut form (decisions, 17 Dec 2026, the added rule)
+        TaskFormDiffers: "UNEXPECTED_SCREEN",
         PartialWrite: "PARTIAL_WRITE",
         GuardRefusal: "GUARD_REFUSAL",
         LoginFailed: "LOGIN_FAILED",

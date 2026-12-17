@@ -239,7 +239,7 @@ def test_any_other_exception_is_unexpected_or_partial_with_nothing_quoted(
 def test_an_address_passed_as_an_identifier_is_redacted(env, mysys, capsys):
     fake = mysys(two_notes())
 
-    def lookup_fails(*args):
+    def lookup_fails(*args, **kwargs):
         raise UnexpectedScreen("project not found", pln=ADDRESS, field=PDF_TEXT)
 
     env.setattr(run.driver, "project_lookup", lookup_fails)
