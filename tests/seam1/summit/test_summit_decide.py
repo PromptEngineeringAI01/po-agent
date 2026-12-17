@@ -118,9 +118,7 @@ class FakeLookup:
         self.calls = 0
         self.task_names: tuple[str, ...] = ()
 
-    def __call__(
-        self, task_names: Sequence[str] = (COMPACTION_TEST,)
-    ) -> MySysLookup:
+    def __call__(self, task_names: Sequence[str] = (COMPACTION_TEST,)) -> MySysLookup:
         self.calls += 1
         self.task_names = tuple(task_names)
         return self.found
