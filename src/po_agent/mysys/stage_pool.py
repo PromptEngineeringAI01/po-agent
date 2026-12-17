@@ -17,7 +17,6 @@ from po_agent.core.models import BASE_CUT
 from po_agent.mysys import booking, driver, variation, wait
 from po_agent.mysys.guard import (
     LABEL_TARGETS,
-    STAGE_POOL_PLACEHOLDER,
     STAGE_USER_PLACEHOLDER,
     ActionGuard,
     Refused,
@@ -58,11 +57,11 @@ def set_owner_pool(
 
 def _assign(guard: ActionGuard, page: Page, window: Locator, pool: str) -> bool:
     """The Active Stage owner, as it reads now, opens Assign Stage Owner; the
-    one option reading exactly `pool` is chosen and read back, the user list
-    still at its placeholder, then Submit. Attach client file and Note are
-    left as they are (row 39). False, with nothing submitted, when the
-    window is not so. An owner the guard would refuse to open (asked first)
-    is a False too, not a stop."""
+    one Pool option reading exactly `pool`, as the page shows it, is chosen
+    and read back, the user list still at its placeholder, then Submit. Attach
+    client file and Note are left as they are (row 39). False, with nothing
+    submitted, when the window is not so. An owner the guard would refuse to
+    open (asked first) is a False too, not a stop."""
     shown = variation._stage_owner(window)
     if shown.count() != 1:
         return False
@@ -75,14 +74,11 @@ def _assign(guard: ActionGuard, page: Page, window: Locator, pool: str) -> bool:
         return False
     users = driver.field_by_label(dialog, *variation.STAGE_USERS)
     pools = driver.field_by_label(dialog, *_POOLS)
-    options = [text.strip() for text in pools.locator("option").all_text_contents()]
-    if (
-        booking._chosen(users) != STAGE_USER_PLACEHOLDER
-        or booking._chosen(pools) != STAGE_POOL_PLACEHOLDER
-        or options.count(pool) != 1
-    ):
+    options = pools.locator("option").all_text_contents()
+    found = [text for text in options if text.strip() == pool]
+    if booking._chosen(users) != STAGE_USER_PLACEHOLDER or len(found) != 1:
         return False
-    guard.act("select_stage_owner_pool", dialog, pools, pool)
+    guard.act("select_stage_owner_pool", dialog, pools, found[0])
     if (
         booking._chosen(pools) != pool
         or booking._chosen(users) != STAGE_USER_PLACEHOLDER

@@ -75,6 +75,7 @@ from po_agent.core.errors import (
     GuardRefusal,
     PartialWrite,
     PoAgentError,
+    TaskFormDiffers,
     WriteNotStarted,
     cause,
 )
@@ -209,6 +210,7 @@ def book(
     if not past("W5"):
         return numbers
     _w5(proceed, guard, page, login, controls, agent, window, log)
+    _flush(log, note_id, "W5")
     return numbers
 
 
@@ -231,7 +233,11 @@ def _w1(
     project_rule: ProjectRule,
     step: str = "W1",
 ) -> tuple[Locator, Locator]:
-    """W1 for `task`; C1 is the same for the second one."""
+    """W1 for `task`; C1 is the same for the second one. On a Note that
+    makes a Base Cut Inspection a form not as expected is TaskFormDiffers,
+    which skips only that Note (Joey, 17 Dec 2026; C1's becomes a partial
+    write in `book`)."""
+    skips = any(each.name == BASE_CUT for each in proceed.new_tasks)
     note_id = proceed.note_id
     controls.before_write(note_id, step)
     project = driver.reopen_project(
@@ -249,10 +255,23 @@ def _w1(
             creator=proceed.creator,
             filed_as=proceed.document_names,
             name=task.name,
+            look_first=skips,
         )
     except Exception as error:
         _close_context(page)  # abandons the form: nothing is saved
-        if isinstance(error, GuardRefusal | WriteNotStarted):
+        if isinstance(error, GuardRefusal):
+            raise
+        if skips:
+            known = error if isinstance(error, PoAgentError) else None
+            raise TaskFormDiffers(
+                "task form not as expected, Note skipped",
+                action=known.action if known else None,
+                field=known.field if known else None,
+                reason=cause(error),
+                note_id=note_id,
+                step=step,
+            ) from error
+        if isinstance(error, WriteNotStarted):
             raise
         raise WriteNotStarted(
             "Create New Task not filled", note_id=note_id, step=step

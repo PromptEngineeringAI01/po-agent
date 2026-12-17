@@ -739,29 +739,47 @@ def fill_task_form(
     creator: str,
     filed_as: Sequence[str] | None = None,
     name: str = COMPACTION_TEST,
+    look_first: bool = False,
 ) -> None:
     """Step 6 up to Submit: Creator (the Proceed's, an option read first:
-    `creator_option`), the task's own checkbox (`name`), PO Number, the PDF to Documents
-    from memory (the admin's block: the task's own Client Documents;
-    decisions, 12 Nov 2026), Note = the email body; then every read-back.
-    `filed_as`: the names the Documents block may show the PDF as (the
-    Proceed's `document_names`; None: `file_name` only)."""
+    `creator_option`), the task's own checkbox (`name`), PO Number, the PDF
+    to Documents from memory (the admin's block: the task's own Client
+    Documents; decisions, 12 Nov 2026), Note = the email body; then every
+    read-back. `filed_as`: the names the Documents block may show the PDF as
+    (the Proceed's `document_names`; None: `file_name` only). `look_first`:
+    each control not there once is WriteNotStarted naming it, before the
+    guard is asked, so a form that differs is not a guard refusal."""
+
+    def there_once(**controls: Locator) -> None:
+        for field, control in controls.items() if look_first else ():
+            try:  # none within the load wait, or two, raises
+                control.wait_for(state="attached", timeout=wait.LOAD_TIMEOUT_MS)
+            except PlaywrightError:
+                raise WriteNotStarted(
+                    "task form not as expected", field=field
+                ) from None
+
     select = _field(form, "Creator", "select")
-    guard.act("set_creator", form, select, creator_option(select, creator))
     tick = form.get_by_role("checkbox", name=f"- {name}", exact=True)
+    there_once(creator=select, task=tick)
+    guard.act("set_creator", form, select, creator_option(select, creator))
     guard.act(TICK_ACTIONS[name], form, tick)
     po_box = _field(form, "PO Number", "input")
     if not _shows(po_box, wait.LOAD_TIMEOUT_MS):
-        raise WriteNotStarted("the task's form did not open")
-    guard.act("set_po_number", form, po_box, po_number)
+        raise WriteNotStarted(
+            "the task's form did not open", field="po_number" if look_first else None
+        )
     upload = _field(form, "Documents", 'input[type="file"]')
+    note = _field(form, "Note", "textarea")
+    there_once(documents=upload, note=note)
+    guard.act("set_po_number", form, po_box, po_number)
     payload: FilePayload = {
         "name": file_name,
         "mimeType": "application/pdf",
         "buffer": data,
     }
     guard.act("upload_document", form, upload, payload)
-    guard.act("set_task_note", form, _field(form, "Note", "textarea"), body)
+    guard.act("set_task_note", form, note, body)
     check_task_form(
         form, po_number, body, file_name, creator=creator, filed_as=filed_as, name=name
     )

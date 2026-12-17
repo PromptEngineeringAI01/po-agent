@@ -82,6 +82,11 @@ SCENARIOS: dict[str, tuple[tuple[str, str], ...]] = {
             "test_a_wrong_owner_is_one_alert_whether_the_booking_goes_on_or_stops",
         ),
         (
+            "base-cut-form-skip",
+            "tests/test_summit_booking.py::"
+            "test_a_form_that_differs_before_submit_skips_only_its_note",
+        ),
+        (
             "base-cut-partial",
             "tests/test_summit_booking.py::"
             "test_a_stop_after_the_compaction_leaves_the_note_with_agent_2",
