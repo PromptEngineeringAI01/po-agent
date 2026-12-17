@@ -161,14 +161,16 @@ def _sub_rows(
     return tuple(found)
 
 
-def compaction_tasks(rows: Sequence[Sequence[str]]) -> dict[str, str]:
-    """Task number -> Status cell for every Compaction Test header row: the
-    same headers as `project_tasks`, filtered. Only their details rows are
-    needed; one missing is PartialWrite (W2 and W3 read it after Submit,
-    W3 once, with no retry)."""
+def compaction_tasks(
+    rows: Sequence[Sequence[str]], wanted: str = COMPACTION_TEST
+) -> dict[str, str]:
+    """Task number -> Status cell for every Compaction Test (or `wanted`)
+    header row: the same headers as `project_tasks`, filtered. Only their
+    details rows are needed; one missing is PartialWrite (W2 and W3 read it
+    after Submit, W3 once, with no retry)."""
     tasks = {}
     for index, task_no, name in _headers(rows):
-        if name != COMPACTION_TEST:
+        if name != wanted:
             continue
         details = _details(rows, index)
         if details is None:

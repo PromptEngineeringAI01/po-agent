@@ -1661,11 +1661,18 @@ def recheck_hold(
     from po_agent.mysys import booking  # booking imports this module
 
     lookup, window = _lookup_and_window(
-        guard, page, base_url, username, password, booked.internal_no, rule
+        guard,
+        page,
+        base_url,
+        username,
+        password,
+        booked.internal_no,
+        rule,
+        settle_names=(booked.task_name,),
     )
     if window is None or rule.judge(lookup, booked.internal_no) != booked.pln:
         return "not_found"
-    return booking.read_hold(window, booked.task_id)
+    return booking.read_hold(window, booked.task_id, booked.task_name)
 
 
 def _search_projects(

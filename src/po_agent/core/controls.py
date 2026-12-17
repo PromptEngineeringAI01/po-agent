@@ -50,8 +50,8 @@ from po_agent.core.runlog import RunLog
 from po_agent.mysys import driver
 from po_agent.mysys.guard import ActionGuard
 
-# C1-C3: Agent 2's second task, a Base Cut Inspection, made after the
-# compaction's W3 (or C3 alone after W2; Joey, 17 Dec 2026).
+# C1-C3: W1-W3 again for Agent 2's second task, a Base Cut Inspection, made
+# after the compaction's W3 (Joey, 17 Dec 2026).
 STEPS = ("W1", "W2", "W3", "C1", "C2", "C3", "W4", "W5")
 # Nothing is submitted before W2's click (C1-C3 come after one), so a stop there
 # leaves nothing in MySys but the Note with the agent.

@@ -16,8 +16,10 @@ A booking (run mode, after W5) is one `booked` event that also carries the
 task's pln, task number, internal number, site and client, each a closed
 type (decisions, 11 Nov 2026, hold re-check; client: task 9.5): the same
 values as the run output's NOTE line, never more. A task read back On Hold
-(after W3) is one `held` event with the same keys, so a Note that stops at
-W4 or W5 is re-checked too (decisions, 16 Dec 2026, hold re-check after W3).
+(after W3; after C3 for Agent 2's second task) is one `held` event with the
+same keys, so a Note that stops at W4 or W5 is re-checked too (decisions, 16
+Dec 2026, hold re-check after W3). A Base Cut Inspection's events also carry
+`task_name`; one without it is a Compaction Test's (decisions, 17 Dec 2026).
 Every other event has none of these keys.
 
 Agent 3 only (Joey, 15 Dec 2026, "just book the latest one, ignore the
@@ -59,7 +61,7 @@ from pydantic import (
     field_serializer,
 )
 
-from po_agent.core.models import SkipReason
+from po_agent.core.models import COMPACTION_TEST, SkipReason, TaskName
 from po_agent.mysys.guard import ALLOWLIST
 
 RETENTION_DAYS = 90
@@ -102,8 +104,10 @@ _PLN = re.compile(r"pln_[0-9]{1,12}")
 _TASK_ID = re.compile(r"tsk_[0-9]{1,12}")
 _INTERNAL_NO = re.compile(r"[0-9A-Z]{1,16}")
 # The held and booked events' own keys, written only when set.
-BOOKED_KEYS = frozenset({"pln", "task_id", "internal_no", "site", "client"})
-# The step each of those events is written after.
+BOOKED_KEYS = frozenset(
+    {"pln", "task_id", "internal_no", "site", "client", "task_name"}
+)
+# The step each of those events is written after (held: C3 too, as W3).
 BOOKED_STEPS = {"held": "W3", "booked": "W5"}
 # An event without `client` was written before 9.5, when B1 was the only
 # client (decisions, 23 Nov 2026, separate run).
@@ -164,6 +168,7 @@ class TraceEvent(BaseModel):
     internal_no: InternalNo | None = None
     site: Site | None = None
     client: Client | None = None
+    task_name: TaskName | None = None
 
     @field_serializer("ts")
     def _iso(self, ts: datetime) -> str:
@@ -184,6 +189,7 @@ _FIELD_TYPES: dict[str, TypeAdapter[str | None]] = {
     "internal_no": TypeAdapter(InternalNo | None),
     "site": TypeAdapter(Site | None),
     "client": TypeAdapter(Client | None),
+    "task_name": TypeAdapter(TaskName | None),
 }
 
 
@@ -204,6 +210,7 @@ class Booking:
     pln: str
     task_id: str
     internal_no: str
+    task_name: TaskName = COMPACTION_TEST
 
 
 class Trace:
@@ -277,7 +284,7 @@ class Trace:
         **booked: str,
     ) -> None:
         """`reason`: the error event's. `booked`: the held and booked
-        events' pln, task_id, internal_no, site and client."""
+        events' pln, task_id, internal_no, site, client and task_name."""
         if self.path is None:
             return
         now = time.monotonic()
@@ -323,14 +330,17 @@ class Trace:
         site: str,
         client: str,
         name: Literal["held", "booked"] = "booked",
+        task_name: TaskName = COMPACTION_TEST,
     ) -> None:
         """A booking that passed W5 ("booked"), or its task read back On Hold
         at W3 ("held"): its task and client, for the next runs' hold
-        re-check. A value outside its closed type is dropped, and a booking
+        re-check. `task_name` is written only when it isn't a Compaction
+        Test. A value outside its closed type is dropped, and a booking
         missing one is never re-checked. A client outside its type writes no
         event: without one it would read as B1's."""
         if _kept("client", client) is None:
             return
+        other = {} if task_name == COMPACTION_TEST else {"task_name": task_name}
         self.event(
             note_id=note_id,
             step=BOOKED_STEPS[name],
@@ -341,6 +351,7 @@ class Trace:
             internal_no=internal_no,
             site=site,
             client=client,
+            **other,
         )
 
     def supersede(self, note_ids: Sequence[str]) -> bool:
@@ -411,6 +422,7 @@ def _booking(line: str, site: str, client: str) -> Booking | None:
         pln=str(event.pln),
         task_id=str(event.task_id),
         internal_no=str(event.internal_no),
+        task_name=event.task_name or COMPACTION_TEST,
     )
 
 

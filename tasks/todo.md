@@ -137,7 +137,7 @@ Build tasks 9.1-9.15 in this order, one PR each; Joey's live steps S.0-S.5 as SP
 
 **S2 - Base Cut Inspection** (Joey, 17 Dec 2026; plan -> Phase S2; decisions, 17 Dec 2026)
 - [x] **9.16** Agent 2 books Base Cut Inspections: read and decide (a), lookup (b), guard and booking (c), config, output and docs (d); one PR · step · high · **Joey merges** (guard)
-- [ ] **S.6** By hand: the team told that Base Cut tasks are now made at arrival; the `production` tag moved; the first Base Cut booking watched and checked in MySys (Status, owner, PO, Documents, Note) · Joey
+- [ ] **S.6** By hand: the team told that Base Cut tasks are now made at arrival; the `production` tag moved; the first Base Cut booking watched and checked in MySys (On Hold with its note, PO, Documents, Note) · Joey
 
 ## Production order (from 29 Oct 2026; plan -> Phase P, `SPEC.md` -> Production)
 

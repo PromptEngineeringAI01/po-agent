@@ -1249,10 +1249,16 @@ def hold_dialog(page: Page, task_id: str) -> Locator:
 
 
 def open_hold(
-    guard: ActionGuard, page: Page, project: Locator, task_id: str
+    guard: ActionGuard,
+    page: Page,
+    project: Locator,
+    task_id: str,
+    name: str = COMPACTION_TEST,
 ) -> Locator:
-    """The new task's own Hold (exact name: never Un-Hold)."""
-    hold = _task_header(project, task_id).get_by_role("button", name="Hold", exact=True)
+    """The new task's own Hold (exact name: never Un-Hold); `name` is the
+    task's."""
+    header = _task_header(project, task_id, name)
+    hold = header.get_by_role("button", name="Hold", exact=True)
     guard.act("open_hold", project, hold)
     dialog = hold_dialog(page, task_id)
     if not _shows(dialog, wait.LOAD_TIMEOUT_MS):
@@ -1317,15 +1323,15 @@ def confirm_hold(guard: ActionGuard, page: Page, dialog: Locator) -> None:
         raise PartialWrite("Hold Task did not close")
 
 
-def check_on_hold(project: Locator, task_id: str) -> None:
-    """Row 12: the task's row has Un-Hold and its Status starts On-hold with
-    the hold note."""
-    un_hold = _task_header(project, task_id).get_by_role(
+def check_on_hold(project: Locator, task_id: str, name: str = COMPACTION_TEST) -> None:
+    """Row 12: the row of the task, called `name`, has Un-Hold and its Status
+    starts On-hold with the hold note."""
+    un_hold = _task_header(project, task_id, name).get_by_role(
         "button", name="Un-Hold", exact=True
     )
     if not _shows(un_hold):
         raise PartialWrite("task not on hold")
-    status = task_table.compaction_tasks(task_rows(project)).get(task_id, "")
+    status = task_table.compaction_tasks(task_rows(project), name).get(task_id, "")
     if not status.startswith("On-hold") or HOLD_NOTE not in status:
         raise PartialWrite("task not on hold")
 
@@ -1335,19 +1341,20 @@ def check_on_hold(project: Locator, task_id: str) -> None:
 HoldState = Literal["on_hold", "cancelled", "not_on_hold", "not_found"]
 
 
-def read_hold(project: Locator, task_id: str) -> HoldState:
-    """Read only: the task's row in the settled task table. Status Cancelled
+def read_hold(project: Locator, task_id: str, name: str = COMPACTION_TEST) -> HoldState:
+    """Read only: the row of the task, called `name`, in the settled task
+    table. Status Cancelled
     is "cancelled" (a person's choice); Un-Hold in its own header row and a
     Status starting "On-hold" is "on_hold" (whatever the hold note: a person
     may hold it again by hand); no such task is "not_found"; anything else
     (the 11 Nov live revert: Hold and "New Project") is "not_on_hold".
     Nothing is clicked."""
-    status = driver.settled_tasks(project).get(task_id)
+    status = driver.settled_tasks(project, name).get(task_id)
     if status is None:
         return "not_found"
     if status == task_table.CANCELLED:
         return "cancelled"
-    un_hold = _task_header(project, task_id).get_by_role(
+    un_hold = _task_header(project, task_id, name).get_by_role(
         "button", name="Un-Hold", exact=True
     )
     try:

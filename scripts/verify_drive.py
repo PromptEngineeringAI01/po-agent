@@ -79,12 +79,12 @@ SCENARIOS: dict[str, tuple[tuple[str, str], ...]] = {
         (
             "book-base-cut-only",
             "tests/test_summit_booking.py::"
-            "test_a_base_cut_only_po_books_one_task_never_held",
+            "test_a_base_cut_only_po_books_one_task_held",
         ),
         (
-            "base-cut-owner-mismatch",
+            "base-cut-hold-recheck",
             "tests/test_summit_booking.py::"
-            "test_a_wrong_owner_is_one_alert_whether_the_booking_goes_on_or_stops",
+            "test_the_next_run_rechecks_both_holds_and_only_alerts_a_lost_one",
         ),
         (
             "base-cut-form-skip",

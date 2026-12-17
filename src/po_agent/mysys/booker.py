@@ -37,13 +37,11 @@ type; each carries step W3.
 
 A Summit PO can order a Base Cut Inspection besides the compaction, or alone
 (Joey, 17 Dec 2026; SPEC.md -> Client 2, Base Cut Inspection): the
-Proceed's `new_tasks`, in order. The first is made in W1 and W2 whatever it
-is; only a compaction has a W3. A Base Cut Inspection made second has C1 (all
-of W1 again, for it) and C2 (all of W2). Either way C3 then checks, or
-assigns, its owner pool (`mysys/stage_pool.py`); another owner there calls
-`on_owner_mismatch` and stops nothing. C1-C3 come after a Submit, so every
-stop in them closes the browser context and is PartialWrite, except
-AccuracyBreach and GuardRefusal, which keep their type.
+Proceed's `new_tasks`, in order. The first is made and held in W1-W3 whatever
+it is. A Base Cut Inspection made second has C1-C3: all of W1-W3 again, for
+it. C1-C3 come after a Submit, so every stop in them closes the browser
+context and is PartialWrite, except AccuracyBreach and GuardRefusal, which
+keep their type.
 
 W4: `before_write(note_id, "W4")` (the assignee check, D7: any failure is
 PartialWrite) -> back to the Note window as row 25 maps it (reload, the Note
@@ -81,13 +79,13 @@ from po_agent.core.errors import (
 )
 from po_agent.core.models import (
     BASE_CUT,
-    COMPACTION_TEST,
     NewTask,
     Proceed,
     ProjectRule,
+    TaskName,
 )
 from po_agent.core.runlog import RunLog
-from po_agent.mysys import booking, driver, stage_pool
+from po_agent.mysys import booking, driver
 from po_agent.mysys.guard import ActionGuard
 
 # The steps built so far; `stop_after` must name one of them.
@@ -107,23 +105,19 @@ def book(
     document_type: str,
     stop_after: str,
     log: RunLog | None = None,
-    on_held: Callable[[str], None] | None = None,
-    base_cut_owner_pool: str | None = None,
-    on_owner_mismatch: Callable[[], None] | None = None,
+    on_held: Callable[[str, TaskName], None] | None = None,
 ) -> str | None:
     """Books the Note `note_id` (the one the run loop holds) as `proceed`
     decided, up to and including `stop_after` (a step this booking doesn't
     have: up to the one before it). Returns the new task number once W2 has
     run; with two tasks, both joined by "/", the compaction's first. With
     `log`, W4's and W5's Send Email read-backs are
-    `email_notification_unticked` events (5.2). `on_held` is called with the
-    compaction's number once W3 has read it back On Hold; an error in it is
-    a PartialWrite at W3. `base_cut_owner_pool` is a new Base Cut
-    Inspection's owner (needed to make one); `on_owner_mismatch` is called
-    when C3 doesn't end with it. `project_rule` is the client's project match
-    rule for W1's and C1's reopen; `document_type` is W2's and C2's expected
-    Type in the project's Documents tab (from the profile). The Creator and
-    the expected Documents file name come from the Proceed."""
+    `email_notification_unticked` events (5.2). `on_held` is called with a
+    task's number and name once W3 or C3 has read it back On Hold; an error
+    in it is a PartialWrite at that step. `project_rule` is the client's
+    project match rule for W1's and C1's reopen; `document_type` is W2's and
+    C2's expected Type in the project's Documents tab (from the profile). The
+    Creator and the expected Documents file name come from the Proceed."""
     if not isinstance(proceed, Proceed):
         raise TypeError("book() takes only a Proceed from decide()")
     if stop_after not in BUILT:
@@ -131,13 +125,19 @@ def book(
     if proceed.note_id != note_id:
         raise WriteNotStarted("decision is for another Note", step="W1")
     first, *more = proceed.new_tasks  # the base cut last
-    base_cut = proceed.new_tasks[-1].name == BASE_CUT
-    if base_cut and base_cut_owner_pool is None:
-        raise WriteNotStarted("no owner pool for the Base Cut", step="W1")
 
     def past(step: str) -> bool:
         """The booking goes on into `step`."""
         return BUILT.index(stop_after) >= BUILT.index(step)
+
+    def hold(task: NewTask, task_no: str, step: str) -> None:
+        _w3(proceed, task, guard, page, controls, task_no, step)
+        try:
+            _flush(log, note_id, step)
+            if on_held is not None:
+                on_held(task_no, task.name)
+        except BaseException as error:  # noqa: BLE001 - Ctrl+C too; this raises
+            _stop_after_submit(page, error, note_id, step)
 
     project, form = _w1(proceed, first, guard, page, login, controls, project_rule)
     _flush(log, note_id, "W1")
@@ -148,14 +148,8 @@ def book(
     )
     _flush(log, note_id, "W2")
     made = [task_no]
-    if first.name == COMPACTION_TEST and past("W3"):
-        _w3(proceed, guard, page, controls, task_no)
-        try:
-            _flush(log, note_id, "W3")
-            if on_held is not None:
-                on_held(task_no)
-        except BaseException as error:  # noqa: BLE001 - Ctrl+C too; this raises
-            _stop_after_submit(page, error, note_id, "W3")
+    if past("W3"):
+        hold(first, task_no, "W3")
     for task in more:
         if not past("C1"):
             break
@@ -168,40 +162,24 @@ def book(
             if not past("C2"):
                 break
             step = "C2"
-            made.append(
-                _w2(
-                    proceed,
-                    task,
-                    guard,
-                    page,
-                    controls,
-                    agent,
-                    project,
-                    form,
-                    document_type,
-                    step,
-                )
+            task_no = _w2(
+                proceed,
+                task,
+                guard,
+                page,
+                controls,
+                agent,
+                project,
+                form,
+                document_type,
+                step,
             )
+            made.append(task_no)
             _flush(log, note_id, step)
         except BaseException as error:  # noqa: BLE001 - Ctrl+C too; this raises
             _stop_after_submit(page, error, note_id, step)
-    if base_cut and base_cut_owner_pool is not None and past("C3"):
-        try:
-            controls.before_write(note_id, "C3")
-            project = booking.project_window(page, proceed.pln)
-            is_pool = stage_pool.set_owner_pool(
-                guard,
-                page,
-                project,
-                made[-1],
-                creator=proceed.creator,
-                pool=base_cut_owner_pool,
-            )
-            _flush(log, note_id, "C3")
-            if not is_pool and on_owner_mismatch is not None:
-                on_owner_mismatch()
-        except BaseException as error:  # noqa: BLE001 - Ctrl+C too; this raises
-            _stop_after_submit(page, error, note_id, "C3")
+        if past("C3"):
+            hold(task, task_no, "C3")
     numbers = "/".join(made)
     if not past("W4"):
         return numbers
@@ -370,19 +348,22 @@ def _w2(
 
 def _w3(
     proceed: Proceed,
+    task: NewTask,
     guard: ActionGuard,
     page: Page,
     controls: Controls,
     task_no: str,
+    step: str = "W3",
 ) -> None:
+    """W3 for `task`; C3 is the same for the second one."""
     note_id = proceed.note_id
     try:
-        controls.before_write(note_id, "W3")  # PartialWrite here (3.5)
+        controls.before_write(note_id, step)  # PartialWrite here (3.5)
         project = booking.project_window(page, proceed.pln)
-        dialog = booking.open_hold(guard, page, project, task_no)
+        dialog = booking.open_hold(guard, page, project, task_no, task.name)
         booking.fill_hold(guard, dialog)
         booking.confirm_hold(guard, page, dialog)
-        booking.check_on_hold(project, task_no)
+        booking.check_on_hold(project, task_no, task.name)
     except BaseException as error:  # Ctrl+C too
         _close_context(page)  # an open Hold dialog is abandoned unconfirmed
         if isinstance(error, GuardRefusal):
@@ -391,14 +372,14 @@ def _w3(
                 action=error.action,
                 reason=error.reason,
                 note_id=note_id,
-                step="W3",
+                step=step,
             ) from error
         if isinstance(error, AccuracyBreach):
             raise AccuracyBreach(
                 "wrong value on read-back",
                 field=error.field,
                 note_id=note_id,
-                step="W3",
+                step=step,
             ) from error
         if isinstance(error, PoAgentError):
             raise PartialWrite(
@@ -406,15 +387,15 @@ def _w3(
                 reason=error.reason,
                 field=error.field,
                 note_id=note_id,
-                step="W3",
+                step=step,
             ) from error
-        raise PartialWrite("task not held", note_id=note_id, step="W3") from error
+        raise PartialWrite("task not held", note_id=note_id, step=step) from error
 
 
 def _stop_after_submit(
     page: Page, error: BaseException, note_id: str, step: str
 ) -> NoReturn:
-    """C1-C3, W4 and W5, and after W3's read-back: closes the browser context
+    """C1, C2, W4 and W5, and after W3's and C3's read-back: closes the browser context
     (an open form or Choose Project is abandoned), then raises the error with
     its step: PartialWrite, except AccuracyBreach and GuardRefusal, which
     keep their type. A PartialWrite that already names the step

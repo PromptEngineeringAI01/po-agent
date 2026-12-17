@@ -1028,15 +1028,15 @@ Source: `SPEC.md` -> Client 2 -> Base Cut Inspection; decisions, 17 Dec 2026. On
 **Verify:** `tests/test_task_po_offline.py`, `tests/test_summit_client.py`. **Files:** `mysys/task_po.py`, `mysys/driver.py`, `summit/client.py`.
 
 ### 9.16c Guard actions and the Base Cut booking · step · high · needs 9.16b
-**Acceptance:** W1-W3, C1-C3, W4-W5 for both; W1, W2, C3, W4, W5 for a Base Cut alone; C1 repeats every check before its form; never Hold on a Base Cut; the owner read, assigned when not the pool, else `OWNER_MISMATCH` and go on; a stop at C1-C3 keeps the Note with Agent 2; a form that differs at W1 on a Note that makes a Base Cut skips only that Note with an alert, and the run goes on (Joey, 17 Dec 2026); the guard refuses the new actions on any other target.
+**Acceptance:** W1-W3, C1-C3, W4-W5 for both; W1-W5 for a Base Cut alone; C1 repeats every check before its form; the Base Cut held by the compaction's own steps and re-checked, no owner read (decisions, 17 Dec 2026, Agent 2's Base Cut Inspection goes On Hold); a stop at C1-C3 keeps the Note with Agent 2; a form that differs at W1 on a Note that makes a Base Cut skips only that Note with an alert, and the run goes on (Joey, 17 Dec 2026); the guard refuses the new action on any other target.
 **Verify:** `tests/test_summit_booking.py`, `tests/test_guard.py`, `tests/test_hold_recheck.py`. **Files:** `mysys/guard.py`, `mysys/booker.py`, `mysys/booking.py`, `core/controls.py`, `core/run.py`, `core/trace.py`, fakes.
 
 ### 9.16d Config, output and docs · step · medium · needs 9.16c
-**Acceptance:** `base_cut_owner_pool` required in the client file; both numbers on the NOTE line; runbook entries; `uv run scripts/check.py` passes; `/verify-po-agent` Summit part and the real-PO seam pass.
+**Acceptance:** both numbers on the NOTE line; runbook entries; `uv run scripts/check.py` passes; `/verify-po-agent` Summit part and the real-PO seam pass.
 
 | Risk | Impact | Mitigation |
 |---|---|---|
-| The Base Cut form behaves differently when filled | Med | Its fields seen on live (17 Dec 2026); first booking watched; `production` tag moved back if it stops |
+| The Base Cut form or its Hold behaves differently when used | Med | Its fields and Hold window seen on live (17 Dec 2026); first booking watched; `production` tag moved back if it stops |
 | Two tasks, one fails after the first Submit | Med | Partial-write rule from the first Submit; a person checks the task made before finishing or freeing the Note (runbook) |
 | No real base cut PDF in the real-PO seam | Low | The example PO seen on live: same template, and two saved PDFs show how a second item row reads |
 | People also make the task at call-up | Med | Joey tells the team before the tag moves; the task is there with its PO |
