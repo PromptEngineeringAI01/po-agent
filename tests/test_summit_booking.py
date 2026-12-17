@@ -1408,7 +1408,6 @@ def test_a_summit_run_rechecks_its_own_live_bookings_before_any_note(
 # The screens themselves: tests/test_base_cut_booking.py.
 
 BOTH_ITEMS = ("COMPACTION TEST", "BASE CUT INSPECTION")
-OWNER_ALERT = "Base Cut stage owner not as expected; set it by hand"
 
 
 def base_cut_note(items=BOTH_ITEMS, *, po=PO, **kwargs):
@@ -1418,6 +1417,15 @@ def base_cut_note(items=BOTH_ITEMS, *, po=PO, **kwargs):
 def trace_events(tmp_path: Path) -> list[dict]:
     files = sorted((tmp_path / "trace").glob("*.jsonl"))
     return [json.loads(x) for f in files for x in f.read_text("utf-8").splitlines()]
+
+
+def hold_events(tmp_path: Path) -> list[tuple[str, str, str | None]]:
+    """The trace's held and booked events: name, task and its type."""
+    return [
+        (e["name"], e["task_id"], e.get("task_name"))
+        for e in trace_events(tmp_path)
+        if e["name"] in ("held", "booked")
+    ]
 
 
 def test_a_po_with_both_items_makes_both_tasks_and_one_note_line(env, capsys, tmp_path):
@@ -1434,22 +1442,22 @@ def test_a_po_with_both_items_makes_both_tasks_and_one_note_line(env, capsys, tm
         "tsk_200002": "Compaction Test",
         "tsk_200003": "Base Cut Inspection",
     }
-    # The compaction On Hold, then the base cut, its owner, the Note once.
+    # The compaction On Hold, then the base cut On Hold, the Note once.
     names = [call.split(" ")[0] for call in fake.calls]
-    order = ["submit", "on_hold", "reopen", "submit", "owner_pool", "link", "solved"]
+    order = ["submit", "on_hold", "reopen", "submit", "on_hold", "link", "solved"]
     found = [n for n in names if n in set(order)]
     assert found == ["reopen", *order]
-    assert fake.owner_pools == [("tsk_200003", "Site Works Allocation Pool")]
-    # Only the compaction is a held and booked task of the hold re-check.
-    kept = [
-        (e["name"], e["task_id"])
-        for e in trace_events(tmp_path)
-        if e["name"] in ("held", "booked")
+    # Both are held and booked tasks of the hold re-check; only a Base Cut's
+    # event names its type.
+    assert hold_events(tmp_path) == [
+        ("held", "tsk_200002", None),
+        ("held", "tsk_200003", "Base Cut Inspection"),
+        ("booked", "tsk_200002", None),
+        ("booked", "tsk_200003", "Base Cut Inspection"),
     ]
-    assert kept == [("held", "tsk_200002"), ("booked", "tsk_200002")]
 
 
-def test_a_base_cut_only_po_books_one_task_never_held(env, capsys, tmp_path):
+def test_a_base_cut_only_po_books_one_task_held(env, capsys, tmp_path):
     fake = fake_mysys(
         env, tmp_path, {"462001": base_cut_note(("BASE CUT INSPECTION",))}
     )
@@ -1459,33 +1467,48 @@ def test_a_base_cut_only_po_books_one_task_never_held(env, capsys, tmp_path):
     assert code == 0
     assert notes_of(lines)[0]["task_id"] == "tsk_200002"
     assert fake.booked_names == {"tsk_200002": "Base Cut Inspection"}
-    assert not [call for call in fake.calls if "hold" in call]
-    names = {e["name"] for e in trace_events(tmp_path)}
-    assert not names & {"held", "booked"}
+    assert len([c for c in fake.calls if c.startswith("on_hold")]) == 1
+    assert hold_events(tmp_path) == [
+        ("held", "tsk_200002", "Base Cut Inspection"),
+        ("booked", "tsk_200002", "Base Cut Inspection"),
+    ]
 
 
-@pytest.mark.parametrize("stop", [None, "link"])
-def test_a_wrong_owner_is_one_alert_whether_the_booking_goes_on_or_stops(
-    stop, env, capsys, tmp_path
+def test_the_next_run_rechecks_both_holds_and_only_alerts_a_lost_one(
+    env, capsys, tmp_path
 ):
-    note = base_cut_note(fail_at=stop)
-    fake = fake_mysys(env, tmp_path, {"462001": note}, owner_is_pool=False)
+    # W4 stops: the Base Cut's hold is re-checked from its held event.
+    fake_mysys(env, tmp_path, {"462001": base_cut_note(fail_at="link")})
+    assert run_summit(env, capsys, AT_1000_PERTH)[0] == 1
+    fake_mysys(env, tmp_path, {})
+    rechecked = []
+
+    def recheck_hold(guard, page, base_url, username, password, booked, rule):
+        rechecked.append((booked.task_id, booked.task_name))
+        return "not_on_hold" if booked.task_id == "tsk_200003" else "on_hold"
+
+    env.setattr(run.driver, "recheck_hold", recheck_hold)
 
     code, lines = run_summit(env, capsys, AT_1000_PERTH)
 
-    mismatches = [a for kind, a in alerts_of(lines) if kind == "OWNER_MISMATCH"]
-    assert [(a["note_id"], a["step"], a["detail"]) for a in mismatches] == [
-        ("462001", "C3", OWNER_ALERT)
+    assert code == 0
+    assert rechecked == [
+        ("tsk_200003", "Base Cut Inspection"),
+        ("tsk_200002", "Compaction Test"),
     ]
-    if stop is None:
-        assert code == 0
-        assert notes_of(lines)[0]["outcome"] == "booked"
-        assert "gone 462001" in fake.calls
-    else:
-        assert code == 1
+    assert alerts_of(lines) == [
+        (
+            "HOLD_LOST",
+            {
+                "note_id": "462001",
+                "step": "hold_check",
+                "detail": "booked task not on hold",
+            },
+        )
+    ]
 
 
-@pytest.mark.parametrize("stop", ["form#2", "fill#2", "new_task#2", "owner_pool"])
+@pytest.mark.parametrize("stop", ["form#2", "fill#2", "new_task#2", "on_hold#2"])
 def test_a_stop_after_the_compaction_leaves_the_note_with_agent_2(
     stop, env, capsys, tmp_path
 ):
@@ -1499,7 +1522,7 @@ def test_a_stop_after_the_compaction_leaves_the_note_with_agent_2(
     assert not [call for call in fake.calls if call.startswith("return")]
     ((kind, alert),) = alerts_of(lines)
     assert kind == "PARTIAL_WRITE"
-    step = {"form#2": "C1", "fill#2": "C1", "new_task#2": "C2", "owner_pool": "C3"}
+    step = {"form#2": "C1", "fill#2": "C1", "new_task#2": "C2", "on_hold#2": "C3"}
     assert alert["step"] == step[stop]
     assert notes_of(lines) == []
 

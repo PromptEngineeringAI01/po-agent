@@ -95,8 +95,6 @@ def test_the_committed_summit_file_loads_with_specs_values():
     assert profile.locked_filter == "Unlocked"
     assert profile.any_assignee_before == time(8, 0)
     assert profile.project_document_type == "Client Documents"
-    # A new Base Cut Inspection's stage owner (Joey, 17 Dec 2026).
-    assert profile.base_cut_owner_pool == "Site Works Allocation Pool"
 
 
 def test_the_committed_creator_table_is_specs():
@@ -219,8 +217,6 @@ def test_an_unknown_key_in_a_company_is_refused():
         {"locked_filter": "Locked"},
         {"client": "b1"},
         {"company": []},
-        {"base_cut_owner_pool": ""},
-        {"base_cut_owner_pool": " "},
     ],
 )
 def test_bad_values_are_refused(changes):

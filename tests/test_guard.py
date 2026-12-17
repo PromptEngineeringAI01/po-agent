@@ -110,9 +110,8 @@ def test_allowlist_is_spec_section_5_plus_the_spec_additions():
         "set_creator": "select",
         "tick_compaction_test": "check",
         # Agent 2's Base Cut Inspection (Joey, 17 Dec 2026), pinned to its
-        # own checkbox and to the Assign Stage Owner window's Pool select
+        # own checkbox
         "tick_base_cut_inspection": "check",
-        "select_stage_owner_pool": "select",
         "set_po_number": "fill",
         "upload_document": "upload",
         "set_task_note": "fill",

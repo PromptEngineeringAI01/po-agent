@@ -6,9 +6,8 @@ Headless Chromium, offline: a local HTML file that is base_url. Its tasks
 live in the tab's sessionStorage, so the reload before each task's form
 (W1, C1) shows what was submitted before it, as MySys does. Screens as
 tests/test_summit_booking.py (rows 06-10, 19, 26), the Hold dialog as
-tests/test_booker_offline.py (rows 11-12), the Active Stage owner and Assign
-Stage Owner as tests/test_variation_booker_offline.py (rows 38-39). Every
-Proceed is Summit's own decision on the driver's own project read. Values
+tests/test_booker_offline.py (rows 11-12; on a Base Cut in Report Analysis it
+is the same, Joey's look, 17 Dec 2026). Every Proceed is Summit's own decision on the driver's own project read. Values
 are fake. Only `driver.search_note` (the assignee check) is faked; the whole
 order up to W5 runs on the fake MySys in tests/test_summit_booking.py.
 """
@@ -31,7 +30,6 @@ from po_agent.core.errors import (
     GuardRefusal,
     PartialWrite,
     TaskFormDiffers,
-    WriteNotStarted,
 )
 from po_agent.core.models import (
     BASE_CUT,
@@ -39,9 +37,11 @@ from po_agent.core.models import (
     NoteSnapshot,
     Skip,
     SkipReason,
+    TaskName,
 )
+from po_agent.core.trace import Booking
 from po_agent.mysys import booker, booking, driver, wait
-from po_agent.mysys.guard import STAGE_OWNER_BINDING, ActionGuard, Refusal, Refused
+from po_agent.mysys.guard import ActionGuard, Refusal, Refused
 from po_agent.summit.decision import SummitProjectRule, decide
 from po_agent.summit.models import SummitProceed
 
@@ -61,7 +61,7 @@ CLIENT_REF, PLN = "123456", "pln_20001"
 COMPANY, CREATOR = "Summit Homes Group", "Compactions"
 FILE = "PO-123456-020-01-READY.pdf"
 BODY = "Fake Builder Header\nPlease book the items on this order."
-OWNER_POOL = "Site Works Allocation Pool"
+HELD = "On-hold Notes: ON HOLD UNTIL CALL UP"
 # The first and the second task the page's Submit makes.
 FIRST, SECOND = "tsk_200002", "tsk_200003"
 BOTH, ONLY = ("COMPACTION TEST", "BASE CUT INSPECTION"), ("BASE CUT INSPECTION",)
@@ -98,8 +98,6 @@ SUBMIT = [
     "open_project_tasks",
 ]
 HOLD = ["open_hold", "set_hold_note", "confirm_hold"]
-SEE_OWNER = ["open_new_task_detail"]
-ASSIGN_POOL = ["open_stage_owner", "select_stage_owner_pool", "submit_stage_owner"]
 CLOSE = '<div><span title="Close">close</span></div>'
 
 
@@ -114,7 +112,6 @@ def task(no: str, name: str, po: str, status: str) -> dict[str, object]:
         "creator": CREATOR,
         "note": "",
         "file": "older.pdf",
-        "owner": OWNER_POOL,
     }
 
 
@@ -122,44 +119,32 @@ def mysys(
     tasks: tuple[dict[str, object], ...] = (),
     *,
     base_cut_status: str = "Report Analysis",
-    owner: str = OWNER_POOL,
-    owner_after: str | None = None,
-    owner_shown: bool = True,
-    pools: tuple[str, ...] = ("Fake Pool", OWNER_POOL),
-    stage_user: str | None = None,
     detail_opens: int = 99,
     added_at_hold: dict[str, object] | None = None,
     wrong_tick: bool = False,
     form_without: str | None = None,
-    pool_preselected: bool = False,
+    related_ticked: str | None = None,
+    hold_lost: str | None = None,
 ) -> str:
     """base_url after login, holding `tasks`. A new Base Cut's row shows
-    `base_cut_status` and its Active Stage owner `owner` (no owner element
-    without `owner_shown`). Assign Stage Owner offers `pools`; its user
-    select opens at `stage_user` (None: the placeholder); its Submit makes
-    the owner the chosen pool, or `owner_after`. Only the first
-    `detail_opens` clicks open a task's screen. `added_at_hold`: a task a
-    person adds while the new compaction is put On Hold. `wrong_tick`: the
-    Base Cut's checkbox ticks the compaction's too. `form_without`: the id of
-    a Create New Task control that isn't there. `pool_preselected`: Assign
-    Stage Owner opens with the stage's own pool chosen. The body's
-    `data-tasks` holds every task MySys has."""
+    `base_cut_status`. Only the first `detail_opens` clicks open a task's
+    screen. `added_at_hold`: a task a person adds while the new compaction is
+    put On Hold. `wrong_tick`: the Base Cut's checkbox ticks the compaction's
+    too. `form_without`: the id of a Create New Task control that isn't
+    there. `related_ticked`: the task whose Hold dialog opens with a related
+    job ticked; `hold_lost`: the one whose Hold leaves it as it was. The
+    body's `data-tasks` holds every task MySys has."""
     data = json.dumps(
         {
             "tasks": tasks,
             "agent": AGENT,
             "status": {COMPACTION_TEST: "New Project", BASE_CUT: base_cut_status},
-            "owner": owner,
-            "ownerAfter": owner_after,
-            "ownerShown": owner_shown,
-            "binding": STAGE_OWNER_BINDING,
-            "pools": pools,
-            "stageUser": stage_user,
             "detailOpens": detail_opens,
             "addedAtHold": added_at_hold,
             "wrongTick": wrong_tick,
             "formWithout": form_without,
-            "poolPreselected": pool_preselected,
+            "relatedTicked": related_ticked,
+            "holdLost": hold_lost,
         }
     )
     return f"""<!doctype html><meta charset="utf-8"><body>
@@ -187,7 +172,7 @@ def mysys(
   <div id="tasks"><table><tbody id="task_rows"></tbody></table></div>
   <div id="documents" hidden></div>
 </div>{CLOSE}</div>
-<div id="form" hidden></div><div id="hold" hidden></div><div id="assign" hidden></div>
+<div id="form" hidden></div><div id="hold" hidden></div>
 <script>
 const FAKE = {data};
 const byId = (id) => document.getElementById(id);
@@ -258,7 +243,7 @@ function submitTask() {{
   const name = byId('tick_1')?.checked ? 'Base Cut Inspection' : 'Compaction Test';
   const made = TASKS.filter((t) => t.lodged === FAKE.agent).length;
   TASKS.push({{ no: 'tsk_' + (200002 + made), name, po: byId('po_number').value, status: FAKE.status[name], lodged: FAKE.agent,
-    creator: byId('creator').value, note: byId('note').value, file: byId('docs').dataset.file, owner: FAKE.owner }});
+    creator: byId('creator').value, note: byId('note').value, file: byId('docs').dataset.file }});
   keep();
   byId('form').innerHTML = '';
   byId('form').hidden = true;
@@ -271,54 +256,27 @@ function openTask(no) {{
   const t = TASKS.find((t) => t.no === no);
   byId('heading').textContent = 'TSK_' + no.slice(4) + ' PLN_{PLN[4:]} Fake Builder';
   byId('task_select').value = '(' + no + ') [' + t.name + ']';
-  byId('task_view').innerHTML = '<div><div><h3>Active Stage</h3></div><div id="stage_line"></div></div>'
+  byId('task_view').innerHTML = '<div><div><h3>Active Stage</h3></div><div><button>Complete</button></div></div>'
     + '<div><div><h3>' + no + ' [' + t.name + ']</h3></div><div><ul><li><strong>Lodged By:</strong> <span>' + t.lodged + '</span></li>'
     + '<li><strong>PO Number:</strong> <span>' + t.po + '</span></li></ul><div><hr><strong>Notes</strong><span id="notes"></span></div></div></div>'
     + '<div><div><h3>Client</h3></div><div><ul><li><strong>Task Creator:</strong> <a href="#">' + t.creator + '</a></li></ul></div></div>'
     + '<div><h4>Client Documents (1)</h4><table><tr><td><a href="#">' + t.file + '</a></td></tr></table></div>';
   byId('notes').innerText = t.note;
-  if (t.name === 'Base Cut Inspection' && FAKE.ownerShown) {{
-    const owner = document.createElement('span');
-    owner.setAttribute('data-bind', FAKE.binding);
-    owner.title = owner.textContent = t.owner;
-    owner.onclick = () => openAssign(t);
-    byId('stage_line').appendChild(owner);
-  }}
-  byId('stage_line').insertAdjacentHTML('beforeend', ' <button>Complete</button>');
   byId('project_tabs').hidden = true;
   byId('tasks').hidden = true;
   byId('task_view').hidden = false;
 }}
-function openAssign(t) {{
-  const user = FAKE.stageUser ? '<option selected>' + FAKE.stageUser + '</option>' : '';
-  byId('assign').innerHTML = '<div><div><h3>Assign Stage Owner for Stage: Report Analysis</h3></div>'
-    + '<div><label>Assign Stage to</label><select id="stage_user"><option>--- Select User ---</option>' + user + '</select>'
-    + ' <select id="stage_pool"><option>--- Select Pool ---</option>' + FAKE.pools.map((pool) => '<option>' + pool + '</option>').join('') + '</select></div>'
-    + '<div><label>Attach client file</label><input type="checkbox" checked aria-label="Attach client file"></div>'
-    + '<div><label>Note</label><input aria-label="Note"></div><div><button id="assign_submit">Submit</button></div></div>{CLOSE}';
-  if (FAKE.poolPreselected) byId('stage_pool').value = t.owner;
-  byId('assign_submit').onclick = () => {{
-    document.body.dataset.assigned = byId('stage_user').value + '|' + byId('stage_pool').value;
-    t.owner = FAKE.ownerAfter || byId('stage_pool').value;
-    keep();
-    byId('assign').innerHTML = '';
-    byId('assign').hidden = true;
-    setTimeout(() => {{
-      const owner = byId('stage_line').querySelector('span');
-      owner.title = owner.textContent = t.owner;
-    }}, 100);
-  }};
-  byId('assign').hidden = false;
-}}
 function openHold(no) {{
   byId('hold').innerHTML = '<div><h3>Hold Task</h3><div><div><button onclick="confirmHold(\\'' + no + '\\')">Hold</button><h3>Hold Task: ' + no + '</h3></div>'
     + '<div><input type="checkbox" checked aria-label="Send me a reminder email every days"> every <input type="number" value="0"> days</div>'
+    + (FAKE.relatedTicked === no ? '<div><input type="checkbox" checked aria-label="related job"></div>' : '')
     + '<div><div>Note</div><input aria-label="Note" id="hold_note"></div></div></div>{CLOSE}';
   byId('hold').hidden = false;
 }}
 function confirmHold(no) {{
-  TASKS.find((t) => t.no === no).status = 'On-hold Notes: ' + byId('hold_note').value;
-  if (FAKE.addedAtHold) TASKS.push(FAKE.addedAtHold);
+  const held = TASKS.find((t) => t.no === no);
+  if (FAKE.holdLost !== no) held.status = 'On-hold Notes: ' + byId('hold_note').value;
+  if (FAKE.addedAtHold && held.name === 'Compaction Test') TASKS.push(FAKE.addedAtHold);
   keep();
   byId('hold').innerHTML = '';
   byId('hold').hidden = true;
@@ -460,7 +418,6 @@ def book(served, guard, folder, items=BOTH, *, stop_after="C3", **kwargs) -> str
         project_rule=rule(),
         document_type="Client Documents",
         stop_after=stop_after,
-        base_cut_owner_pool=OWNER_POOL,
         **kwargs,
     )
 
@@ -530,20 +487,11 @@ def test_a_type_not_read_in_full_leaves_the_next_unread(serve, guard, monkeypatc
 # --- both tasks: the compaction first, then the base cut ------------------------
 
 
-def test_both_tasks_are_made_the_compaction_held_the_base_cut_not(
-    serve, guard, folder, search
-):
+def test_both_tasks_are_made_and_held_one_after_the_other(serve, guard, folder, search):
     served = serve()
-    held: list[str] = []
-    mismatches: list[bool] = []
+    held: list[tuple[str, TaskName]] = []
 
-    made = book(
-        served,
-        guard,
-        folder,
-        on_held=held.append,
-        on_owner_mismatch=lambda: mismatches.append(True),
-    )
+    made = book(served, guard, folder, on_held=lambda *task: held.append(task))
 
     assert made == f"{FIRST}/{SECOND}"
     assert actions(guard) == (
@@ -554,35 +502,42 @@ def test_both_tasks_are_made_the_compaction_held_the_base_cut_not(
         + REOPEN
         + BASE_CUT_FORM
         + SUBMIT
-        + SEE_OWNER
+        + HOLD
     )
-    assert (held, mismatches) == ([FIRST], [])
+    assert held == [(FIRST, COMPACTION_TEST), (SECOND, BASE_CUT)]
     assert search.calls == 2  # W1's and C1's assignee checks
     tasks = stored(served[0])
     assert tasks[FIRST]["name"] == COMPACTION_TEST
-    assert tasks[FIRST]["status"] == "On-hold Notes: ON HOLD UNTIL CALL UP"
     assert tasks[SECOND]["name"] == BASE_CUT
-    assert tasks[SECOND]["status"] == "Report Analysis"
     for made_task in (tasks[FIRST], tasks[SECOND]):
+        assert made_task["status"] == HELD
         assert made_task["po"] == PO
         assert made_task["creator"] == CREATOR
         assert made_task["note"] == BODY
         assert made_task["file"] == FILE
 
 
-def test_only_a_base_cut_is_made_in_w1_and_w2_and_never_held(
+def test_only_a_base_cut_is_made_and_held_in_w1_to_w3(
     serve, guard, folder, monkeypatch
 ):
     monkeypatch.setattr(wait, "LOAD_TIMEOUT_MS", 3000)  # read empty to the end
     served = serve(empty=True)
-    held: list[str] = []
+    held: list[tuple[str, TaskName]] = []
 
-    made = book(served, guard, folder, ONLY, on_held=held.append)
+    made = book(
+        served,
+        guard,
+        folder,
+        ONLY,
+        stop_after="W3",
+        on_held=lambda *task: held.append(task),
+    )
 
     assert made == FIRST
-    assert actions(guard) == REOPEN + BASE_CUT_FORM + SUBMIT + SEE_OWNER
-    assert held == []
-    assert stored(served[0])[FIRST]["name"] == BASE_CUT
+    assert actions(guard) == REOPEN + BASE_CUT_FORM + SUBMIT + HOLD
+    assert held == [(FIRST, BASE_CUT)]
+    made_task = stored(served[0])[FIRST]
+    assert (made_task["name"], made_task["status"]) == (BASE_CUT, HELD)
 
 
 def test_the_compaction_already_made_only_the_base_cut_is_added(serve, guard, folder):
@@ -591,7 +546,7 @@ def test_the_compaction_already_made_only_the_base_cut_is_added(serve, guard, fo
     assert book(served, guard, folder) == FIRST
 
     # W1 rechecks the Base Cut tasks (none), not the compaction's.
-    assert actions(guard) == REOPEN + BASE_CUT_FORM + SUBMIT + SEE_OWNER
+    assert actions(guard) == REOPEN + BASE_CUT_FORM + SUBMIT + HOLD
     assert stored(served[0])["tsk_300001"]["status"] == "On-hold Notes: fake"
 
 
@@ -614,12 +569,13 @@ def test_c1_reads_another_pos_base_cut_again(serve, guard, folder):
 
 
 @pytest.mark.parametrize("status", ["Report Analysis", "New Project"])
-def test_a_new_base_cut_s_status_is_report_analysis_or_new_project(
+def test_a_new_base_cut_is_held_from_report_analysis_or_new_project(
     status, serve, guard, folder
 ):
     served = serve(base_cut_status=status)
 
-    assert book(served, guard, folder, ONLY, stop_after="W2") == FIRST
+    assert book(served, guard, folder, ONLY) == FIRST
+    assert stored(served[0])[FIRST]["status"] == HELD
 
 
 @pytest.mark.parametrize("status", ["Inspection Analysis", "On-hold Notes: fake"])
@@ -762,161 +718,94 @@ def test_a_wrong_value_read_back_at_c2_is_an_accuracy_breach(
     assert (error.step, error.field) == ("C2", "po_number")
 
 
-# --- C3: the owner is the pool, or the agent assigns it -------------------------
+# --- the Base Cut's hold fails as the compaction's does -------------------------
 
 
-def owner_run(served, guard, folder) -> int:
-    """Books a Base Cut up to C3; how many owner mismatches it reported."""
-    mismatches: list[bool] = []
-    made = book(
-        served,
-        guard,
-        folder,
-        ONLY,
-        on_owner_mismatch=lambda: mismatches.append(True),
-    )
-    assert made == FIRST  # a wrong owner never stops the booking
-    return len(mismatches)
-
-
-@pytest.fixture
-def short_owner_wait(short_waits, monkeypatch) -> None:
-    """An owner that isn't the pool is read for the whole load wait. After
-    `short_waits`, which would set it back to 10 s."""
-    monkeypatch.setattr(wait, "LOAD_TIMEOUT_MS", 3000)
-
-
-@pytest.mark.usefixtures("short_owner_wait")
-@pytest.mark.parametrize("preselected", [False, True])
-def test_another_pool_is_replaced_however_the_window_opens(
-    preselected, serve, guard, folder
-):
-    # The window may open with the stage's own pool chosen (row 39).
-    served = serve(owner="Fake Pool", pool_preselected=preselected)
-
-    assert owner_run(served, guard, folder) == 0
-    assert stored(served[0])[FIRST]["owner"] == OWNER_POOL
-
-
-@pytest.mark.usefixtures("short_owner_wait")
-def test_a_pool_option_with_spaces_around_it_is_chosen(serve, guard, folder):
-    served = serve(owner="Unassigned", pools=("Fake Pool", f"\u00a0{OWNER_POOL} "))
-
-    assert owner_run(served, guard, folder) == 0
-    assert all(outcome == "done" for _, outcome in guard.history)
-
-
-@pytest.mark.usefixtures("short_owner_wait")
-@pytest.mark.parametrize("owner", ["Unassigned", "Completed Layout", "Fake Pool"])
-def test_an_owner_that_is_not_the_pool_is_set_to_it(owner, serve, guard, folder):
-    served = serve(owner=owner)
-
-    assert owner_run(served, guard, folder) == 0
-
-    assert actions(guard)[-3:] == ASSIGN_POOL
-    assert stored(served[0])[FIRST]["owner"] == OWNER_POOL
-    # The user list stays at its placeholder.
-    assert served[0].locator("body").get_attribute("data-assigned") == (
-        f"--- Select User ---|{OWNER_POOL}"
-    )
-
-
-@pytest.mark.usefixtures("short_owner_wait")
 @pytest.mark.parametrize(
-    ("fake", "last"),
-    [
-        # A person is chosen in the user list: nothing is submitted.
-        ({"stage_user": "Fake Staff Two (Admin)"}, "open_stage_owner"),
-        ({"pools": ("Fake Pool",)}, "open_stage_owner"),
-        ({"pools": (OWNER_POOL, OWNER_POOL)}, "open_stage_owner"),
-        ({"owner_after": "Fake Pool"}, "submit_stage_owner"),
-    ],
-    ids=["user-chosen", "pool-missing", "pool-twice", "still-another-owner"],
+    ("items", "task_no", "step"), [(ONLY, FIRST, "W3"), (BOTH, SECOND, "C3")]
 )
-def test_a_pool_that_cannot_be_set_is_one_mismatch_and_the_booking_goes_on(
-    fake, last, serve, guard, folder
+@pytest.mark.parametrize(
+    ("fake", "field", "last"),
+    [
+        ("related_ticked", "ticked", "set_hold_note"),
+        ("hold_lost", None, "confirm_hold"),
+    ],
+)
+def test_a_base_cut_not_held_is_a_partial_write(
+    fake, field, last, items, task_no, step, serve, guard, folder
 ):
-    served = serve(owner="Unassigned", **fake)
+    served = serve(**{fake: task_no})
+    held: list[str] = []
 
-    assert owner_run(served, guard, folder) == 1
+    with pytest.raises(PartialWrite) as caught:
+        book(served, guard, folder, items, on_held=lambda no, _: held.append(no))
+
+    error = caught.value
+    assert (error.step, error.field, error.note_id) == (step, field, NOTE_ID)
+    assert "task not held" in str(error)
+    assert task_no not in held
     assert actions(guard)[-1] == last
+    assert served[0].is_closed()  # an open dialog is abandoned
 
 
-@pytest.mark.usefixtures("short_owner_wait")
-@pytest.mark.parametrize(
-    "fake",
-    [
-        {"owner_shown": False},
-        # A denylisted word: the guard is asked first, so no refusal stops it.
-        {"owner": "Cancelled Jobs Pool"},
-        {"owner": ""},
-        {"detail_opens": 1},  # W2's read-back only: C3 can't open the task
-    ],
-    ids=["no-owner", "denylisted-owner", "blank-owner", "detail-not-opened"],
-)
-def test_an_owner_that_cannot_be_read_or_opened_is_one_mismatch(
-    fake, serve, guard, folder
+@pytest.mark.parametrize(("items", "step"), [(ONLY, "W3"), (BOTH, "C3")])
+def test_the_kill_switch_before_the_base_cut_s_hold_is_a_partial_write(
+    items, step, serve, guard, folder, monkeypatch, switch_off
 ):
-    assert owner_run(serve(**{"owner": "Unassigned", **fake}), guard, folder) == 1
-    assert "open_stage_owner" not in actions(guard)
-    assert all(outcome == "done" for _, outcome in guard.history)
+    real = booking.check_project_document
+
+    def then_off(*args, **kwargs):
+        if kwargs["name"] == BASE_CUT:
+            switch_off()
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(booking, "check_project_document", then_off)
+
+    with pytest.raises(PartialWrite) as caught:
+        book(serve(), guard, folder, items)
+
+    assert caught.value.step == step
+    assert actions(guard)[-1] == "open_project_tasks"
 
 
-@pytest.mark.usefixtures("short_owner_wait")
-def test_a_guard_refusal_while_assigning_stops_the_run(
+def test_a_guard_refusal_at_the_base_cut_s_hold_stops_the_run(
     serve, guard, folder, monkeypatch
 ):
     real = guard.vet
 
     def vet(action, *args):
-        if action == "submit_stage_owner":
+        if action == "confirm_hold":
             return Refused(Refusal.TARGET_AMBIGUOUS)
         return real(action, *args)
 
     monkeypatch.setattr(guard, "vet", vet)
 
     with pytest.raises(GuardRefusal) as caught:
-        owner_run(serve(owner="Unassigned"), guard, folder)
-
-    assert caught.value.step == "C3"
-
-
-def test_the_kill_switch_before_c3_is_a_partial_write(
-    serve, guard, folder, monkeypatch, switch_off
-):
-    real = booking.check_project_document
-
-    def then_off(*args, **kwargs):
-        switch_off()
-        return real(*args, **kwargs)
-
-    monkeypatch.setattr(booking, "check_project_document", then_off)
-
-    with pytest.raises(PartialWrite) as caught:
         book(serve(), guard, folder, ONLY)
 
-    assert caught.value.step == "C3"
+    assert (caught.value.step, caught.value.note_id) == ("W3", NOTE_ID)
 
 
-def test_a_base_cut_without_its_pool_given_writes_nothing(serve, guard, folder):
-    served = serve()
-    proceed = peek(served, guard, ONLY)
-    guard.history = []
-    page, login = served
-    gate = controls.Controls("live", folder, lambda *_: None, client="summit")
+# --- the next runs' hold re-check reads the Base Cut's own row ------------------
 
-    with pytest.raises(WriteNotStarted):
-        booker.book(
-            proceed,
-            note_id=NOTE_ID,
-            guard=guard,
-            page=page,
-            login=login,
-            controls=gate,
-            agent=AGENT,
-            project_rule=rule(),
-            document_type="Client Documents",
-            stop_after="C3",
-        )
 
-    assert actions(guard) == []
+@pytest.mark.parametrize(
+    ("status", "state"),
+    [
+        (HELD, "on_hold"),
+        ("Report Analysis", "not_on_hold"),
+        ("Cancelled", "cancelled"),
+    ],
+)
+def test_a_held_base_cut_is_rechecked_by_its_own_row(status, state, serve, guard):
+    page, login = serve(task("tsk_300002", BASE_CUT, PO, status))
+    booked = Booking(
+        note_id=NOTE_ID,
+        pln=PLN,
+        task_id="tsk_300002",
+        internal_no=CLIENT_REF,
+        task_name=BASE_CUT,
+    )
+
+    assert driver.recheck_hold(guard, page, *login, booked, rule()) == state
+    assert actions(guard) == REOPEN  # read only

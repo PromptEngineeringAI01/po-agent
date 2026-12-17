@@ -33,7 +33,7 @@ from po_agent.core.models import (
     TaskWithVariations,
     VariationSubRow,
 )
-from po_agent.mysys import booking, driver, stage_pool
+from po_agent.mysys import booking, driver
 from po_agent.mysys.guard import ActionGuard
 
 # The test site's pool (screen-map "Live vs test") and the agent's user name
@@ -129,9 +129,6 @@ class FakeMySys:
     filled_name: str = ""  # the task last ticked there
     # Each task the fake Submit made -> its name.
     booked_names: dict[str, str] = field(default_factory=dict)
-    # C3 (Joey, 17 Dec 2026): is a new Base Cut's owner the pool in the end.
-    owner_is_pool: bool = True
-    owner_pools: list = field(default_factory=list)  # (task, pool) per C3
     calls: list[str] = field(default_factory=list)
     downloads: list[Path | None] = field(default_factory=list)
     reads: int = 0
@@ -656,18 +653,13 @@ class FakeMySys:
         self.document_types.append(document_type)
         self.document_names.append(("document", filed_as))
 
-    def set_owner_pool(self, guard, page, project, task_no, *, creator, pool):
-        # C3: the new Base Cut's Active Stage owner read, and assigned to
-        # the pool when it is another (screen-map rows 38-39).
-        self._step("owner_pool")
-        self.owner_pools.append((task_no, pool))
-        return self.owner_is_pool
-
     def project_window(self, page, pln):
         self._step("project_window")  # the project window (screen-map row 07)
         return "project"
 
-    def open_hold(self, guard, page, project, task_no):
+    def open_hold(self, guard, page, project, task_no, name=COMPACTION_TEST):
+        # Found by its number and name, as the real one's header row is.
+        assert self.booked_names[task_no] == name
         self._step("open_hold")  # the Hold Task dialog (screen-map row 11)
         return "dialog"
 
@@ -678,7 +670,8 @@ class FakeMySys:
         self._step("confirm_hold")  # the dialog's own Hold (screen-map row 11)
         guard.history.append(("confirm_hold", "done"))
 
-    def check_on_hold(self, project, task_no):
+    def check_on_hold(self, project, task_no, name=COMPACTION_TEST):
+        assert self.booked_names[task_no] == name
         self._step("on_hold")  # Un-Hold and "On-hold" (screen-map row 12)
 
     def link_project(
@@ -1302,7 +1295,6 @@ def install(
     if booker:
         for name in BOOKING_NAMES:
             monkeypatch.setattr(booking, name, getattr(fake, name))
-        monkeypatch.setattr(stage_pool, "set_owner_pool", fake.set_owner_pool)
     if booker and variation:
         from po_agent.mysys import variation as variation_booker
 
