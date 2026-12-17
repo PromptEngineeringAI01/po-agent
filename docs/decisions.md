@@ -66,6 +66,19 @@ Source of truth for decisions behind `docs/intent.md`, `SPEC.md` (MVP) and `docs
 
 After `tasks/plan.md` is approved (the freeze point), add a dated entry here for every change to what the agent does in MySys or prints in its run output, and for anything that loosens a safety control, in the same commit as the `SPEC.md` changes (`tasks/plan.md` only when a task's plan changes; 5 Nov 2026). Tightening a dev-tooling rule needs only a clear commit message (24 Oct 2026, below).
 
+## 17 Dec 2026 - Agent 3: the company names need not agree (Joey: "it should be booked, so ignore when company names is not the same."; changes what Agent 3 books; loosens its company control)
+
+- **Why:** Agent 3's first eligible job on live (17 Dec 2026; its identifiers stay in MySys and `private/`) was left untouched, `COMPANY_MISMATCH`: the PO Note's title reads the brand "New Gen and EasyStart", the project's Company is Summit New Homes. A person booked it by hand.
+- **Change (`summit_variation/decision.py`):** the title's, the PDF's and the project's company may each name a different row of Summit's table, as Agent 2's since 10 Dec 2026 (the site address replaces the company names). Agent 3 no longer skips `COMPANY_MISMATCH`; no agent gives it now, and `SkipReason` keeps the value because a trace line holding it must still read (a damaged trace stops Agent 3).
+- **Kept:** the project is the one Summit project with that Client Ref No., its Client Internal No. equal again; the PDF's PO equals the title's and starts with Note B's client ref; both readers agree on the company line, the PO and the case.
+- **After the check, only the project's own Company counts:** who sets the Variation's owner (`variation_owner_assigned_companies`, Summit Homes Display: Agent 3 assigns it; every other company: it only checks). A Display PO on another company's project is checked, another brand's PO on a Display project is assigned. The Variation's Creator never came from a company: it is the target task's own Task Creator (V1).
+- **Safe side, Joey to confirm:** a title or PDF company that names no row of the table still skips, `COMPANY_UNKNOWN`, as Agent 2 does (10 Dec 2026, point (b)): a new brand skips until it is added to `config/clients/summit.toml`.
+- **No address check is added.** Agent 2 got a lenient one when it dropped its names; Agent 3 has never had one and Joey asked for none, so nothing compares the PO's site address with the project's.
+- **Supersedes:** the safe-side choices that kept Agent 3's names on one row (4 Dec 2026, Summit missed POs; 10 Dec 2026, the site address replaces the company names, point (d)).
+- **Tests changed (Must never #8, this entry):** `tests/seam1/summit_variation/decide_cases.toml`: the four `COMPANY_MISMATCH` cases now book; new: the refused live job with fake values, the PDF alone on another row, Summit Homes Display on the project alone and on the PO alone. `test_variation_decide.py`: `COMPANY_MISMATCH` leaves Agent 3's table. `tests/test_summit_variation_run.py`: both Display cases through the run.
+- **Real-PO seam (laptop only):** 2 of Joey's 4 sample POs expected `COMPANY_MISMATCH`, each with the note that the office booked it by hand and that booking it is Joey's call. Both now expect case b on the project's Residential Analysis task, and all 4 book: `false PROCEED: 0`.
+- **Carried in:** `SPEC.md` -> Agent 3 (Decision checks: Company known; As built), Client 2 (Address row).
+
 ## 17 Dec 2026 - B1 books a different lot or street number (Joey: "book the compaction test even the lot number is different. add rule: as long as the street name and suburb is the same, also the Client Internal No is the same, we can book it"; changes what B1 books and prints; loosens B1's address check)
 
 - **Why:** one live B1 Note was skipped `ADDRESS_MISMATCH` and given back to the pool every hour: its PO and the MySys project have the same internal number, street and suburb, but different lot numbers.
