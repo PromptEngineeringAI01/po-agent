@@ -730,6 +730,40 @@ def test_select_stage_owner_needs_an_exact_option(page, guard, value):
     assert users.input_value() == "Benson Hui (Team Leader)"
 
 
+# Agent 2's Base Cut Inspection (Joey, 17 Dec 2026): its pool, never a user.
+
+
+def test_the_stage_pool_is_chosen_the_user_list_untouched(page, guard):
+    page.set_content(ASSIGN_STAGE)
+    scope = dialog_scope(page)
+
+    guard.act("select_stage_owner_pool", scope, field(scope, "pool"), "Fake Pool")
+
+    assert field(scope, "pool").input_value() == "Fake Pool"
+    assert field(scope, "user").get_attribute("data-changed") is None
+
+
+@pytest.mark.parametrize(
+    ("kind", "value", "reason"),
+    [
+        ("user", "Punit Kerai (Engineer Level 3)", Refusal.WRONG_ELEMENT),
+        ("pool", "Another Pool", Refusal.OPTION_NOT_FOUND),
+        ("pool", "--- Select Pool ---", Refusal.VALUE_MISMATCH),
+    ],
+    ids=["user-select", "not-an-option", "placeholder"],
+)
+def test_select_stage_owner_pool_chooses_only_a_pool(page, guard, kind, value, reason):
+    page.set_content(ASSIGN_STAGE)
+    scope = dialog_scope(page)
+
+    refused = refusal(
+        guard, "select_stage_owner_pool", scope, field(scope, kind), value
+    )
+
+    assert refused == reason
+    assert page.locator("[data-changed]").count() == 0
+
+
 @pytest.mark.parametrize(
     "locate",
     [
@@ -754,13 +788,14 @@ def test_submit_stage_owner_on_anything_but_submit_is_refused(page, guard, locat
     ("action", "locate", "value"),
     [
         ("select_stage_owner", lambda s: field(s, "user"), "Benson Hui (Team Leader)"),
+        ("select_stage_owner_pool", lambda s: field(s, "pool"), "Fake Pool"),
         (
             "submit_stage_owner",
             lambda s: s.get_by_role("button", name="Submit", exact=True),
             None,
         ),
     ],
-    ids=["select", "submit"],
+    ids=["select", "select-pool", "submit"],
 )
 def test_the_dialog_actions_outside_its_window_are_refused(
     page, guard, action, locate, value
