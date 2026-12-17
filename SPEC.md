@@ -123,7 +123,7 @@ Mac Mini status:     cd ~/po-agent && uv run --no-sync scripts/macmini_status.py
 
 **Screen mapping with Playwright CLI** (`@playwright/cli`, M0 and whenever a screen changes; laptop, test site only). Joey opens a headed browser and does every click and every typed value himself, including the login. Claude Code only **observes**: `playwright-cli snapshot` (the accessibility tree, with the role and name of every element, which is what the guard's lookups use), `screenshot`, `find` and `generate-locator`. Claude never runs a command that acts on the page (click, fill, type, press, hover, check, select, upload, drag, drop, eval, run-code, dialog, goto, reload), saves state or cookies, or lists network requests; `.claude/settings.json` denies them and, from M1, the `guard_bash.py` hook allows only the observe commands. `.playwright/cli.config.json` keeps the browser profile in memory, blocks the live origin and writes output to `private/captures/test/`; `.playwright-cli/` (snapshot files) is git-ignored. Fallback if Node.js can't be installed: the classic recorder that ships with Playwright for Python (`playwright codegen`), plus screenshots.
 
-**Exit codes:** 0 run finished (bookings and skips are normal; so are a `HOLD_LOST` alert and Agent 3's `OWNER_MISMATCH`) · 1 run stopped (unexpected screen, Note Pool more pages, failed write, partial write, guard refusal, run lock held over an hour) · 2 config, secrets or login problem · 3 accuracy breach.
+**Exit codes:** 0 run finished (bookings and skips are normal; so are a `HOLD_LOST` alert and Agent 2's and Agent 3's `OWNER_MISMATCH`) · 1 run stopped (unexpected screen, Note Pool more pages, failed write, partial write, guard refusal, run lock held over an hour) · 2 config, secrets or login problem · 3 accuracy breach.
 
 ## Project Structure
 
@@ -522,6 +522,8 @@ There is **no test-site phase** for Summit (Joey, 23 Nov 2026: "forget about the
 
 **Done when:** offline tests and seam 1 (fake Summit POs) green in CI; the real-PO seam on Joey's real Summit POs `false PROCEED: 0`; then Joey's live spike, decide-only and watched one-PO runs pass in that order; then hourly runs.
 
+**Base Cut Inspection** (Joey, 17 Dec 2026; decisions, 17 Dec 2026, Agent 2 books Base Cut Inspections): a PO that also, or only, orders a `BASE CUT INSPECTION` gets its Base Cut Inspection task on the day the Note arrives. Rules: [Base Cut Inspection](#base-cut-inspection).
+
 ### What is shared with B1, and what is Summit's
 
 | Layer | Summit uses | Change needed (built in the plan's refactor, B1 behaviour unchanged) |
@@ -564,14 +566,14 @@ In this order (cheap first, so a non-compaction PDF costs no project search):
 | Already linked | Note window shows Link to Project | `NOTE_ALREADY_LINKED` |
 | Attachment | exactly one `.pdf` (B1's rule) | `NO_PDF`, `MULTIPLE_PDFS` |
 | PDF readable | pdfplumber and pypdf both give text | `PDF_UNREADABLE` |
-| Compaction | the PDF's Description holds `COMPACTION TEST`, on both readers' text | `NOT_COMPACTION` |
-| Readers agree | the company line, the `Purchase Order No:` value and the compaction finding are equal on both readers' text | `READERS_DISAGREE` |
+| Ordered items | the PDF's Description holds `COMPACTION TEST`, `BASE CUT INSPECTION` or both, on both readers' text; each one found is a task to book (decisions, 17 Dec 2026; the reason keeps its name and now means neither) | `NOT_COMPACTION` |
+| Readers agree | the company line, the `Purchase Order No:` value, the compaction finding and the base cut finding are equal on both readers' text | `READERS_DISAGREE` |
 | PO number | the PDF's `Purchase Order No:` value equals the title's `PO:` value exactly (Joey, 23 Nov 2026). The attachment's file name is **not** compared | `PO_MISMATCH` |
 | Company known | the title company and the PDF's top-left company each name a row of the creator table, directly or by an alias. A project whose Company names no row is not a match (Project row below: `PROJECT_NOT_FOUND`; Joey, 25 Nov 2026: a Summit project under a company outside the table won't happen) Kept when the names stopped being compared (safe side, Joey to confirm; decisions, 10 Dec 2026): a title or PDF company outside the table still skips | `COMPANY_UNKNOWN` (new) |
 | Site address | the PDF's site address, its `Delivery:` block (PDF patterns below), read on both readers' text before the project search: both find it and differ -> `READERS_DISAGREE`; only one finds it -> that one is the site address; neither finds it -> no address check, the booking goes on (decisions, 10 Dec 2026, lenient address check) | `READERS_DISAGREE` |
 | Project | Projects search by the Client Ref No. = the PO before its first `/`; a row whose Status cell reads exactly `Cancelled` (trimmed) is dropped first (Joey, 4 Dec 2026: a Cancelled duplicate project with the same Client Ref No. no longer makes the match ambiguous; Agent 3 still counts it); a row matches when Client Ref No. (trimmed, case-insensitive) equals it **and** its Company is one of the table's companies. Exactly one → its pln; none → `PROJECT_NOT_FOUND`; more, or a second page → `PROJECT_AMBIGUOUS`. The project window's **Client Internal No.** must equal it too, else `UNEXPECTED_SCREEN` (as B1) | as listed |
 | Address | a second check, not strict (Joey, 10 Dec 2026: "address just a second check, don't be strict, as long as the client number is same, it is fine"; decisions, 10 Dec 2026, lenient address check): the project's Address (screen-map row 07) must end with the PDF's suburb, and the words before the suburb must end with the PDF's street name. Both sides are normalised (B1's normalisation: case, punctuation, B1's street types; states and postcodes dropped); the lot, the street number and one trailing street type (`summit/address.py`'s list; safe side, Joey to confirm: an unlisted type must be on both sides) are never compared, and an Address with no lot passes. A project Address with no street or suburb word, or with a non-ASCII letter, is no check: the booking goes on. Replaces Agent 2's company agreement (Joey, 10 Dec 2026: "name doesn't have to be the same in the future"): the title, the PDF and the project may each name a different table row; Agent 3 keeps the three names on one row (`COMPANY_MISMATCH`) | `ADDRESS_MISMATCH` |
-| Duplicate | any Compaction Test task on the project not Cancelled → skip, unless its PO Number was read and is another PO of the same job: `<d>/<d>/<d>`, the first two groups equal, the last another number (decisions, 15 Dec 2026, a second compaction; replaces "whatever its PO", 23 Nov 2026). Every such task must pass. A Cancelled one doesn't block a Summit booking (Joey, 25 Nov 2026; unlike B1 live, which counts it); its number is still recorded for W2 | `DUPLICATE_TASK` |
+| Duplicate | any Compaction Test task on the project not Cancelled → skip, unless its PO Number was read and is another PO of the same job: `<d>/<d>/<d>`, the first two groups equal, the last another number (decisions, 15 Dec 2026, a second compaction; replaces "whatever its PO", 23 Nov 2026). Every such task must pass. A Cancelled one doesn't block a Summit booking (Joey, 25 Nov 2026; unlike B1 live, which counts it); its number is still recorded for W2. Since 17 Dec 2026 read per ordered item, and a task with exactly this PO means that item is already made, not a skip by itself: [Base Cut Inspection](#base-cut-inspection), What is booked | `DUPLICATE_TASK` |
 | Creator | the project row's creator; for a "Project Creator" row, the project window's Project Creator (below) | `CREATOR_UNKNOWN` (new) |
 
 **The identity link** (decisions, 23 Nov and 10 Dec 2026): two readers agree on the PO, the PDF's PO equals the title's, exactly one project with that Client Ref No. and a Summit Company, and its Client Internal No. equal again. The site address is a lenient second check (decisions, 10 Dec 2026, lenient address check): it skips only when the project's Address names another street or suburb, or when both readers read different sites. From 23 Nov to 10 Dec 2026 Summit had no address check and compared company names instead (one row, or the 4 and 10 Dec 2026 widenings); B1's `Job Address:` rule (`b1/address.py` `verify_address`) is not used, only its normalisation (`summit/address.py`).
@@ -580,6 +582,7 @@ In this order (cheap first, so a non-compaction PDF costs no project search):
 - **Company line:** the first non-empty line, trimmed (the table lookup is the decision engine's).
 - **PO:** the `Purchase Order No:` value, three groups of digits joined by `/`; a later page may repeat the same value. No value, a malformed one, or two different ones is `PO_MISMATCH` (open question 3: Joey will resolve different ones by the site address, suburb + street name, one project only; after phase 1, decisions, 25 Nov 2026).
 - **Compaction:** `COMPACTION TEST` in capitals as the **item row's description only** (Joey, 25 Nov 2026), between the first line starting `DESCRIPTION` and the first totals line (`Total:` or `GST:`). An item row is a line that is exactly `COMPACTION TEST`, starts with it followed by the quantity (pdfplumber), or ends with a price and the unit glued onto it (pypdf, `99.00EACOMPACTION TEST`). The phrase inside any other line (a note such as "NO COMPACTION TEST REQUIRED", "RECOMPACTION TEST", "COMPACTION TESTING") never counts; an odd layout reads as not found. Neither reader finds it -> `NOT_COMPACTION`; one only -> `READERS_DISAGREE`.
+- **Base cut** (decisions, 17 Dec 2026): `BASE CUT INSPECTION`, the same item-row rule word for word. A second item row reads like the first on both readers (two saved PDFs with several items; the example PO seen on live, 17 Dec 2026, has the same template). `NOT_COMPACTION` needs both items missing on both readers.
 - **Site address** (decisions, 10 Dec 2026; `summit/address.py`): exactly one `Delivery:` label (any case). The rest of its line (`Lot [No] <lot> [St No <street number>]` on the real PDFs, and pdfplumber's left-column text before the label) is not read; the next line is the street (leading words with a digit, a street number, dropped); the line after is the suburb followed by a state and a postcode (either order, one each), pdfplumber's `ABN: <digits and dashes>` from the left column dropped first. Any other shape, or a non-ASCII letter, finds no address.
 - A reader that reads no text is `PDF_UNREADABLE`.
 
@@ -617,6 +620,41 @@ On PROCEED in `run`:
 - **Documents file name:** the Documents row's name is compared to the PDF's file name after MySys's own renaming: MySys files a `-` in the name as `_` (open question S4, answered in S.0, 26 Nov 2026, on staff uploads of Summit POs). Any other mismatch stops before Submit as `WRITE_NOT_STARTED`, which is safe.
 
 As built (task 9.14; decisions, 26 Nov 2026, Summit booking): the shared booker runs with Summit's `Proceed`, Agent 2 and the client file's `project_document_type`. **Creator:** the Creator select's option texts are read before anything is selected; the creator must equal exactly one of them after stripping surrounding whitespace on both sides, case-sensitive, and that option is chosen as the page shows it; none or more than one is `WRITE_NOT_STARTED`, reason `CREATOR_UNKNOWN`, nothing selected (an option that repeats its label or shows a mangled apostrophe simply doesn't match; no repair). The check is shared with B1, whose `Perth Scheduling` is an option on both sites. **W1's recheck:** after the reopen, the Project Creator is read again; a Project Creator row proceeds only if it reads the same as at the peek, trimmed, else `WRITE_NOT_STARTED` before Create New Task opens (decisions, 4 Dec 2026; it replaced the previous-task recheck). **Documents name:** the upload keeps the PDF's own name; the W1 Documents block must show exactly that name or exactly the name with every `-` as `_`, and W2's Documents tab File must start with one of the two (after Submit a mismatch is `ACCURACY_BREACH`, as B1). Which form MySys shows for the agent's own upload is seen at the first watched run (S.4). **Body:** carried as the iframe read it (several lots included), the W1 Note read back exactly, the task detail's Notes whitespace-collapsed (B1's read-backs). A Note taken and stopped at W1 goes back under 9.13's rules (a `---` one by the Assignee Unlink since 27 Nov 2026); one not returned stays with Agent 2, and its ALERT "run stopped; Note not returned" carries the stop's reason (`reason=CREATOR_UNKNOWN`). `run --client summit` books up to `max_notes_per_run` Notes per run: 15 for the hourly runs (decisions, 27 Nov 2026, Summit cap 15), 1 for the first live runs.
+
+### Base Cut Inspection
+
+Joey, 17 Dec 2026 (decisions, same date, Agent 2 books Base Cut Inspections). Agent 2 only; B1, Agent 3 and a Summit PO with only `COMPACTION TEST` behave as before. Everything not said here is the compaction rule.
+
+**Agent 3's POs.** A PDF without `COMPACTION TEST` whose text holds `RE-CERTIFICATION` or `SITE REPORT` anywhere, in any case, on either reader, is left `NOT_COMPACTION`, untouched, even with a base cut on it: Agent 3 may be waiting for its second Note (safe side, Joey to confirm). With `COMPACTION TEST` on it the PO is Agent 2's, as before.
+
+**What is booked.** For each ordered item the live (not Cancelled) tasks of its type (`Compaction Test`, `Base Cut Inspection`) are read with their PO Number. Only the ordered types are read and judged, and each booking step rechecks its own type, so a PO with only `COMPACTION TEST` never looks at a Base Cut. When a base cut is ordered, the Tasks table counts as settled only once its rows match the task select's options for both types, so a row still loading is never taken for "none":
+
+| Live tasks of that type on the project | That item |
+|---|---|
+| none, or every one read and surely another PO of the same job (the 15 Dec 2026 rule) | booked |
+| at least one read with exactly this PO (groups compared as numbers, `6` = `06`), the others surely other POs of the job | already made, not booked again |
+| anything else: one not read, no PO, a PO of another shape or job, a Variation under it | the whole Note skips, `DUPLICATE_TASK` |
+
+Every ordered item already made -> `DUPLICATE_TASK`, untouched. At least one to book -> the missing ones are booked, then the Note is Linked and Solved as usual.
+
+**The Base Cut task.** Create New Task with `- Base Cut Inspection` ticked; the same Creator, full PO Number, PDF in Documents and Note as the compaction's, with the same read-backs before and after Submit. The price is neither typed nor checked. Differences:
+- **Not put On Hold** (Joey: "select report analysis instead of on hold. do the same as the old ones"): its Status is left as MySys makes it, read back as `Report Analysis` or `New Project` (what a new row can read at first).
+- **Owner** `Site Works Allocation Pool` (`base_cut_owner_pool` in the client file), step **C3**: MySys sets it by itself when the task is made (seen on live, 17 Dec 2026), so the agent first reads the task's Active Stage owner, up to 15 s. Not the pool: the agent assigns it (Joey, 17 Dec 2026: "if MySys didn't set Site Works Allocation Pool, Agent should assign it"): the owner opens Assign Stage Owner, its user list still reads `--- Select User ---` (else nothing is submitted), the pool is chosen in `--- Select Pool ---`, Submit, and the owner is read again; Attach client file and Note are left as they are. Still not the pool, or it can't be done: `ALERT OWNER_MISMATCH`, step C3, detail "Base Cut stage owner not as expected; set it by hand"; the booking goes on, exit 0. A guard refusal stops the run, as everywhere.
+- It writes no `held` or `booked` trace event, so the hold re-check never expects it On Hold.
+
+**Order** (Joey, 17 Dec 2026: "do compaction first then the base cut"):
+- **Both tasks:** W1-W3 for the compaction as before (On Hold included), then the Base Cut: **C1** (all W1's checks again: kill switch, assignee check, the project reopened and checked with its Base Cut tasks, their POs and the Project Creator; then the form filled and read back), **C2** (Submit and W2's read-back), **C3** (the owner), then W4 Link and W5 Solve, once.
+- **Only the Base Cut** (the only one ordered, or the compaction is already made): W1 and W2 with the Base Cut as their task, C3, W4, W5. Nothing is submitted before W2, so a stop there returns the Note as today.
+
+C1 and C2 come after the compaction's Submit, so any stop there (an error, the kill switch, a changed assignee) is a partial write: the Note stays with Agent 2, `ALERT`, exit 1, and the stale-Note stop holds later Summit runs until a person deals with it. The person makes or finishes the Base Cut, then Links and Solves the Note. Giving the Note back to `---` is right only when every task already made for this PO is correct and complete (the compaction On Hold): the next run takes a task with this PO as done and never checks it again.
+
+**Output.** One NOTE line per Note; with two tasks `task_id` holds both numbers joined by `/`, the compaction's first. `booked` counts Notes.
+
+**Guard:** two new actions. `tick_base_cut_inspection`: CHECK, pinned to the checkbox named exactly `- Base Cut Inspection`. `select_stage_owner_pool`: SELECT, pinned to the Pool select of the Assign Stage Owner window, never its placeholder; the user select stays `select_stage_owner`'s.
+
+**Seen on live, 17 Dec 2026** (read only, never submitted): the form with only `- Base Cut Inspection` ticked has the same fields in the same order as the compaction's (row 09), and the example PO's PDF is the same template as the saved ones.
+
+**Not proven until the first live booking:** a new Base Cut's first Status and owner when the agent makes it, and the Pool list of the Assign Stage Owner window (its option names were never seen; not exactly one `Site Works Allocation Pool` there is the alert).
 
 ### Return to the original assignee
 
@@ -670,6 +708,7 @@ any_assignee_before = "08:00"     # Perth; a run starting earlier takes any non-
 max_notes_per_run = 15              # bookings per run, hourly (decisions, 27 Nov 2026, Summit cap 15)
 max_peeks_per_run = 10              # Notes opened per run; set from the spike and decide-only (S3)
 project_document_type = "Client Documents"         # W2 Type (S4, confirmed in S.0)
+base_cut_owner_pool = "Site Works Allocation Pool" # a new Base Cut's owner, set by MySys, else by the agent
 
 [[company]]
 name = "Summit Easystart"
@@ -727,7 +766,8 @@ A miss at any step stops the order until it is understood, as for B1.
 
 - Any Summit run on the test site; Summit Notes or Creator users seeded there.
 - Paging past page 1; a state file of peeked Notes.
-- Booking a second compaction that carries the same PO number as a live task (decisions, 15 Dec 2026, a second compaction).
+- Booking a second compaction that carries the same PO number as a live task (decisions, 15 Dec 2026, a second compaction); the same for a Base Cut Inspection.
+- Base Cut Inspections for POs whose Notes were already Linked or Solved before this went live (Joey, 17 Dec 2026: new Notes only); typing or checking the price.
 - A third client; generalising past what B1 and Summit share (ADR-003 rule of three).
 - `po-agent demo` for Summit.
 
@@ -771,7 +811,7 @@ Each job comes as **two Notes**, usually within 30 minutes of each other (Joey),
 
 As built (task 10.5; decisions, 1 Dec 2026, Agent 3 Note Pool list, 9 Dec and 10 Dec 2026, Note B's title): pure, in `summit_variation/eligibility.py`, on page 1's rows. Note B's title: `AMENDED` is a whole word anywhere in it (a letter, digit or `_` next to it makes another word: `AMENDEDREPORT`, `UNAMENDED` and `AMENDED_REPORT` don't count; `RE: AMENDED ...` and `<ref> - AMENDED ...` do), in capitals (`REQUEST_TITLE`; decisions, 10 Dec 2026, Note B's title); `REPORT` is not asked for. Note B's Source is a bare address: one part before the domain with no space, `@` or angle bracket, then `request_sender_domain` exactly (`request_sender`, the one rule A3-4's spike may correct). The client ref is the one maximal run of exactly 6 digits (`123456 ... 123456` is two runs: untouched). Repeats are grouped by the client ref, so two Note As whose POs share their part before `/` are one group and the latest PO pairs (Joey, 1 Dec 2026: "book the latest PO, and this situation never happen"). The 2-hour window is checked between the two latest copies: an older copy inside it is never used instead. The latest copy of each group is chosen first and must itself read Project `---` and Assignee `---`: a latest copy a person has picked up or linked leaves the job untouched, never an older copy booked instead. A copy whose Date doesn't read as `<day> <Mon> <year> <hh>:<mm>` (24-hour, two-digit hours, as both sites show) leaves its group untouched, as a tie does. The Date has minutes only, so two copies in one minute are a tie (broken by the Note ID only as Pairing says). Jobs sharing Note A's minute: the higher Note ID first. The Note Pool read with Source also reads the Date column when the list has one (never required: Summit's read is unchanged; a row with no Date is never Agent 3's). `summit_variation/client.py` `jobs()` gives each pair as one `Job` (Note A, Note B), so the eligible count counts pairs.
 
-**Agent 2 is unchanged except one line:** its agent accounts (never taken, even by the 07:20 run) gain `Agent 3 (Summit Variations)`. Agent 2 still opens every Note A (it has Summit's title shape) and leaves it `NOT_COMPACTION`, untouched.
+**Agent 2 is unchanged except one line:** its agent accounts (never taken, even by the 07:20 run) gain `Agent 3 (Summit Variations)`. Agent 2 still opens every Note A (it has Summit's title shape) and leaves it `NOT_COMPACTION`, untouched (with a base cut on it too: Client 2, Base Cut Inspection).
 
 ### The peek: every check before the take
 

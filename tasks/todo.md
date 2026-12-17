@@ -135,6 +135,10 @@ Build tasks 9.1-9.15 in this order, one PR each; Joey's live steps S.0-S.5 as SP
   - Done 27 Nov 2026: PR 209 merged (42347d5); the `production` tag is on b1320fd, which holds it. The first live `---` return, the proof, has not happened yet.
 - [ ] **After phase 1** (Joey, 25 Nov 2026; decisions, Summit PDF patterns): open question 3's address fallback. A PDF whose PO differs between pages is decided by the site address (suburb + street name, street number ignored), exactly one project, else skip. It needs the PDF address read on both readers, a Projects search by address (a `mysys/` read, B1 seam 2) and the decide branch. The PO written is the page PO equal to the Note title's whose part before the first `/` equals the found project's Client Ref No. and Client Internal No.; none or both -> skip `PO_MISMATCH`. Phase 1 skips it `PO_MISMATCH` · step · high
 
+**S2 - Base Cut Inspection** (Joey, 17 Dec 2026; plan -> Phase S2; decisions, 17 Dec 2026)
+- [ ] **9.16** Agent 2 books Base Cut Inspections: read and decide (a), lookup (b), guard and booking (c), config, output and docs (d); one PR · step · high · **Joey merges** (guard)
+- [ ] **S.6** By hand: the team told that Base Cut tasks are now made at arrival; the `production` tag moved; the first Base Cut booking watched and checked in MySys (Status, owner, PO, Documents, Note) · Joey
+
 ## Production order (from 29 Oct 2026; plan -> Phase P, `SPEC.md` -> Production)
 
 The MVP demo was shown on 28 Oct 2026 (Demo, below). Production builds the unticked tasks in this order; numbers and acceptance criteria are unchanged.

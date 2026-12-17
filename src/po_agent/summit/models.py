@@ -4,7 +4,7 @@ from typing import Self
 
 from pydantic import Field, model_validator
 
-from po_agent.core.models import Proceed
+from po_agent.core.models import BASE_CUT, COMPACTION_TEST, NewTask, Proceed
 
 # Three groups of digits joined by "/" (fake example 123456/020/01).
 PO_PATTERN = r"^[0-9]+/[0-9]+/[0-9]+$"
@@ -25,13 +25,33 @@ class SummitProceed(Proceed):
     """Summit's step 11: the shared `Proceed` with Summit's PO checked again,
     the Note's original assignee (the take's recheck and the return, 9.13)
     and, for a Project Creator row, the Project Creator (W1's recheck;
-    decisions, 4 Dec 2026), so a malformed decision can't reach a write."""
+    decisions, 4 Dec 2026), so a malformed decision can't reach a write.
+
+    `compaction` and `base_cut` say which tasks to make (Joey, 17 Dec 2026;
+    SPEC.md -> Client 2, Base Cut Inspection): an item the PO doesn't order,
+    or whose task is already made, is not made."""
 
     internal_no: str = Field(pattern=r"^[0-9]+$")  # the Client Ref No.
     po_number: str = Field(pattern=PO_PATTERN)
     pdf_file_name: str = Field(pattern=r"^.+\.(?i:pdf)$")
     original_assignee: str = Field(min_length=1)
     project_creator: str | None = None
+    compaction: bool = True
+    base_cut: NewTask | None = None
+
+    @property
+    def new_tasks(self) -> tuple[NewTask, ...]:
+        """The compaction first, then the base cut (Joey, 17 Dec 2026)."""
+        return (
+            *((self._compaction_task(),) if self.compaction else ()),
+            *((self.base_cut,) if self.base_cut is not None else ()),
+        )
+
+    @property
+    def settle_names(self) -> tuple[str, ...]:
+        if self.base_cut is None:
+            return (COMPACTION_TEST,)
+        return (COMPACTION_TEST, BASE_CUT)
 
     @property
     def document_names(self) -> tuple[str, ...]:
@@ -48,4 +68,8 @@ class SummitProceed(Proceed):
             raise ValueError("creator names nobody")
         if self.project_creator not in (None, self.creator):
             raise ValueError("creator is not the Project Creator")
+        if not self.new_tasks:
+            raise ValueError("no task to make")
+        if self.base_cut is not None and self.base_cut.name != BASE_CUT:
+            raise ValueError("base_cut is another task")
         return self

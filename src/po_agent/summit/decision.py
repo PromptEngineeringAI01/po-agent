@@ -17,21 +17,25 @@ suburb (decisions).
 """
 
 import re
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 from po_agent.b1.readers import PdfTexts
 from po_agent.core.config import Company
 from po_agent.core.models import (
+    BASE_CUT,
     COMPACTION_TEST,
     MySysLookup,
+    NewTask,
     NoteSnapshot,
     Proceed,
+    ProjectLookup,
     SearchRow,
     Skip,
     SkipReason,
+    TaskName,
 )
-from po_agent.mysys.tasks import CANCELLED, all_other_pos
+from po_agent.mysys.tasks import CANCELLED
 from po_agent.summit import address
 from po_agent.summit import reader_rules as rules
 from po_agent.summit.company import fold, row_for
@@ -159,29 +163,59 @@ def is_other_po(shown: str, po_number: str) -> bool:
     return shown_job == job and int(shown_last) != int(last)
 
 
-def live_task_nos(found: MySysLookup) -> tuple[str, ...]:
-    """The Compaction Test tasks not Cancelled. Every row is read, not one
-    status per number, so a number shown twice, once not Cancelled, still
-    counts (9.9 review)."""
+def is_this_po(shown: str, po_number: str) -> bool:
+    """A task's PO Number is this PO: both `<d>/<d>/<d>`, each group the same
+    number (`6` is `06`). Never true together with `is_other_po`."""
+    shown = shown.strip()
+    if not (re.fullmatch(PO_PATTERN, shown) and re.fullmatch(PO_PATTERN, po_number)):
+        return False
+    return [int(n) for n in shown.split("/")] == [int(n) for n in po_number.split("/")]
+
+
+def _task_rows(found: MySysLookup, name: str) -> list[tuple[str, str]]:
+    """(number, status) of every row of the tasks called `name`."""
     rows = [
         (task.task_no, task.status)
         for task in found.project_tasks
-        if task.name.strip() == COMPACTION_TEST
+        if task.name.strip() == name
     ]
-    rows += [(task.task_no, task.status) for task in found.tasks]
+    if name == COMPACTION_TEST:
+        rows += [(task.task_no, task.status) for task in found.tasks]
+    return rows
+
+
+def live_task_nos(found: MySysLookup, name: str) -> tuple[str, ...]:
+    """The tasks called `name` not Cancelled. Every row is read, not one
+    status per number, so a number shown twice, once not Cancelled, still
+    counts (9.9 review)."""
+    rows = _task_rows(found, name)
     live = [task_no for task_no, status in rows if status.strip() != CANCELLED]
     return tuple(dict.fromkeys(live))
 
 
-def is_duplicate(found: MySysLookup, po_number: str) -> bool:
-    """A Compaction Test task not Cancelled counts unless its PO Number was
-    read and is surely another PO of the same job (`is_other_po`;
-    decisions, 15 Dec 2026); a Cancelled one doesn't block a Summit
-    booking (Joey, 25 Nov 2026)."""
-    return not all_other_pos(
-        live_task_nos(found),
-        found.task_pos,
-        lambda shown: is_other_po(shown, po_number),
+def task_to_make(
+    found: MySysLookup, name: TaskName, po_number: str
+) -> Skip | NewTask | None:
+    """What one ordered item needs (SPEC.md -> Client 2, Base Cut Inspection,
+    What is booked): a NewTask when every live task of its name was read and
+    is surely another PO of the same job (`is_other_po`; decisions, 15 Dec
+    2026), or there is none; None when at least one is this PO's and the rest
+    surely others': already made. Anything not sure is DUPLICATE_TASK. A
+    Cancelled task never blocks (Joey, 25 Nov 2026)."""
+    live = live_task_nos(found, name)
+    made = False
+    for task_no in live:
+        shown = [po.po_number for po in found.task_pos if po.task_no == task_no]
+        if shown and all(is_this_po(po, po_number) for po in shown):
+            made = True
+        elif not shown or not all(is_other_po(po, po_number) for po in shown):
+            return _skip(SkipReason.DUPLICATE_TASK)
+    if made:
+        return None
+    return NewTask(
+        name=name,
+        existing_task_nos=tuple(dict.fromkeys(n for n, _ in _task_rows(found, name))),
+        other_pos=tuple(po for po in found.task_pos if po.task_no in live),
     )
 
 
@@ -189,15 +223,15 @@ def decide(
     note: NoteSnapshot,
     original_assignee: str,
     texts: PdfTexts,
-    lookup: Callable[[], MySysLookup],
+    lookup: ProjectLookup,
     *,
     companies: Sequence[Company],
 ) -> Skip | SummitProceed:
     """SPEC's Summit decision table in order on the Note window as read
     (its title too), the Note's original assignee, both readers' text of
     its PDF, and the creator table. `lookup` is the read-only project read
-    in MySys: called once, and only when every Note, PDF, PO and company
-    check before it passes."""
+    in MySys, asked for the ordered items' tasks only: called once, and only
+    when every Note, PDF, PO and company check before it passes."""
     if note.project_linked:
         return _skip(SkipReason.NOTE_ALREADY_LINKED)
     names = note.attachment_names
@@ -220,7 +254,12 @@ def decide(
         return site
 
     client_ref = reading.po_number.split("/")[0]
-    found = lookup()
+    ordered: tuple[TaskName, ...] = (
+        *((COMPACTION_TEST,) if reading.compaction else ()),
+        *((BASE_CUT,) if reading.base_cut else ()),
+    )
+    # The compaction's tasks are what a lookup reads unless asked.
+    found = lookup() if ordered == (COMPACTION_TEST,) else lookup(ordered)
     matched = match_project(
         found.search_rows,
         found.more_pages,
@@ -238,8 +277,16 @@ def decide(
     unmatched = address.project_matches(site, found.address)
     if unmatched is not None:
         return _skip(unmatched)
-    if is_duplicate(found, reading.po_number):
+    to_make: dict[str, NewTask] = {}
+    for name in ordered:
+        task = task_to_make(found, name, reading.po_number)
+        if isinstance(task, Skip):
+            return task
+        if task is not None:
+            to_make[name] = task
+    if not to_make:  # every ordered item's task is already made
         return _skip(SkipReason.DUPLICATE_TASK)
+    compaction = to_make.get(COMPACTION_TEST)
 
     project_creator: str | None = None
     creator = project_row.creator
@@ -259,7 +306,9 @@ def decide(
         pdf_file_name=names[0],
         pdf_bytes=texts.data,
         existing_task_nos=tuple(task.task_no for task in found.tasks),
-        other_pos=found.task_pos,
+        other_pos=compaction.other_pos if compaction is not None else (),
+        compaction=compaction is not None,
+        base_cut=to_make.get(BASE_CUT),
         creator=creator,
         original_assignee=original_assignee,
         project_creator=project_creator,

@@ -1015,6 +1015,32 @@ Settled since the first draft: the Summit run minute is **:30** (Joey, 24 Nov 20
 
 ---
 
+## Phase S2: Base Cut Inspection (Agent 2), 17 Dec 2026
+
+Source: `SPEC.md` -> Client 2 -> Base Cut Inspection; decisions, 17 Dec 2026. One branch, one PR (Joey merges: guard), four `test:` + `feat:` commit pairs in this order. B1 and Agent 3 unchanged: their tests stay untouched and green. `SummitProceed` says which tasks to make; B1's `Proceed` keeps meaning one compaction.
+
+### 9.16a Read and decide · step · high
+**Acceptance:** both readers find each item by the same item-row rule; the decision table's three outcomes per item, every combination (both, only one, one made, both made, unsure in either); a compaction-only PO decides as before and reads no Base Cut; a PO with Agent 3's words and no compaction is untouched; seam 1 `false PROCEED: 0`.
+**Verify:** `uv run pytest tests/seam1 -s`. **Files:** `summit/reader_rules.py`, `summit/decision.py`, `core/models.py`, seam-1 cases.
+
+### 9.16b Look up the Base Cut tasks and their POs · step · high · needs 9.16a
+**Acceptance:** live Base Cut tasks' PO Numbers read as the compaction's, read-only; any not read ends in `DUPLICATE_TASK`; a project without one gets no extra click; only the ordered types are read and rechecked; a Base Cut row still loading is waited for.
+**Verify:** `tests/test_task_po_offline.py`, `tests/test_summit_client.py`. **Files:** `mysys/task_po.py`, `mysys/driver.py`, `summit/client.py`.
+
+### 9.16c Guard actions and the Base Cut booking · step · high · needs 9.16b
+**Acceptance:** W1-W3, C1-C3, W4-W5 for both; W1, W2, C3, W4, W5 for a Base Cut alone; C1 repeats every check before its form; never Hold on a Base Cut; the owner read, assigned when not the pool, else `OWNER_MISMATCH` and go on; a stop at C1-C3 keeps the Note with Agent 2; the guard refuses the new actions on any other target.
+**Verify:** `tests/test_summit_booking.py`, `tests/test_guard.py`, `tests/test_hold_recheck.py`. **Files:** `mysys/guard.py`, `mysys/booker.py`, `mysys/booking.py`, `core/controls.py`, `core/run.py`, `core/trace.py`, fakes.
+
+### 9.16d Config, output and docs · step · medium · needs 9.16c
+**Acceptance:** `base_cut_owner_pool` required in the client file; both numbers on the NOTE line; runbook entries; `uv run scripts/check.py` passes; `/verify-po-agent` Summit part and the real-PO seam pass.
+
+| Risk | Impact | Mitigation |
+|---|---|---|
+| The Base Cut form behaves differently when filled | Med | Its fields seen on live (17 Dec 2026); first booking watched; `production` tag moved back if it stops |
+| Two tasks, one fails after the first Submit | Med | Partial-write rule from the first Submit; a person checks the task made before finishing or freeing the Note (runbook) |
+| No real base cut PDF in the real-PO seam | Low | The example PO seen on live: same template, and two saved PDFs show how a second item row reads |
+| People also make the task at call-up | Med | Joey tells the team before the tag moves; the task is there with its PO |
+
 ## Phase V: Agent 3, Summit variations
 
 **Drafted 30 Nov 2026** from `SPEC.md` v1.86 -> Agent 3: Summit variations (`summit_variation`), phase 1, and `docs/decisions.md` 30 Nov 2026 (Agent 3). Joey's process, screenshots and 4 sample POs: `private/summit_variation/` (laptop only). **Approved by Joey, 30 Nov 2026** ("Approve plan"): this phase's freeze point.

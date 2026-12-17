@@ -66,6 +66,26 @@ Source of truth for decisions behind `docs/intent.md`, `SPEC.md` (MVP) and `docs
 
 After `tasks/plan.md` is approved (the freeze point), add a dated entry here for every change to what the agent does in MySys or prints in its run output, and for anything that loosens a safety control, in the same commit as the `SPEC.md` changes (`tasks/plan.md` only when a task's plan changes; 5 Nov 2026). Tightening a dev-tooling rule needs only a clear commit message (24 Oct 2026, below).
 
+## 17 Dec 2026 - Agent 2 books Base Cut Inspections (Joey: "if there is keyword in po pdf: BASE CUT INSPECTION, create a Like the compaction test"; changes what Agent 2 books, writes and prints; adds two guard actions; loosens its duplicate check by one case)
+
+- **Why:** today a person makes the Base Cut Inspection task when the site calls up. Joey wants every Note's task made the day the Note arrives. Agent 2 read such a PO and booked only its compaction, or left it `NOT_COMPACTION`.
+- **What (Joey, 17 Dec 2026):** a Summit PO PDF with the item row `BASE CUT INSPECTION` gets a Base Cut Inspection task, made the way the Compaction Test is. A PO with both items gets both tasks; a PO with only a base cut gets that one.
+- **Joey's answers to the questions asked first:**
+  - One of the two tasks is already on the project for this PO: make only the missing one, then Link and Solve, whichever is missing.
+  - On Hold or an owner (MySys shows no owner on a held task, so it can't be both): "i think we should select report analysis instead of on hold. do the same as the old ones". The Base Cut is not held; the compaction still is.
+  - Older POs: new Notes only. A Note still waiting unlinked in the Note Pool counts as new; one already Linked or Solved is never looked at again.
+- **Owner:** Joey asked for Site Works Allocation Pool. The read-only look on live (17 Dec 2026) showed that MySys sets it by itself: a Base Cut made by a person has no assign row in its Log. So the agent reads it first, and only when it differs assigns it: "if MySys didn't set Site Works Allocation Pool, Agent should assign it". When that fails too it alerts `OWNER_MISMATCH` and goes on.
+- **Order:** "do compaction first then the base cut". It replaces this entry's first draft (the Base Cut first, so a form that differs submits nothing). The price, told to Joey before his yes: if the Base Cut's form fails, the compaction exists already, so the Note stays with Agent 2 and Summit's runs stop until a person deals with it.
+- **Duplicate check, loosened by one case:** a live task with exactly this PO used to skip the Note; now it skips only when no ordered item is missing. Any doubt about a task of either ordered type still skips the whole Note.
+- **After the first Submit** any stop leaves the Note with Agent 2 and alerts, even when the second task's form was not opened yet.
+- **One-off look (Joey, in chat: "可以，這次你來開"):** Claude, signed in as the read-only account, opened Create New Task on live once, ticked only `- Base Cut Inspection`, read the fields and reloaded the page; nothing was submitted. `docs/live-readonly-look.md`'s Never list is unchanged.
+- **Safe side, Joey to confirm:**
+  - The agent assigns the pool only while the dialog's user list reads `--- Select User ---`: a stage someone already holds is left alone and alerted.
+  - One reader finding an item the other doesn't skips the whole Note, as for the compaction.
+  - A PO with a base cut and Agent 3's `RE-CERTIFICATION` or `SITE REPORT`, but no compaction, is left to Agent 3: Agent 2 solving that Note would lose the Variation. A person makes that Base Cut.
+- **Guard (Joey merges):** two new actions, `tick_base_cut_inspection` (the checkbox `- Base Cut Inspection`) and `select_stage_owner_pool` (the Assign Stage Owner window's Pool select). The denylist is unchanged.
+- **Approved:** Joey, 17 Dec 2026: "可以，開始寫", after changing the owner and the order.
+
 ## 16 Dec 2026 - B1 holds a lost task again (Joey: "complete the Hold again."; changes what the agent writes in MySys and prints; a new write outside a booking; adds one read-only guard target)
 
 - **Why:** MySys put a held task back to "New Project" with no log row on 11 Nov (B1), 7 Dec (Summit, issue 282) and 16 Dec 2026 (B1, entry below). Asked by the advisor whether the agent should only alert or hold the task again by itself, Joey answered: "complete the Hold again." This replaces "alert only" for B1.

@@ -102,6 +102,7 @@ from po_agent.core.errors import (
     identifier,
 )
 from po_agent.core.models import (
+    COMPACTION_TEST,
     NotePoolFilters,
     NoteSnapshot,
     Proceed,
@@ -1077,7 +1078,7 @@ def _decide(
         snapshot,
         note,
         pdf.data if pdf else None,
-        lambda: driver.project_lookup(
+        lambda task_names=(COMPACTION_TEST,): driver.project_lookup(
             guard, page, *login, note.internal_no, client.project_rule()
         ),
     )
