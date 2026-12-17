@@ -564,6 +564,7 @@ class FakeMySys:
         creator,
         filed_as=None,
         name=COMPACTION_TEST,
+        look_first=False,
     ):
         self._step("fill")  # the task ticked and filled (screen-map row 09)
         self.filled_name = name

@@ -1519,24 +1519,24 @@ def test_a_form_that_differs_before_submit_skips_only_its_note(
 ):
     note = base_cut_note(items, fail_at=stop, assignee=original)
     other = base_cut_note(po="654321/020/01", assignee=original)
-    fake = fake_mysys(env, tmp_path, {"462001": note, "462002": other})
+    fake = fake_mysys(env, tmp_path, {"462002": note, "462001": other})
 
     code, lines = run_summit(env, capsys, AT_0759_PERTH)
 
     assert code == 0
     assert note.assignee == original  # returned, as any stop before Submit
     assert [(n["note_id"], n["outcome"], n["reason"]) for n in notes_of(lines)] == [
-        ("462001", "skipped", FORM_SKIP),
-        ("462002", "booked", None),
+        ("462002", "skipped", FORM_SKIP),
+        ("462001", "booked", None),
     ]
     ((kind, alert),) = alerts_of(lines)
     assert (kind, alert["note_id"], alert["step"]) == (
         "UNEXPECTED_SCREEN",
-        "462001",
+        "462002",
         "W1",
     )
     assert alert["detail"].startswith("task form not as expected, Note skipped (")
-    assert submits(fake) == ["submit 462002", "submit 462002"]
+    assert submits(fake) == ["submit 462001", "submit 462001"]
     summary = summary_of(lines)
     counts = [summary[key] for key in ("booked", "skipped", "partial")]
     assert counts == [1, 1, 0]
@@ -1561,7 +1561,7 @@ def test_a_skipped_base_cut_note_that_cannot_go_back_stops_the_run(
     fake = fake_mysys(
         env,
         tmp_path,
-        {"462001": note, "462002": base_cut_note(po="654321/020/01")},
+        {"462002": note, "462001": base_cut_note(po="654321/020/01")},
         fail_return=True,
     )
 
@@ -1615,8 +1615,8 @@ def test_a_base_cut_only_booking_s_last_clicks_are_traced_under_its_own_note(
 
     solved = [e for e in trace_events(tmp_path) if "mark_solved" in e.values()]
     assert [(e["note_id"], e["step"]) for e in solved] == [
+        ("462002", "W5"),  # newest first
         ("462001", "W5"),
-        ("462002", "W5"),
     ]
 
 

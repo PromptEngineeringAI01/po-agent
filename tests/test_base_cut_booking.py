@@ -255,7 +255,7 @@ function addDoc(input) {{
   byId('docs').dataset.file = input.files[0].name;
 }}
 function submitTask() {{
-  const name = byId('tick_1').checked ? 'Base Cut Inspection' : 'Compaction Test';
+  const name = byId('tick_1')?.checked ? 'Base Cut Inspection' : 'Compaction Test';
   const made = TASKS.filter((t) => t.lodged === FAKE.agent).length;
   TASKS.push({{ no: 'tsk_' + (200002 + made), name, po: byId('po_number').value, status: FAKE.status[name], lodged: FAKE.agent,
     creator: byId('creator').value, note: byId('note').value, file: byId('docs').dataset.file, owner: FAKE.owner }});
