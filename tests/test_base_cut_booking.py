@@ -425,7 +425,7 @@ def book(served, guard, folder, items=BOTH, *, stop_after="C3", **kwargs) -> str
     holds the booker's actions only."""
     proceed = peek(served, guard, items)
     assert isinstance(proceed, SummitProceed)
-    guard.history.clear()
+    guard.history = []
     page, login = served
     gate = controls.Controls(
         "live",
@@ -807,7 +807,7 @@ def test_the_kill_switch_before_c3_is_a_partial_write(
 def test_a_base_cut_without_its_pool_given_writes_nothing(serve, guard, folder):
     served = serve()
     proceed = peek(served, guard, ONLY)
-    guard.history.clear()
+    guard.history = []
     page, login = served
     gate = controls.Controls("live", folder, lambda *_: None, client="summit")
 
