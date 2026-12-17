@@ -78,8 +78,7 @@ SCENARIOS: dict[str, tuple[tuple[str, str], ...]] = {
         ),
         (
             "book-base-cut-only",
-            "tests/test_summit_booking.py::"
-            "test_a_base_cut_only_po_books_one_task_held",
+            "tests/test_summit_booking.py::test_a_base_cut_only_po_books_one_task_held",
         ),
         (
             "base-cut-hold-recheck",
