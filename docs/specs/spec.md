@@ -68,9 +68,9 @@ Where `SPEC.md` and this file differ, `SPEC.md` governs the MVP and this file go
 13. As the PO admin, I want the agent to skip any PO whose PDF doesn't contain "COMPACTION", so that non-compaction work isn't booked as a Compaction Test.
 14. As the PO admin, I want the PO number taken from the PDF's "Purchase Order No" and checked against the file name (`_048` → `/048`), and on live against the title too, so that a typo in any one source stops the booking.
 15. As the PO admin, I want the agent to find the project by the client internal number and skip if there is no match or more than one match, so that the task never lands on a guessed project.
-16. As the PO admin, I want the PDF's lot number, street and suburb to match the project, so that a PO sent with the wrong internal number is caught.
+16. As the PO admin, I want the PDF's lot number, street and suburb to match the project, so that a PO sent with the wrong internal number is caught. *(17 Dec 2026, B1: another lot or street number is booked and named; `docs/decisions.md`.)*
 17. As the PO admin, I want differences in letter case, spacing, "St" vs "Street", and a missing postcode or state to be ignored, so that harmless formatting doesn't cause skips.
-18. As the PO admin, I want any real difference in lot, street or suburb (or one of them missing) to cause a skip, so that I check those by hand.
+18. As the PO admin, I want any real difference in lot, street or suburb (or one of them missing) to cause a skip, so that I check those by hand. *(17 Dec 2026, B1: another lot or street number is booked and named; `docs/decisions.md`.)*
 19. As the CEO, I want the address Claude reads to be confirmed by code against both the PDF text and the MySys project, so that Claude's reading is never trusted on its own.
 20. As the PO admin, I want the agent to skip if the project already has a Compaction Test task with the same PO number, so that a PO is never booked twice.
 21. As the CEO, I want every check to finish before the agent opens Create New Task, so that a failed check can never leave a half-made task.
