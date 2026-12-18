@@ -56,6 +56,7 @@ def expected(case: dict[str, Any]) -> Skip | SummitReading:
         company=case["expect_company"],
         po_number=case["expect_po"],
         compaction=case["expect_compaction"],
+        base_cut=case.get("expect_base_cut", False),
     )
 
 
@@ -85,6 +86,7 @@ def test_a_text_pdf_reads_alike_on_both_real_readers() -> None:
         "company": True,
         "po number": True,
         "compaction": True,
+        "base cut": True,
     }
     assert rules.check_pdf(texts) == SummitReading(
         company="Summit Homes Group", po_number="123456/020/01", compaction=True
@@ -97,4 +99,34 @@ def test_agreement_names_the_field_the_readers_differ_on() -> None:
         "company": True,
         "po number": False,
         "compaction": True,
+        "base cut": True,
     }
+
+
+def test_a_po_with_both_items_reads_alike_on_both_real_readers() -> None:
+    # The example PO's items block (Joey, 17 Dec 2026), fake values.
+    data = text_pdf(
+        [
+            "Summit Homes Group",
+            "Purchase Order No: 123456/020/01",
+            "DESCRIPTION Supplier Code Quantity Unit Unit Cost Ext Cost",
+            "ITEM INFORMATION",
+            "COMPACTION TEST 1.000 EA 99.00 99.00",
+            "INCLUDES:",
+            "BASE CUT INSPECTION 1.000 EA 99.00 99.00",
+            "SITEWORKS",
+            "Total: $198.00",
+        ]
+    )
+    assert rules.check_pdf(rules.read(data)) == SummitReading(
+        company="Summit Homes Group",
+        po_number="123456/020/01",
+        compaction=True,
+        base_cut=True,
+    )
+
+
+def test_the_words_left_to_agent_3_are_agent_3s() -> None:
+    from po_agent.summit_variation import reader_rules as variation_rules
+
+    assert rules.VARIATION_WORDS == variation_rules._KEYWORDS

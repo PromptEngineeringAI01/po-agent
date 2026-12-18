@@ -127,6 +127,9 @@ class FakeMySys:
     # 10, 19), so a second Note for the same project reads the first one's.
     booked: dict[str, list[tuple[str, str]]] = field(default_factory=dict)
     filled_po: str = ""  # the PO Number last typed into Create New Task
+    filled_name: str = ""  # the task last ticked there
+    # Each task the fake Submit made -> its name.
+    booked_names: dict[str, str] = field(default_factory=dict)
     calls: list[str] = field(default_factory=list)
     downloads: list[Path | None] = field(default_factory=list)
     reads: int = 0
@@ -435,6 +438,7 @@ class FakeMySys:
         rule,
         *,
         variation_targets=(),
+        task_names=(COMPACTION_TEST,),
     ):
         # The real one reloads base_url: the Note window is gone after it
         # (screen-map rows 25, 27).
@@ -459,7 +463,7 @@ class FakeMySys:
         added = tuple(
             ProjectTask(
                 task_no=task_no,
-                name=COMPACTION_TEST,
+                name=self.booked_names[task_no],
                 status="On Hold",
                 task_creator="Fake Creator",
             )
@@ -475,7 +479,11 @@ class FakeMySys:
             # values: the shared model checks them.
             task_pos=(
                 *lookup.task_pos,
-                *({"task_no": n, "po_number": po} for n, po in booked),
+                *(
+                    {"task_no": n, "po_number": po}
+                    for n, po in booked
+                    if self.booked_names[n] in task_names
+                ),
             ),
         )
 
@@ -537,7 +545,18 @@ class FakeMySys:
         rows = (row(note_id, note.internal_no, assignee=note.assignee),)
         return "panel", driver.NotePoolList(rows=rows, total=1, pages=1)
 
-    def reopen_project(self, guard, page, base_url, username, password, proceed, rule):
+    def reopen_project(
+        self,
+        guard,
+        page,
+        base_url,
+        username,
+        password,
+        proceed,
+        rule,
+        *,
+        task=None,
+    ):
         # The project window (screen-map row 07).
         self._call("reopen", proceed.note_id)
         self.rules.append(("reopen", rule))
@@ -548,9 +567,21 @@ class FakeMySys:
         return "form"
 
     def fill_task_form(
-        self, guard, form, po_number, body, file_name, data, *, creator, filed_as=None
+        self,
+        guard,
+        form,
+        po_number,
+        body,
+        file_name,
+        data,
+        *,
+        creator,
+        filed_as=None,
+        name=COMPACTION_TEST,
+        look_first=False,
     ):
-        self._step("fill")  # Compaction Test ticked and filled (screen-map row 09)
+        self._step("fill")  # the task ticked and filled (screen-map row 09)
+        self.filled_name = name
         self.filled_po = po_number
         self.creators.append(("fill", creator))
         self.document_names.append(("fill", filed_as))
@@ -571,15 +602,19 @@ class FakeMySys:
         tasks = self.booked.setdefault(self.notes[self.current].internal_no, [])
         number = int(self.task_no.removeprefix("tsk_")) + len(tasks)
         tasks.append((f"tsk_{number}", self.filled_po))
+        self.booked_names[f"tsk_{number}"] = self.filled_name
 
-    def new_task_after_submit(self, form, project, before):
-        # One new Compaction Test task on the project (screen-map row 10).
+    def new_task_after_submit(self, form, project, before, *, name=COMPACTION_TEST):
+        # One new task of that name on the project (screen-map row 10).
         self._step("new_task")
         task_no, _ = self.booked[self.notes[self.current].internal_no][-1]
+        assert self.booked_names[task_no] == name
         assert task_no not in before  # step 10's numbers, older tasks' too
         return task_no
 
-    def check_new_task_row(self, project, task_no, agent, *, creator):
+    def check_new_task_row(
+        self, project, task_no, agent, *, creator, name=COMPACTION_TEST
+    ):
         self._step("task_row")  # the new task's details row (screen-map row 10)
         self.agents.append(("task_row", agent))
         self.creators.append(("task_row", creator))
@@ -589,7 +624,17 @@ class FakeMySys:
         self._step("open_detail")  # opened from the details row (screen-map row 19)
         self.creators.append(("open_detail", creator))
 
-    def check_task_detail(self, page, task_no, po_number, body, agent, *, creator):
+    def check_task_detail(
+        self,
+        page,
+        task_no,
+        po_number,
+        body,
+        agent,
+        *,
+        creator,
+        name=COMPACTION_TEST,
+    ):
         self._step("detail")  # the task detail screen (screen-map row 19)
         self.agents.append(("detail", agent))
         self.creators.append(("detail", creator))
@@ -617,6 +662,7 @@ class FakeMySys:
         *,
         filed_as=None,
         task_documents=False,
+        name=COMPACTION_TEST,
     ):
         # The new task's section of the project's Documents tab (screen-map
         # row 19).
@@ -628,7 +674,9 @@ class FakeMySys:
         self._step("project_window")  # the project window (screen-map row 07)
         return "project"
 
-    def open_hold(self, guard, page, project, task_no):
+    def open_hold(self, guard, page, project, task_no, name=COMPACTION_TEST):
+        # Found by its number and name, as the real one's header row is.
+        assert self.booked_names[task_no] == name
         self._step("open_hold")  # the Hold Task dialog (screen-map row 11)
         return "dialog"
 
@@ -639,7 +687,8 @@ class FakeMySys:
         self._step("confirm_hold")  # the dialog's own Hold (screen-map row 11)
         guard.history.append(("confirm_hold", "done"))
 
-    def check_on_hold(self, project, task_no):
+    def check_on_hold(self, project, task_no, name=COMPACTION_TEST):
+        assert self.booked_names[task_no] == name
         self._step("on_hold")  # Un-Hold and "On-hold" (screen-map row 12)
 
     def link_project(
@@ -963,8 +1012,12 @@ SUMMIT_BODY = (
 
 
 def summit_pdf(
-    po: str = SUMMIT_PO, company: str = SUMMIT_COMPANY, item: str = "COMPACTION TEST"
+    po: str = SUMMIT_PO,
+    company: str = SUMMIT_COMPANY,
+    item: str = "COMPACTION TEST",
+    items: tuple[str, ...] | None = None,
 ) -> bytes:
+    """A PO ordering `item`, or each of `items`."""
     return text_pdf(
         [
             company,
@@ -975,7 +1028,7 @@ def summit_pdf(
             "FAKE STREET",
             "FAKEVILLE WA 6999",
             "DESCRIPTION Quantity Unit Price Total",
-            item,
+            *(items or (item,)),
             "Sub Total: $99.00",
             "Plus GST: $9.90",
             "Order Total: $108.90",

@@ -180,6 +180,8 @@ Window heading **"Create New Task"**.
 | checkbox ×54 | Individual services, incl. **"- Compaction Test"** | `getByRole('checkbox', { name: '- Compaction Test' })` | Unticked. The four bundle names repeat here, so exact names aren't unique for them; "- Compaction Test" is |
 | button | "Submit" | `getByRole('button', { name: 'Submit' })`, scoped to this window | **The write** |
 
+**Base Cut Inspection (live, 17 Dec 2026, opened once and never submitted):** the checkbox `- Base Cut Inspection` is in the same list. Only it ticked, the sub-form has the same fields in the same order as the compaction's (row 09). Agent 2 ticks it with its own guard action, `tick_base_cut_inspection` (CHECK, pinned to that exact name). **Its Hold** (Joey's own look at a Base Cut in Report Analysis, 17 Dec 2026): the same button and window as the compaction's (rows 11-12); the agent has not held one yet.
+
 **No Send Email Notification on this form** (check 3.3).
 
 ## Part 3 — Fill in the form
@@ -537,6 +539,7 @@ A finished Variation's Active Stage reads **"There are no active task."**
 | **Complete** (blue) | a button "Complete" (row 19; Joey's screenshot 3, stage Inspection Analysis) | Completes the stage: **danger**. Not shown at Certify Analysis for Agent 3's role |
 
 - The owner and date controls are **not exposed as buttons** in the live accessibility tree (generic elements with text), so `getByRole('button')` won't find the owner. Joey's DevTools look (1 Dec 2026, flag 4): the owner is `<span class="btn btn-mini">` bound exactly `attr: { title: task.owner_display_name }, style: { color: task.has_allocation_pool ? '#007bff' : '' }, click: $root.assignTask, clickBubble: false`, its `title` the owner's display name, holding one `<b>` (bound `text: task.owner_display_name`) with the same text. The date control's binding was not read.
+- **A Base Cut Inspection (live, read only, 17 Dec 2026):** at Report Analysis its Active Stage owner reads `Site Works Allocation Pool`, set by MySys when the task is made. A task that is On Hold shows no stage owner, so Agent 2, which holds its Base Cut, reads none.
 - A new Variation opened at **Inspection Analysis** (Site Classification) or **Under Analysis** (Residential Analysis) in Joey's screenshots, so its Active Stage shows Complete.
 
 ### Row 39 · Assign Stage Owner for Stage (live, opened and closed by Joey, not submitted)
@@ -572,6 +575,7 @@ Each new action pinned as the existing ones are (`mysys/guard.py`): one visible 
 | `open_variation_detail` | CLICK | the project window | role `cell` of the new Variation's details row (as `open_new_task_detail`, row 19); may simply reuse that action |
 | `open_stage_owner` | CLICK | the task window, inside the panel under heading "Active Stage" | the one `span` in that panel bound exactly to the owner binding above (pinned whole, as `unlink_assignee` pins `unlinkUser`), whose text (whitespace collapsed) is exactly the owner read beforehand; the panel's only element with that binding; never the date, never "Complete" (denylist) |
 | `select_stage_owner` | SELECT | window whose heading starts **"Assign Stage Owner for Stage:"** | the `select` in the innermost block holding the label "Assign Stage to"; never the Pool select (`--- Select Pool ---`); the option exactly once |
+
 | `submit_stage_owner` | CLICK | "Assign Stage Owner for Stage:" | role `button`, name exactly "Submit" |
 | `open_stage_table` (14 Dec 2026, Agent 3's peek, read only) | CLICK | the task window (row 19) | role `button`, name exactly **"Stage Table"** (pinned `("button", "Stage Table")`) |
 

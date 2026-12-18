@@ -7,7 +7,7 @@ original assignee; where a Note taken and stopped before Submit goes back
 (task 9.13: its original assignee); the W2 Documents Type (task 9.14: the
 client file's `project_document_type`). Pure, no browser code, as `b1/`."""
 
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -15,12 +15,12 @@ from po_agent.b1 import readers
 from po_agent.core.client import TASK, EligibleNote, Job, WritePath, one_note_jobs
 from po_agent.core.config import Config, SummitProfile
 from po_agent.core.models import (
-    MySysLookup,
     NotePoolFilters,
     NotePoolRow,
     NoteSnapshot,
     OneIframeBody,
     Proceed,
+    ProjectLookup,
     ProjectRule,
     Skip,
 )
@@ -80,7 +80,7 @@ class SummitClient:
         snapshot: NoteSnapshot,
         note: EligibleNote,
         pdf: bytes | None,
-        lookup: Callable[[], MySysLookup],
+        lookup: ProjectLookup,
     ) -> Skip | Proceed:
         """SPEC's Summit table on the peek's reads: the snapshot holds the
         Note Pool row's title and "Assignee:" as read (the original

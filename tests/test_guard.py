@@ -109,6 +109,9 @@ def test_allowlist_is_spec_section_5_plus_the_spec_additions():
         "open_create_new_task": "click",
         "set_creator": "select",
         "tick_compaction_test": "check",
+        # Agent 2's Base Cut Inspection (Joey, 17 Dec 2026), pinned to its
+        # own checkbox
+        "tick_base_cut_inspection": "check",
         "set_po_number": "fill",
         "upload_document": "upload",
         "set_task_note": "fill",
@@ -504,6 +507,7 @@ def test_unknown_action_is_refused(page, guard):
     [
         ("assign_note", "x"),
         ("tick_compaction_test", "x"),
+        ("tick_base_cut_inspection", "x"),
         ("set_po_number", None),
         ("set_po_number", FAKE_PDF),
         ("select_note_user", None),
@@ -562,6 +566,45 @@ def test_fill_check_select_and_upload_act_and_read_back(page, guard):
     assert compaction.is_checked()
     assert creator.input_value() == "Perth Scheduling"
     assert upload.get_attribute("data-files") == "fake_po.pdf"
+
+
+@pytest.mark.parametrize(
+    ("name", "reason"),
+    [
+        ("- Base Cut Inspection", None),
+        ("- Compaction Test", Refusal.WRONG_ELEMENT),
+        ("- Base Cut Inspection & Survey", Refusal.WRONG_ELEMENT),
+        ("Base Cut Inspection", Refusal.WRONG_ELEMENT),
+    ],
+)
+def test_tick_base_cut_inspection_ticks_only_its_own_checkbox(
+    page, guard, name, reason
+):
+    page.set_content(
+        window(
+            "Create New Task",
+            f'<input type="checkbox" aria-label="{name}">' + button("Submit"),
+        )
+    )
+    scope = win(page, "Create New Task")
+    box = scope.get_by_role("checkbox")
+
+    if reason is None:
+        guard.act("tick_base_cut_inspection", scope, box)
+    else:
+        assert refusal(guard, "tick_base_cut_inspection", scope, box) == reason
+    assert box.is_checked() is (reason is None)
+
+
+def test_tick_base_cut_inspection_on_a_button_is_refused(page, guard):
+    page.set_content(window("Create New Task", button("- Base Cut Inspection")))
+    scope = win(page, "Create New Task")
+    target = scope.get_by_role("button", name="- Base Cut Inspection", exact=True)
+
+    reason = refusal(guard, "tick_base_cut_inspection", scope, target)
+
+    assert reason == Refusal.WRONG_ELEMENT
+    assert not clicked(target)
 
 
 # --- vet() decides, act() acts ----------------------------------------------

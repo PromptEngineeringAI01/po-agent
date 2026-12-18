@@ -19,8 +19,8 @@
 # empty names the reader that reads no text at all.
 #
 # expect_skip is check_pdf()'s skip reason; without it, the case expects the
-# reading: expect_company, expect_po and expect_compaction (written out from
-# SPEC, never computed).
+# reading: expect_company, expect_po, expect_compaction and expect_base_cut
+# (false when left out), written out from SPEC, never computed.
 
 [po]
 plumber = """
@@ -268,3 +268,73 @@ expect_skip = "PDF_UNREADABLE"
 id = "pypdf-reads-no-text"
 empty = "pypdf"
 expect_skip = "PDF_UNREADABLE"
+
+# --- BASE CUT INSPECTION, the second item (Joey, 17 Dec 2026; SPEC.md ->
+# Client 2, Base Cut Inspection): the same item-row rule ---
+
+[[case]]
+id = "both-items"
+plumber_replace = [["COMPACTION TEST 1.000 EA 99.00 99.00", "COMPACTION TEST 1.000 EA 99.00 99.00\nINCLUDES:\nBASE CUT INSPECTION 1.000 EA 350.00 350.00\nSITEWORKS"]]
+pypdf_replace = [["1.000 99.00 99.00EACOMPACTION TEST", "1.000 99.00 99.00EACOMPACTION TEST\nINCLUDES:\n1.000 350.00 350.00EABASE CUT INSPECTION\nSITEWORKS"]]
+expect_company = "Summit Homes Group"
+expect_po = "123456/020/01"
+expect_compaction = true
+expect_base_cut = true
+
+[[case]]
+id = "base-cut-only"
+pdf_replace = [["COMPACTION TEST", "BASE CUT INSPECTION"]]
+expect_company = "Summit Homes Group"
+expect_po = "123456/020/01"
+expect_compaction = false
+expect_base_cut = true
+
+[[case]]
+id = "base-cut-on-one-reader-only"
+plumber_replace = [["COMPACTION TEST 1.000 EA 99.00 99.00", "COMPACTION TEST 1.000 EA 99.00 99.00\nBASE CUT INSPECTION 1.000 EA 350.00 350.00"]]
+expect_skip = "READERS_DISAGREE"
+
+[[case]]
+id = "base-cut-in-a-note-line"
+pdf_replace = [["Fake note line one", "NO BASE CUT INSPECTION REQUIRED"]]
+expect_company = "Summit Homes Group"
+expect_po = "123456/020/01"
+expect_compaction = true
+
+[[case]]
+id = "base-cut-not-in-capitals"
+pdf_replace = [["COMPACTION TEST", "Base Cut Inspection"]]
+expect_skip = "NOT_COMPACTION"
+
+[[case]]
+id = "base-cut-under-the-totals"
+pdf_replace = [
+  ["COMPACTION TEST", "SITE CLEAN"],
+  ["Fake terms apply.", "BASE CUT INSPECTION\nFake terms apply."],
+]
+expect_skip = "NOT_COMPACTION"
+
+[[case]]
+id = "base-cut-another-inspection"
+pdf_replace = [["COMPACTION TEST", "BASE CUT INSPECTIONS"]]
+expect_skip = "NOT_COMPACTION"
+
+# Agent 3's POs (its words, no compaction) are left to Agent 3.
+[[case]]
+id = "base-cut-beside-a-recertification"
+pdf_replace = [["COMPACTION TEST", "BASE CUT INSPECTION"], ["Fake note line one", "Re-Certification  single storey"]]
+expect_skip = "NOT_COMPACTION"
+
+[[case]]
+id = "base-cut-beside-a-site-report-on-one-reader"
+pdf_replace = [["COMPACTION TEST", "BASE CUT INSPECTION"]]
+pypdf_replace = [["Fake note line one", "SITE  REPORT"]]
+expect_skip = "NOT_COMPACTION"
+
+[[case]]
+id = "both-items-beside-a-site-report"
+pdf_replace = [["Fake note line one", "BASE CUT INSPECTION\nSITE REPORT"]]
+expect_company = "Summit Homes Group"
+expect_po = "123456/020/01"
+expect_compaction = true
+expect_base_cut = true

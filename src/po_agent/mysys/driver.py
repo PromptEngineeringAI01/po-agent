@@ -45,6 +45,7 @@ from po_agent.core.models import (
     Attachment,
     BodyRule,
     MySysLookup,
+    NewTask,
     NotePoolFilters,
     NotePoolRow,
     OneIframeBody,
@@ -1398,7 +1399,6 @@ def note_downloads(page: Page, folder: Path) -> Iterator[None]:
 # Project reads (rows 06, 07, 10, 25, 26)
 
 SELECT_TASK = "-- Select Task --"
-TASK_OPTION = re.compile(r"^\((tsk_\d+)\) \[Compaction Test\]$")
 NAMED_TASK_OPTION = re.compile(r"^\((tsk_\d+)\) \[(.+)\]$")  # any name (row 35)
 
 
@@ -1416,41 +1416,29 @@ def task_rows(window: Locator) -> list[list[str]]:
         raise UnexpectedScreen("task table not readable") from None
 
 
-def _task_options(window: Locator) -> set[str]:
-    """The Compaction Test numbers in the window's "-- Select Task --" select
-    (one option per task, cancelled ones too, row 10)."""
-    placeholder = window.page.locator("option").filter(has_text=_exact(SELECT_TASK))
-    select = window.locator("select").filter(has=placeholder)
-    if select.count() != 1:
-        raise UnexpectedScreen("task select not found once")
-    options = set()
-    for text in select.locator("option").all_inner_texts():
-        match = TASK_OPTION.fullmatch(" ".join(text.split()))
-        if match:
-            options.add(match.group(1))
-    return options
-
-
-def settled_tasks(window: Locator) -> dict[str, str]:
-    """Task number -> Status of every Compaction Test task, from the settled
+def settled_tasks(window: Locator, name: str = COMPACTION_TEST) -> dict[str, str]:
+    """Task number -> Status of every task called `name`, from the settled
     table (settled_project_tasks)."""
     return {
         task.task_no: task.status
-        for task in settled_project_tasks(window)
-        if task.name == COMPACTION_TEST
+        for task in settled_project_tasks(window, (name,))
+        if task.name == name
     }
 
 
-def settled_project_tasks(window: Locator) -> tuple[ProjectTask, ...]:
+def settled_project_tasks(
+    window: Locator, names: Sequence[str] = (COMPACTION_TEST,)
+) -> tuple[ProjectTask, ...]:
     """Every task (task 9.8), from a settled table: the window shows before
     its task rows render (row 10, live S6), so an empty read can't be told
     from "no tasks". Tasks count once two reads in a row are equal and their
-    Compaction Test numbers match the select's options (decisions, 3 Nov
-    2026, M4 gate). The rows and the options render together and an empty
-    project shows nothing else (probe, 4 Nov 2026), so "no Compaction Test
-    task" counts only when every read for the full 15 s shows none and
-    matches the select; the last two of those reads must then be equal, and
-    are the answer. Otherwise after 15 s UnexpectedScreen."""
+    numbers match the select's options (decisions, 3 Nov 2026, M4 gate), for
+    the tasks of `names`: Compaction Test, and Base Cut Inspection when the
+    PO orders one (decisions, 17 Dec 2026). The rows and the options render
+    together and an empty project shows nothing else (probe, 4 Nov 2026), so
+    "no such task" counts only when every read for the full 15 s shows none
+    and matches the select; the last two of those reads must then be equal,
+    and are the answer. Otherwise after 15 s UnexpectedScreen."""
     whole_reads: list[tuple[ProjectTask, ...]] = []
     none_throughout = True
 
@@ -1458,21 +1446,21 @@ def settled_project_tasks(window: Locator) -> tuple[ProjectTask, ...]:
         """The tasks once the table is whole, else None."""
         nonlocal none_throughout
         try:
-            tasks = task_table.project_tasks(task_rows(window))
-            compaction = {t.task_no for t in tasks if t.name == COMPACTION_TEST}
-            whole = compaction == _task_options(window)
+            tasks = task_table.project_tasks(task_rows(window), names)
+            named = {t.task_no for t in tasks if t.name in names}
+            whole = named == _named_task_options(window, names)
         except (UnexpectedScreen, PlaywrightError):
-            tasks, compaction, whole = (), set(), False  # a half-rendered row
-        if not (whole and not compaction):
+            tasks, named, whole = (), set(), False  # a half-rendered row
+        if not (whole and not named):
             none_throughout = False
         else:
             whole_reads.append(tasks)
         return tasks if whole else None
 
-    def has_compaction(tasks: tuple[ProjectTask, ...]) -> bool:
-        return any(task.name == COMPACTION_TEST for task in tasks)
+    def has_one(tasks: tuple[ProjectTask, ...]) -> bool:
+        return any(task.name in names for task in tasks)
 
-    tasks = wait.settled(wait.within(window.page), read, has_compaction)
+    tasks = wait.settled(wait.within(window.page), read, has_one)
     if tasks is not None:
         return tasks
     if none_throughout and (
@@ -1574,14 +1562,17 @@ def project_lookup(
     rule: ProjectRule,
     *,
     variation_targets: Sequence[str] = (),
+    task_names: Sequence[str] = (COMPACTION_TEST,),
 ) -> MySysLookup:
     """Steps 8-10's reads (see _lookup_and_window). `variation_targets`:
     Agent 3's target task names; the Tasks read then settles on them and
     fills `variation_tasks` from the same rows (task 10.9), and each live
     task of those names gets its Stage Table's Certify Analysis person read
     (`certified_by`; Joey, 14 Dec 2026), read only. For a rule that asks
-    (Summit's Agent 2) each live Compaction Test task gets its PO Number
-    read (`task_pos`; decisions, 15 Dec 2026), read only too."""
+    (Summit's Agent 2) each live task of `task_names`, the tasks the PO
+    orders, gets its PO Number read (`task_pos`; decisions, 15 and 17 Dec
+    2026), read only too; the Tasks read settles on those names and
+    Compaction Test."""
     lookup, _ = _lookup_and_window(
         guard,
         page,
@@ -1592,7 +1583,8 @@ def project_lookup(
         rule,
         variation_targets=variation_targets,
         certifiers=bool(variation_targets),
-        compaction_pos=rule.reads_task_pos,
+        settle_names=tuple(dict.fromkeys((COMPACTION_TEST, *task_names))),
+        pos_names=task_names if rule.reads_task_pos else (),
     )
     return lookup
 
@@ -1605,21 +1597,24 @@ def reopen_project(
     password: str,
     proceed: Proceed,
     rule: ProjectRule,
+    *,
+    task: NewTask | None = None,
 ) -> Locator:
     """W1's reopen (the assignee check reloaded, so step 10's window is
-    gone): the same reads as step 10, and the project must still be the
-    one decided: the client's `rule` matches the Proceed's pln, its judge of
-    the opened project (Client Internal No. for B1) passes, the settled
-    Compaction Test tasks are the Proceed's (none created meanwhile), the
-    live ones among them are those step 10 read with another PO (none for
-    B1) and still show it (read again for a rule that `reads_task_pos`: a
-    person may have corrected one to this PO, or put a Variation under it;
-    then the task numbers once more, as those reads take seconds), and the
-    rule's recheck passes (Summit: a Project Creator row's Project
-    Creator unchanged, decisions 4 Dec 2026). Any mismatch ->
-    WriteNotStarted."""
+    gone), and C1's: the same reads as step 10, and the project must still be
+    the one decided: the client's `rule` matches the Proceed's pln, its judge
+    of the opened project (Client Internal No. for B1) passes, the settled
+    tasks of the name being made (`task`; None: the Proceed's first) are
+    those step 10 saw (none created meanwhile), the live ones among them are
+    those step 10 read with another PO (none for B1) and still show it (read
+    again for a rule that `reads_task_pos`: a person may have corrected one
+    to this PO, or put a Variation under it; then the task numbers once
+    more, as those reads take seconds), and the rule's recheck passes
+    (Summit: a Project Creator row's Project Creator unchanged, decisions 4
+    Dec 2026). Any mismatch -> WriteNotStarted."""
     from po_agent.mysys import task_po  # it imports this module
 
+    task = task or proceed.new_tasks[0]
     lookup, window = _lookup_and_window(
         guard,
         page,
@@ -1629,26 +1624,31 @@ def reopen_project(
         proceed.internal_no,
         rule,
         decided_pln=proceed.pln,
+        settle_names=proceed.settle_names,
     )
     if window is None or rule.judge(lookup, proceed.internal_no) != proceed.pln:
         raise WriteNotStarted("project not as decided", step="W1")
-    if {task.task_no for task in lookup.tasks} != set(proceed.existing_task_nos):
+    statuses = {
+        t.task_no: t.status for t in lookup.project_tasks if t.name == task.name
+    }
+    if set(statuses) != set(task.existing_task_nos):
         raise WriteNotStarted("project tasks changed since step 10", step="W1")
     # Step 10 passed, so each was Cancelled or read with another PO; a
     # Cancelled one live again (Undo Cancellation meanwhile) was not read and
     # could make this booking a duplicate.
-    live = task_table.live_tasks({t.task_no: t.status for t in lookup.tasks})
-    decided = tuple(po for po in proceed.other_pos if po.task_no in live)
-    if not set(live) <= set(proceed.other_po_task_nos):
+    live = task_table.live_tasks(statuses)
+    decided = tuple(po for po in task.other_pos if po.task_no in live)
+    if not set(live) <= {po.task_no for po in task.other_pos}:
         raise WriteNotStarted("project tasks changed since step 10", step="W1")
     if not rule.recheck(lookup, proceed):
         raise WriteNotStarted("project changed since the decision", step="W1")
     if rule.reads_task_pos and live:
-        if task_po.task_pos(guard, page, window, proceed.pln, live) != decided:
+        read = task_po.task_pos(guard, page, window, proceed.pln, live, task.name)
+        if read != decided:
             raise WriteNotStarted("project tasks changed since step 10", step="W1")
         # A person may have added a task, or undone a cancellation, meanwhile.
-        now = settled_tasks(window)
-        if set(now) != set(proceed.existing_task_nos) or not (
+        now = settled_tasks(window, task.name)
+        if set(now) != set(task.existing_task_nos) or not (
             set(task_table.live_tasks(now)) <= set(live)
         ):
             raise WriteNotStarted("project tasks changed since step 10", step="W1")
@@ -1705,11 +1705,18 @@ def recheck_hold(
     from po_agent.mysys import booking  # booking imports this module
 
     lookup, window = _lookup_and_window(
-        guard, page, base_url, username, password, booked.internal_no, rule
+        guard,
+        page,
+        base_url,
+        username,
+        password,
+        booked.internal_no,
+        rule,
+        settle_names=(booked.task_name,),
     )
     if window is None or rule.judge(lookup, booked.internal_no) != booked.pln:
         return "not_found"
-    return booking.read_hold(window, booked.task_id)
+    return booking.read_hold(window, booked.task_id, booked.task_name)
 
 
 def _search_projects(
@@ -1755,22 +1762,23 @@ def _lookup_and_window(
     decided_pln: str | None = None,
     variation_targets: Sequence[str] = (),
     certifiers: bool = False,
-    compaction_pos: bool = False,
+    settle_names: Sequence[str] = (COMPACTION_TEST,),
+    pos_names: Sequence[str] = (),
 ) -> tuple[MySysLookup, Locator | None]:
-    """Steps 8-10's reads: reload (the Note window would cover the results,
-    row 25), Project -> Projects, the demo's search (Enter), every row on
-    page 1; the client's `rule.match` chooses the row, opened by its pln
-    link; then its Client Internal No., Address and settled tasks (every
-    name; B1's Compaction Test ones in `tasks`). With no single match
-    nothing is opened, the project fields stay empty and the window is
-    None. With `decided_pln` (W1's reopen), a match
-    that isn't it is WriteNotStarted before anything is opened. With
-    `variation_targets` (Agent 3's peek), settled_variation_tasks; with
+    """Steps 8-10's reads: reload (the Note window would cover the results, row 25),
+    Project -> Projects, the demo's search (Enter), every row on page 1; the
+    client's `rule.match` chooses the row, opened by its pln link; then its Client
+    Internal No., Address and tasks, settled on `settle_names` (every name; B1's
+    Compaction Test ones in `tasks`). With no single match nothing is opened, the
+    project fields stay empty and the window is None. With `decided_pln` (W1's
+    reopen), a match that isn't it is WriteNotStarted before anything is opened.
+    With `variation_targets` (Agent 3's peek), settled_variation_tasks; with
     `certifiers` too, each live target task's Stage Table read last
-    (`stage_table.certified_by`), after the project's own fields; with
-    `compaction_pos` (Summit's peek), each live Compaction Test
-    task's PO Number instead (`task_po.task_pos`). Both open tasks in the
-    project's window, so it is not to be used after them."""
+    (`stage_table.certified_by`), after the project's own fields; with `pos_names`
+    (Summit's peek), each live task's PO Number instead, one name after the other
+    (`task_po.task_pos`); once a task of one name is not read, the next names are
+    not read either. Both open tasks in the project's window, so it is not to be
+    used after them."""
     from po_agent.mysys import (
         booking,  # booking imports this module
         stage_table,  # it imports this module
@@ -1792,7 +1800,7 @@ def _lookup_and_window(
             project, variation_targets
         )
     else:  # B1's and Summit's read
-        project_tasks = settled_project_tasks(project)
+        project_tasks = settled_project_tasks(project, settle_names)
     project_internal_no = booking.client_internal_no(project)
     address = _labelled(project, "Address:")
     # Row 07's Client block, only for a rule that takes its creator from it
@@ -1810,12 +1818,13 @@ def _lookup_and_window(
         ]
         certified_by = stage_table.certified_by(guard, page, project, pln, live)
     task_pos: tuple[TaskPo, ...] = ()
-    if compaction_pos:  # Summit's peek: read only (15 Dec 2026)
-        statuses = {
-            t.task_no: t.status for t in project_tasks if t.name == COMPACTION_TEST
-        }
+    for name in pos_names:  # Summit's peek: read only (15 Dec 2026)
+        statuses = {t.task_no: t.status for t in project_tasks if t.name == name}
         live_nos = task_table.live_tasks(statuses)
-        task_pos = task_po.task_pos(guard, page, project, pln, live_nos)
+        read = task_po.task_pos(guard, page, project, pln, live_nos, name)
+        task_pos += read
+        if len(read) != len(live_nos):
+            break  # the window is not known to be the project's
     lookup = MySysLookup(
         search_rows=search_rows,
         more_pages=more_pages,

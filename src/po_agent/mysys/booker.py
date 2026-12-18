@@ -35,6 +35,14 @@ error closes the browser context (an open dialog is abandoned unconfirmed)
 and is PartialWrite, except AccuracyBreach and GuardRefusal, which keep their
 type; each carries step W3.
 
+A Summit PO can order a Base Cut Inspection besides the compaction, or alone
+(Joey, 17 Dec 2026; SPEC.md -> Client 2, Base Cut Inspection): the
+Proceed's `new_tasks`, in order. The first is made and held in W1-W3 whatever
+it is. A Base Cut Inspection made second has C1-C3: all of W1-W3 again, for
+it. C1-C3 come after a Submit, so every stop in them closes the browser
+context and is PartialWrite, except AccuracyBreach and GuardRefusal, which
+keep their type.
+
 W4: `before_write(note_id, "W4")` (the assignee check, D7: any failure is
 PartialWrite) -> back to the Note window as row 25 maps it (reload, the Note
 ID under All Pools, the row whose ID equals it, opened: Send Email is ticked
@@ -65,16 +73,23 @@ from po_agent.core.errors import (
     GuardRefusal,
     PartialWrite,
     PoAgentError,
+    TaskFormDiffers,
     WriteNotStarted,
     cause,
 )
-from po_agent.core.models import Proceed, ProjectRule
+from po_agent.core.models import (
+    BASE_CUT,
+    NewTask,
+    Proceed,
+    ProjectRule,
+    TaskName,
+)
 from po_agent.core.runlog import RunLog
 from po_agent.mysys import booking, driver
 from po_agent.mysys.guard import ActionGuard
 
 # The steps built so far; `stop_after` must name one of them.
-BUILT = ("W1", "W2", "W3", "W4", "W5")
+BUILT = ("W1", "W2", "W3", "C1", "C2", "C3", "W4", "W5")
 
 
 def book(
@@ -90,46 +105,91 @@ def book(
     document_type: str,
     stop_after: str,
     log: RunLog | None = None,
-    on_held: Callable[[str], None] | None = None,
+    on_held: Callable[[str, TaskName], None] | None = None,
 ) -> str | None:
     """Books the Note `note_id` (the one the run loop holds) as `proceed`
-    decided, up to and including `stop_after`. Returns the new task number
-    once W2 has run. With `log`, W4's and W5's Send Email read-backs are
-    `email_notification_unticked` events (5.2). `on_held` is called with the
-    task number once W3 has read it back On Hold; an error in it is a
-    PartialWrite at W3. `project_rule` is the client's project match rule
-    for W1's reopen; `document_type` is W2's expected Type in the project's
-    Documents tab (from the profile). The Creator and the expected Documents
-    file name come from the Proceed."""
+    decided, up to and including `stop_after` (a step this booking doesn't
+    have: up to the one before it). Returns the new task number once W2 has
+    run; with two tasks, both joined by "/", the compaction's first. With
+    `log`, W4's and W5's Send Email read-backs are
+    `email_notification_unticked` events (5.2). `on_held` is called with a
+    task's number and name once W3 or C3 has read it back On Hold; an error
+    in it is a PartialWrite at that step. `project_rule` is the client's
+    project match rule for W1's and C1's reopen; `document_type` is W2's and
+    C2's expected Type in the project's Documents tab (from the profile). The
+    Creator and the expected Documents file name come from the Proceed."""
     if not isinstance(proceed, Proceed):
         raise TypeError("book() takes only a Proceed from decide()")
     if stop_after not in BUILT:
-        raise ValueError("stop_after must be W1-W5")
+        raise ValueError("stop_after must be W1-W5 or C1-C3")
     if proceed.note_id != note_id:
         raise WriteNotStarted("decision is for another Note", step="W1")
-    project, form = _w1(proceed, guard, page, login, controls, project_rule)
+    first, *more = proceed.new_tasks  # the base cut last
+
+    def past(step: str) -> bool:
+        """The booking goes on into `step`."""
+        return BUILT.index(stop_after) >= BUILT.index(step)
+
+    def hold(task: NewTask, task_no: str, step: str) -> None:
+        _w3(proceed, task, guard, page, controls, task_no, step)
+        try:
+            _flush(log, note_id, step)
+            if on_held is not None:
+                on_held(task_no, task.name)
+        except BaseException as error:  # noqa: BLE001 - Ctrl+C too; this raises
+            _stop_after_submit(page, error, note_id, step)
+
+    project, form = _w1(proceed, first, guard, page, login, controls, project_rule)
     _flush(log, note_id, "W1")
-    if stop_after == "W1":
+    if not past("W2"):
         return None
-    task_no = _w2(proceed, guard, page, controls, agent, project, form, document_type)
+    task_no = _w2(
+        proceed, first, guard, page, controls, agent, project, form, document_type
+    )
     _flush(log, note_id, "W2")
-    if stop_after == "W2":
-        return task_no
-    _w3(proceed, guard, page, controls, task_no)
-    try:
-        _flush(log, note_id, "W3")
-        if on_held is not None:
-            on_held(task_no)
-    except BaseException as error:  # noqa: BLE001 - Ctrl+C too; this raises
-        _stop_after_submit(page, error, note_id, "W3")
-    if stop_after == "W3":
-        return task_no
+    made = [task_no]
+    if past("W3"):
+        hold(first, task_no, "W3")
+    for task in more:
+        if not past("C1"):
+            break
+        step = "C1"
+        try:
+            project, form = _w1(
+                proceed, task, guard, page, login, controls, project_rule, step
+            )
+            _flush(log, note_id, step)
+            if not past("C2"):
+                break
+            step = "C2"
+            task_no = _w2(
+                proceed,
+                task,
+                guard,
+                page,
+                controls,
+                agent,
+                project,
+                form,
+                document_type,
+                step,
+            )
+            made.append(task_no)
+            _flush(log, note_id, step)
+        except BaseException as error:  # noqa: BLE001 - Ctrl+C too; this raises
+            _stop_after_submit(page, error, note_id, step)
+        if past("C3"):
+            hold(task, task_no, "C3")
+    numbers = "/".join(made)
+    if not past("W4"):
+        return numbers
     window = _w4(proceed, guard, page, login, controls, log)
     _flush(log, note_id, "W4")
-    if stop_after == "W4":
-        return task_no
+    if not past("W5"):
+        return numbers
     _w5(proceed, guard, page, login, controls, agent, window, log)
-    return task_no
+    _flush(log, note_id, "W5")
+    return numbers
 
 
 def _close_context(page: Page) -> None:
@@ -143,15 +203,24 @@ def _close_context(page: Page) -> None:
 
 def _w1(
     proceed: Proceed,
+    task: NewTask,
     guard: ActionGuard,
     page: Page,
     login: tuple[str, str, str],
     controls: Controls,
     project_rule: ProjectRule,
+    step: str = "W1",
 ) -> tuple[Locator, Locator]:
+    """W1 for `task`; C1 is the same for the second one. On a Note that
+    makes a Base Cut Inspection a form not as expected is TaskFormDiffers,
+    which skips only that Note (Joey, 17 Dec 2026; C1's becomes a partial
+    write in `book`)."""
+    skips = any(each.name == BASE_CUT for each in proceed.new_tasks)
     note_id = proceed.note_id
-    controls.before_write(note_id, "W1")
-    project = driver.reopen_project(guard, page, *login, proceed, project_rule)
+    controls.before_write(note_id, step)
+    project = driver.reopen_project(
+        guard, page, *login, proceed, project_rule, task=task
+    )
     try:
         form = booking.open_task_form(guard, page, project)
         booking.fill_task_form(
@@ -163,19 +232,34 @@ def _w1(
             proceed.pdf_bytes,
             creator=proceed.creator,
             filed_as=proceed.document_names,
+            name=task.name,
+            look_first=skips,
         )
     except Exception as error:
         _close_context(page)  # abandons the form: nothing is saved
-        if isinstance(error, GuardRefusal | WriteNotStarted):
+        if isinstance(error, GuardRefusal):
+            raise
+        if skips:
+            known = error if isinstance(error, PoAgentError) else None
+            raise TaskFormDiffers(
+                "task form not as expected, Note skipped",
+                action=known.action if known else None,
+                field=known.field if known else None,
+                reason=cause(error),
+                note_id=note_id,
+                step=step,
+            ) from error
+        if isinstance(error, WriteNotStarted):
             raise
         raise WriteNotStarted(
-            "Create New Task not filled", note_id=note_id, step="W1"
+            "Create New Task not filled", note_id=note_id, step=step
         ) from error
     return project, form
 
 
 def _w2(
     proceed: Proceed,
+    task: NewTask,
     guard: ActionGuard,
     page: Page,
     controls: Controls,
@@ -183,10 +267,12 @@ def _w2(
     project: Locator,
     form: Locator,
     document_type: str,
+    step: str = "W2",
 ) -> str:
+    """W2 for `task`; C2 is the same for the second one."""
     note_id = proceed.note_id
     try:
-        controls.before_write(note_id, "W2")
+        controls.before_write(note_id, step)
     except Exception:
         _close_context(page)  # abandons the filled form: nothing submitted
         raise
@@ -194,10 +280,10 @@ def _w2(
     try:
         booking.submit_task(guard, form)
         task_no = booking.new_task_after_submit(
-            form, project, set(proceed.existing_task_nos)
+            form, project, set(task.existing_task_nos), name=task.name
         )
         details = booking.check_new_task_row(
-            project, task_no, agent, creator=proceed.creator
+            project, task_no, agent, creator=proceed.creator, name=task.name
         )
         booking.open_task_detail(guard, project, details, creator=proceed.creator)
         window = booking.check_task_detail(
@@ -207,6 +293,7 @@ def _w2(
             proceed.email_body,
             agent,
             creator=proceed.creator,
+            name=task.name,
         )
         # Read here, before leaving the task detail; it counts only if the
         # project's Documents tab shows nothing (issue 268).
@@ -227,6 +314,7 @@ def _w2(
             document_type,
             filed_as=proceed.document_names,
             task_documents=task_documents,
+            name=task.name,
         )
         if fallback:  # one line, no identifier (decisions, 7 Dec 2026)
             output.info(
@@ -239,40 +327,43 @@ def _w2(
             action=error.action,
             reason=error.reason,
             note_id=note_id,
-            step="W2",
+            step=step,
         ) from error
     except AccuracyBreach as error:
         raise AccuracyBreach(
-            "wrong value on read-back", field=error.field, note_id=note_id, step="W2"
+            "wrong value on read-back", field=error.field, note_id=note_id, step=step
         ) from error
     except PoAgentError as error:
         raise PartialWrite(
             "task not read back after Submit",
             reason=error.reason,
             note_id=note_id,
-            step="W2",
+            step=step,
         ) from error
     except BaseException as error:  # Ctrl+C too: the task may exist
         raise PartialWrite(
-            "task not read back after Submit", note_id=note_id, step="W2"
+            "task not read back after Submit", note_id=note_id, step=step
         ) from error
 
 
 def _w3(
     proceed: Proceed,
+    task: NewTask,
     guard: ActionGuard,
     page: Page,
     controls: Controls,
     task_no: str,
+    step: str = "W3",
 ) -> None:
+    """W3 for `task`; C3 is the same for the second one."""
     note_id = proceed.note_id
     try:
-        controls.before_write(note_id, "W3")  # PartialWrite here (3.5)
+        controls.before_write(note_id, step)  # PartialWrite here (3.5)
         project = booking.project_window(page, proceed.pln)
-        dialog = booking.open_hold(guard, page, project, task_no)
+        dialog = booking.open_hold(guard, page, project, task_no, task.name)
         booking.fill_hold(guard, dialog)
         booking.confirm_hold(guard, page, dialog)
-        booking.check_on_hold(project, task_no)
+        booking.check_on_hold(project, task_no, task.name)
     except BaseException as error:  # Ctrl+C too
         _close_context(page)  # an open Hold dialog is abandoned unconfirmed
         if isinstance(error, GuardRefusal):
@@ -281,14 +372,14 @@ def _w3(
                 action=error.action,
                 reason=error.reason,
                 note_id=note_id,
-                step="W3",
+                step=step,
             ) from error
         if isinstance(error, AccuracyBreach):
             raise AccuracyBreach(
                 "wrong value on read-back",
                 field=error.field,
                 note_id=note_id,
-                step="W3",
+                step=step,
             ) from error
         if isinstance(error, PoAgentError):
             raise PartialWrite(
@@ -296,16 +387,16 @@ def _w3(
                 reason=error.reason,
                 field=error.field,
                 note_id=note_id,
-                step="W3",
+                step=step,
             ) from error
-        raise PartialWrite("task not held", note_id=note_id, step="W3") from error
+        raise PartialWrite("task not held", note_id=note_id, step=step) from error
 
 
 def _stop_after_submit(
     page: Page, error: BaseException, note_id: str, step: str
 ) -> NoReturn:
-    """W4 and W5, and after W3's read-back: closes the browser context (an
-    open Choose Project is abandoned unselected), then raises the error with
+    """C1, C2, W4 and W5, and after W3's and C3's read-back: closes the browser context
+    (an open form or Choose Project is abandoned), then raises the error with
     its step: PartialWrite, except AccuracyBreach and GuardRefusal, which
     keep their type. A PartialWrite that already names the step
     (before_write's) is raised as it is. The new PartialWrite names the
@@ -326,6 +417,15 @@ def _stop_after_submit(
             "wrong value on read-back", field=error.field, note_id=note_id, step=step
         ) from error
     known = error if isinstance(error, PoAgentError) else None
+    if step in ("C1", "C2"):
+        raise PartialWrite(
+            "Base Cut not made after the compaction",
+            action=known.action if known else None,
+            reason=cause(error),
+            field=known.field if known else None,
+            note_id=note_id,
+            step=step,
+        ) from error
     raise PartialWrite(
         "Note not linked and solved",
         action=known.action if known else None,
