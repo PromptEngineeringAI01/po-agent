@@ -8,13 +8,15 @@ The command, the run loop, Agent 3's client, its pairing, decision engine,
 both PDF readers and the Variation booker's steps and stops run for real;
 MySys is the offline fake (tests/fakes/mysys.py) and the clock is
 replaced. Per job, read-only: Note B found again, its "Assignee:" (`---`),
-Link to Project and email body; Note A the same, its one PDF downloaded;
-the project and its Tasks read with Agent 3's target tasks; decide.
+Link to Project, email body and every attachment downloaded (decisions,
+18 Dec 2026); Note A the same, its one PDF downloaded; the project and its
+Tasks read with Agent 3's target tasks; decide.
 Decide-only stops there. The run that books then takes Note B, then Note
 A (each found again, "Assignee:" still as peeked, Agent 3 assigned, Link
 to Project still shown), then per target task (case a: Site
 Classification & Footing Details, then Residential Analysis) the recheck,
-the New Variation form, Submit, the new sub-row and detail read back and
+the New Variation form (Note A's PDF, then each of Note B's files, to
+Client Documents), Submit, the new sub-row and detail read back and
 the stage owner checked (Summit Homes Display: assigned); then Note A
 Linked and Solved, Note B to Benson Hui. A
 stop before the first Submit returns both Notes to `---` by the Assignee
@@ -223,13 +225,16 @@ def test_decide_only_peeks_note_b_then_note_a_and_writes_nothing(env, capsys, tm
 
     assert code == 0
     assert notes_of(lines) == [note_line("DECIDE_ONLY", PLN)]
-    # SPEC's peek, steps 1-3: Note B's reads, then Note A's, then the
-    # project; Note A's email text is not used, its PDF is.
-    assert after_list(fake)[:10] == [
+    # SPEC's peek, steps 1-3: Note B's reads, its files downloaded
+    # (decisions, 18 Dec 2026), then Note A's, then the project; Note A's
+    # email text is not used, its PDF is.
+    assert after_list(fake)[:12] == [
         f"find_again {NOTE_B}",
         f"assignee {NOTE_B}",
         f"2a {NOTE_B}",
         f"body {NOTE_B}",
+        f"names {NOTE_B}",
+        f"download_all {NOTE_B}",
         f"find_again {NOTE_A}",
         f"assignee {NOTE_A}",
         f"2a {NOTE_A}",
@@ -265,6 +270,34 @@ def test_note_b_with_no_body_skips_the_job_with_nothing_taken(
     assert notes_of(lines) == [note_line("NO_REQUEST_BODY")]
     assert not writes(fake)
     assert actions(fake) <= READ_ONLY
+
+
+@pytest.mark.parametrize(
+    "names", [(), ("fake-PLANS.pdf", "")], ids=["none", "one-with-no-name"]
+)
+def test_note_b_with_no_file_to_upload_skips_the_job_with_nothing_taken(
+    names, env, capsys, tmp_path
+):
+    # Safe side, Joey to confirm (decisions, 18 Dec 2026): no plan to
+    # upload, no Variation. Nothing taken, the run goes on.
+    fake = one_job(env, tmp_path, note_b=variation_note_b(names=names))
+
+    code, lines = run_cli(capsys, BOOK)
+
+    assert code == 0
+    assert notes_of(lines) == [note_line("NO_REQUEST_ATTACHMENT")]
+    assert not writes(fake)
+    assert actions(fake) <= READ_ONLY
+
+
+def test_a_linked_note_b_s_files_are_never_downloaded(env, capsys, tmp_path):
+    fake = one_job(env, tmp_path, note_b=variation_note_b(linked=True))
+
+    code, lines = run_cli(capsys, DECIDE_ONLY)
+
+    assert code == 0
+    assert notes_of(lines) == [note_line("NOTE_ALREADY_LINKED")]
+    assert f"download_all {NOTE_B}" not in fake.calls
 
 
 @pytest.mark.parametrize(
@@ -423,6 +456,26 @@ def test_case_a_books_site_classification_then_residential_each_with_its_owner(
     # Neither task's Stage Table read: Punit Kerai on both.
     assert fake.stage_owner_reads == ["Punit Kerai", "Punit Kerai"]
     assert not [line for line in lines if line.startswith("ALERT")]
+
+
+def test_each_variation_gets_note_a_s_pdf_then_every_note_b_file(env, capsys, tmp_path):
+    # Joey, 17-18 Dec 2026: "upload the plan to the task in the second
+    # email titled Amended"; "it might be image and it still need to be
+    # uploaded". Case a: on both Variations, as staff booked one by hand
+    # (live, 18 Dec 2026). The files are Note B's as downloaded.
+    note_b = variation_note_b(names=("fake PLANS (2).pdf", "image001.png"))
+    fake = one_job(env, tmp_path, note_a=case_a_note_a(), note_b=note_b)
+
+    code, lines = run_cli(capsys, BOOK)
+
+    assert code == 0
+    assert notes_of(lines) == [booked_line("tsk_400001/tsk_400002")]
+    files = (
+        (summit_file(PO), fake.notes[NOTE_A].pdf),
+        ("fake PLANS (2).pdf", b"fake fake PLANS (2).pdf"),
+        ("image001.png", b"fake image001.png"),
+    )
+    assert fake.variation_uploads == [("tsk_300003", files), ("tsk_300002", files)]
 
 
 def test_case_a_expects_lalji_valani_on_the_site_classification_he_certified(
@@ -1480,14 +1533,30 @@ def test_a_second_request_with_one_po_note_stays_in_the_pool_and_is_listed(
 
 
 def test_attachments_with_no_readable_name_are_not_the_same(env, capsys, tmp_path):
+    # The older request's only: since 18 Dec 2026 a latest request with such
+    # an attachment is never booked (the next test).
+    fake = job_sent_again(env, tmp_path, **SENT_TWICE)
+    fake.notes[NOTE_B2] = variation_note_b(names=("",))
+
+    _, lines = run_cli(capsys, BOOK)
+
+    assert [n["reason"] for n in notes_of(lines)] == [None, "OTHER_REQUEST"]
+    assert solved_copies(lines) == []
+
+
+def test_a_latest_request_with_an_unnamed_attachment_books_nothing(
+    env, capsys, tmp_path
+):
+    # Its file can't be downloaded as its link's: nothing to upload, no
+    # Variation, nothing taken (decisions, 18 Dec 2026).
     fake = job_sent_again(env, tmp_path, **SENT_TWICE)
     for note_id in (NOTE_B, NOTE_B2):
         fake.notes[note_id] = variation_note_b(names=("",))
 
     _, lines = run_cli(capsys, BOOK)
 
-    assert [n["reason"] for n in notes_of(lines)] == [None, "OTHER_REQUEST"]
-    assert solved_copies(lines) == []
+    assert [n["reason"] for n in notes_of(lines)] == ["NO_REQUEST_ATTACHMENT"]
+    assert not writes(fake)
 
 
 @pytest.mark.parametrize(

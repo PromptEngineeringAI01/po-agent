@@ -4,7 +4,9 @@ variations, Decision checks and skip reasons).
 Pure functions, no browser code, as `summit/decision.py`. `decide()` applies
 SPEC's table in its order, cheap first, so a PDF that isn't a
 re-certification costs no project search: both Notes' link; Note B's body
-(task 10.9); Note A's one PDF; the PDF rows on both readers' text
+(task 10.9); Note B's files, at least one, each downloaded with its name,
+any type, nothing else checked on them (decisions, 18 Dec 2026); Note A's
+one PDF; the PDF rows on both readers' text
 (`reader_rules.check_pdf`, 10.4); the PDF's PO against Note A's title and
 Note B's client ref (as paired and as its list title reads); the title's and
 the PDF's company in Summit's table; then the one project lookup:
@@ -29,6 +31,7 @@ from collections.abc import Callable, Sequence
 from po_agent.b1.readers import PdfTexts
 from po_agent.core.config import Company, VariationProfile
 from po_agent.core.models import (
+    Attachment,
     MySysLookup,
     NoteSnapshot,
     Skip,
@@ -80,6 +83,7 @@ def decide(
     *,
     companies: Sequence[Company],
     profile: VariationProfile,
+    request_files: Sequence[Attachment],
 ) -> Skip | VariationProceed:
     """SPEC's Agent 3 decision table in order on Note A's window as read
     (`note`), Note B's (`request`), each with its title from the Note Pool
@@ -87,7 +91,8 @@ def decide(
     Note B's client ref (the job's list read, 10.5; its title must hold the
     same),
     both readers' text of Note A's PDF, Summit's
-    company table and Agent 3's client file (the owners). `lookup` is
+    company table, Agent 3's client file (the owners) and Note B's files
+    as the peek downloaded them (`request_files`). `lookup` is
     the read-only project read in MySys, Agent 3's Tasks read included:
     called once, and only when every Note, PDF, PO and company check before
     it passes."""
@@ -97,6 +102,12 @@ def decide(
     # unreadable one as "") books nothing (Joey, 2 Dec 2026).
     if not request.body.strip():
         return _skip(SkipReason.NO_REQUEST_BODY)
+    # Every Note B file is uploaded, any type, no check on it (Joey, 18 Dec
+    # 2026); none to upload, or one not downloaded (a link with no name):
+    # no Variation (safe side, Joey to confirm).
+    downloaded = tuple(file.name for file in request_files)
+    if not downloaded or downloaded != request.attachment_names:
+        return _skip(SkipReason.NO_REQUEST_ATTACHMENT)
     names = note.attachment_names
     if len(names) > 1:  # any second attachment, as Summit's
         return _skip(SkipReason.MULTIPLE_PDFS)
@@ -163,6 +174,7 @@ def decide(
         request_body=request.body,
         pdf_file_name=names[0],
         pdf_bytes=texts.data,
+        request_files=tuple(request_files),
         targets=tuple(targets),
         # V5: Note B to the client file's user (case c: Solved instead).
         request_assignee=profile.request_note_assignee,

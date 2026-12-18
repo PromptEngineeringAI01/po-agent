@@ -33,6 +33,7 @@ from dataclasses import dataclass, field
 from typing import Literal, Protocol, runtime_checkable
 
 from po_agent.core.models import (
+    Attachment,
     BodyRule,
     MySysLookup,
     NotePoolFilters,
@@ -43,6 +44,7 @@ from po_agent.core.models import (
     ProjectRule,
     Skip,
     TaskWithVariations,
+    Upload,
 )
 
 
@@ -189,7 +191,9 @@ class JobProceed(Protocol):
     (`mysys/variation.py`, task 10.10) read it (Agent 3's
     `VariationProceed`, built only by its decision engine): the Note its
     NOTE line names, the other Note, the project and what each Variation
-    is booked with. Never the shared `Proceed`, so it never reaches the
+    is booked with: its Note (Note B's body) and its Client Documents
+    (`uploads`: Note A's PDF, then each of Note B's files; decisions,
+    18 Dec 2026). Never the shared `Proceed`, so it never reaches the
     W1-W5 booker."""
 
     @property
@@ -211,13 +215,7 @@ class JobProceed(Protocol):
     def request_body(self) -> str: ...
 
     @property
-    def pdf_file_name(self) -> str: ...
-
-    @property
-    def pdf_bytes(self) -> bytes: ...
-
-    @property
-    def document_names(self) -> tuple[str, ...]: ...
+    def uploads(self) -> tuple[Upload, ...]: ...
 
     @property
     def targets(self) -> Sequence[VariationTarget]: ...
@@ -256,8 +254,11 @@ class TwoNoteClient(Client, Protocol):
         job: Job,
         pdf: bytes | None,
         lookup: Callable[[], MySysLookup],
+        *,
+        request_files: Sequence[Attachment],
     ) -> Skip | JobProceed:
         """Every check on both Note windows as read (`note`: the job's Note,
         `request`: its other Note), the PDF's bytes (None when none was
-        downloaded) and the project `lookup` (called at most once). Pure."""
+        downloaded), the project `lookup` (called at most once) and the
+        other Note's files as downloaded (none when none was). Pure."""
         ...

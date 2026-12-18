@@ -1,5 +1,6 @@
 # ruff: noqa: E501 - the fake page HTML and JS read better unwrapped
-"""Tests for the attachment download in mysys/driver.py (task 3.2).
+"""Tests for the attachment download in mysys/driver.py (task 3.2), and
+Agent 3's download of every Note B file (decisions, 18 Dec 2026).
 
 Headless Chromium on a local fake of the test site's Note window, offline: no
 site is touched. The fake follows docs/screen-map.md rows 02 and 05: each
@@ -20,6 +21,7 @@ from playwright.sync_api import Page, sync_playwright
 
 from po_agent.core import runlog
 from po_agent.core.errors import UnexpectedScreen
+from po_agent.core.models import Attachment
 from po_agent.mysys import driver, wait
 from po_agent.mysys.guard import ActionGuard
 
@@ -53,16 +55,19 @@ def guard() -> ActionGuard:
     return ActionGuard()
 
 
-def note_page(*links: str | None, linked: bool = True) -> str:
+def note_page(
+    *links: str | None, linked: bool = True, saved_as: str | None = None
+) -> str:
     """The Note window with one "Download document" link per entry of
     `links` (its file_name, None for none). A click downloads two files at
-    once, as the site can (row 05)."""
+    once, as the site can (row 05), each named as its link unless
+    `saved_as` names them otherwise."""
     rows = "".join(
         f'<div><span>{name or "file"}</span><a aria-label="Download document" href="'
         "https://testsite.invalid/index.php?task=get_note_file_content&amp;download=1"
         f"&amp;user_note_id=9{'' if name is None else '&amp;file_name=' + quote(name)}"
-        f'" onclick="event.preventDefault(); save({(name or "file")!r}, {FIRST!r});'
-        f' save({(name or "file")!r}, {SECOND!r})"><i class="fa fa-download">v</i></a></div>'
+        f'" onclick="event.preventDefault(); save({(saved_as or name or "file")!r}, {FIRST!r});'
+        f' save({(saved_as or name or "file")!r}, {SECOND!r})"><i class="fa fa-download">v</i></a></div>'
         for name in links
     )
     return f"""
@@ -129,4 +134,57 @@ def test_download_folder_empty_after_an_exception_mid_note(page, guard, download
             assert driver.download_pdf(guard, page, window) is not None
             driver.is_unlinked(window, log, NOTE_ID)
 
+    assert files(downloads) == []
+
+
+# --- Agent 3: every Note B file (decisions, 18 Dec 2026) ---------------------
+
+
+def test_every_attachment_downloads_once_in_order_by_its_own_name(
+    page, guard, downloads
+):
+    # Joey, 18 Dec 2026: "The attachments in the email must be uploaded":
+    # any type, each link clicked once inside expect_download for its own
+    # name, so the second file a click fires (row 05) is never taken for
+    # the next link's; each read into memory and deleted (D2).
+    page.set_content(note_page("fake PLANS (2).pdf", "image001.png"))
+    window = driver.note_window(page, NOTE_ID)
+
+    with driver.note_downloads(page, downloads):
+        got = driver.download_attachments(guard, page, window)
+
+    assert got == (
+        Attachment(name="fake PLANS (2).pdf", data=FIRST.encode()),
+        Attachment(name="image001.png", data=FIRST.encode()),
+    )
+    assert [action for action, _ in guard.history] == ["download_attachment"] * 2
+    assert files(downloads) == []
+
+
+def test_nothing_is_clicked_with_no_attachment_or_one_with_no_name(
+    page, guard, downloads
+):
+    # The decision then skips NO_REQUEST_ATTACHMENT; the run goes on. One
+    # browser for both pages (each test here launches its own).
+    for links in [(), (FILE, None)]:
+        page.set_content(note_page(*links))
+        window = driver.note_window(page, NOTE_ID)
+
+        with driver.note_downloads(page, downloads):
+            assert driver.download_attachments(guard, page, window) == ()
+
+    assert guard.history == []
+
+
+def test_a_download_not_named_as_its_link_gives_no_files(page, guard, downloads):
+    # Its name changed on the way (a character the browser won't save):
+    # no file, so the job is skipped NO_REQUEST_ATTACHMENT, never an alert
+    # every hour (decisions, 18 Dec 2026; PR review).
+    page.set_content(note_page(FILE, saved_as="fake-other.pdf"))
+    window = driver.note_window(page, NOTE_ID)
+
+    with driver.note_downloads(page, downloads):
+        got = driver.download_attachments(guard, page, window)
+
+    assert got == ()
     assert files(downloads) == []

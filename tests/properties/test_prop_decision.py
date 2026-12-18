@@ -389,7 +389,8 @@ def test_the_fault_catalog_covers_every_decide_skip_reason():
     (PARTIAL_WRITE comes after Submit, never from decide; Summit's three
     come only from Summit's decide, task 9.9; NOT_RECERTIFICATION only from
     Agent 3's readers, task 10.4, Agent 3's three from its decide, task
-    10.7, and NO_REQUEST_BODY from its decide, task 10.9)."""
+    10.7, NO_REQUEST_BODY from its decide, task 10.9, and
+    NO_REQUEST_ATTACHMENT from its decide, decisions 18 Dec 2026)."""
     covered = {mutation.reason for mutation in MUTATIONS.values()}
     summit_only = {"COMPANY_UNKNOWN", "COMPANY_MISMATCH", "CREATOR_UNKNOWN"}
     agent3_only = {
@@ -398,6 +399,7 @@ def test_the_fault_catalog_covers_every_decide_skip_reason():
         "NO_VARIATION_BUTTON",
         "OWNER_UNKNOWN",
         "NO_REQUEST_BODY",
+        "NO_REQUEST_ATTACHMENT",
     }
     expected = {reason.value for reason in SkipReason} - {"PARTIAL_WRITE"}
     expected -= summit_only | agent3_only

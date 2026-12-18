@@ -25,6 +25,7 @@ from po_agent.core import run
 from po_agent.core.errors import AccuracyBreach, UnexpectedScreen, WriteNotStarted
 from po_agent.core.models import (
     COMPACTION_TEST,
+    Attachment,
     MySysLookup,
     NotePoolFilters,
     NotePoolRow,
@@ -164,7 +165,7 @@ class FakeMySys:
     recheck_changed_at: str | None = None
     variation_no: int = 400001
     taker: str | None = None  # the agent the last take named
-    # What the writes were given: (task, PO Number, Note, file name) per
+    # What the writes were given: (task, PO Number, Note, the PDF's name) per
     # form filled and each user Note B went to. V3 (Joey, 14 Dec 2026): on
     # a Summit Homes Display job the run assigns each Variation's owner
     # (`stage_owners`, the owner given per assign); on any other Summit
@@ -172,6 +173,9 @@ class FakeMySys:
     # Stage owner records the owner the run expected, and shows the next of
     # `stage_owner_shown`, or, with none left, that expected owner.
     variation_forms: list = field(default_factory=list)
+    # Per New Variation form: its task and each file uploaded to Client
+    # Documents, (name, bytes), in upload order (decisions, 18 Dec 2026).
+    variation_uploads: list = field(default_factory=list)
     stage_owners: list = field(default_factory=list)
     stage_owner_reads: list = field(default_factory=list)
     stage_owner_shown: list = field(default_factory=list)
@@ -377,6 +381,19 @@ class FakeMySys:
             return None
         self._acted(guard, "download_attachment")
         return driver.Pdf(file_name=note.names[0], data=note.pdf)
+
+    def download_attachments(self, guard, page, window):
+        # Agent 3's Note B: every link's file, each by its own name, any
+        # type; none, with no click, when there is no link or one has no
+        # file_name (decisions, 18 Dec 2026). A file's bytes: "fake <name>".
+        note_id, note = self._note(window)
+        self._call("download_all", note_id)
+        if not all(note.names):
+            return ()
+        self._acted(guard, *["download_attachment"] * len(note.names))
+        return tuple(
+            Attachment(name=name, data=f"fake {name}".encode()) for name in note.names
+        )
 
     def note_body(self, window, body):
         # The Note body: B1's one line ending with the file name (screen-map
@@ -756,19 +773,23 @@ class FakeMySys:
             return task.task_creator
         return self.form_creator
 
-    def fill_variation_form(self, guard, form, po_number, body, file_name, data):
-        self._step("fill_variation")  # PO Number, Client Documents, Note (row 36)
+    def fill_variation_form(self, guard, form, po_number, body, uploads):
+        # PO Number, Client Documents (each file its own upload: the PDF,
+        # then Note B's; decisions, 18 Dec 2026), Note (row 36).
+        self._step("fill_variation")
         self._acted(
             guard,
             "set_variation_po_number",
-            "upload_variation_client_document",
+            *["upload_variation_client_document"] * len(uploads),
             "set_variation_note",
         )
-        self.variation_forms.append(
-            (form.removeprefix("form-"), po_number, body, file_name)
+        task = form.removeprefix("form-")
+        self.variation_forms.append((task, po_number, body, uploads[0].name))
+        self.variation_uploads.append(
+            (task, tuple((upload.name, upload.data) for upload in uploads))
         )
 
-    def check_variation_form(self, form, *, creator, po_number, body, filed_as):
+    def check_variation_form(self, form, *, creator, po_number, body, uploads):
         self._step("check_variation")  # every field read back (row 36)
 
     def submit_variation(self, guard, form):
@@ -810,7 +831,7 @@ class FakeMySys:
         self._acted(guard, "open_variation_detail")
         return f"detail-{variation_no}"
 
-    def check_variation_detail(self, window, variation_no, po_number, body, filed_as):
+    def check_variation_detail(self, window, variation_no, po_number, body, uploads):
         self._step("check_detail")  # PO Number, Notes, Client Documents (row 37)
 
     def set_stage_owner(self, guard, page, window, owner):
@@ -873,6 +894,7 @@ DRIVER_NAMES = (
     "attachment_names",
     "note_downloads",
     "download_pdf",
+    "download_attachments",
     "note_body",
     "find_project",
     "project_lookup",
@@ -1081,6 +1103,8 @@ REQUEST_SENDER = "fake.staff@summithomes.com.au"  # Note B's: the file's domain
 VARIATION_PO = "123456/020/03"
 # Note B's email body, line breaks kept (SPEC.md -> Agent 3, The peek).
 REQUEST_BODY = "Fake amended report request\nDisclaimer: fake disclaimer text"
+# Note B's one attachment, the plan (decisions, 18 Dec 2026).
+REQUEST_FILE = "fake-123456_PLANS.pdf"
 RESIDENTIAL = "Residential Analysis"
 SITE_CLASSIFICATION = "Site Classification & Footing Details"
 
@@ -1231,9 +1255,10 @@ def variation_note_a(po: str = VARIATION_PO, **kwargs) -> FakeNote:
 
 
 def variation_note_b(client_ref: str = "123456", **kwargs) -> FakeNote:
-    """Note B, the AMENDED REPORT request, unassigned; its attachments are
-    never read."""
-    values: dict = {"names": (), "body": REQUEST_BODY}
+    """Note B, the AMENDED REPORT request, unassigned, with one attachment,
+    the plan: each of its files is downloaded at the peek and uploaded to
+    every Variation (decisions, 18 Dec 2026)."""
+    values: dict = {"names": (REQUEST_FILE,), "body": REQUEST_BODY}
     values.update(kwargs)
     return FakeNote(client_ref, assignee=UNASSIGNED, **values)
 

@@ -19,6 +19,7 @@ from po_agent.core.client import VARIATION, EligibleNote, Job, WritePath
 from po_agent.core.config import Company, VariationProfile
 from po_agent.core.errors import ConfigError
 from po_agent.core.models import (
+    Attachment,
     MySysLookup,
     NotePoolFilters,
     NotePoolRow,
@@ -111,11 +112,14 @@ class VariationClient:
         job: Job,
         pdf: bytes | None,
         lookup: Callable[[], MySysLookup],
+        *,
+        request_files: Sequence[Attachment],
     ) -> Skip | VariationProceed:
         """SPEC's Agent 3 table on the peek's reads of Note A (`note`) and
-        Note B (`request`), with Note B's client ref as the list paired
-        it. No PDF downloaded: no text, and the attachment checks decide
-        before any reader result is used."""
+        Note B (`request`, its files as downloaded: `request_files`), with
+        Note B's client ref as the list paired it. No PDF downloaded: no
+        text, and the attachment checks decide before any reader result is
+        used."""
         texts = (
             readers.read(pdf)
             if pdf is not None
@@ -130,6 +134,7 @@ class VariationClient:
             lookup,
             companies=self.companies,
             profile=self.profile,
+            request_files=request_files,
         )
 
     def document_type(self) -> str:

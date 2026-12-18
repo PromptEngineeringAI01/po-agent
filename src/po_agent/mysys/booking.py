@@ -1028,12 +1028,13 @@ _ANY_HEADING = "*[self::h1 or self::h2 or self::h3 or self::h4 or self::h5 or se
 
 
 # One read of a `<document_type> (<n>)` block: the headings like the
-# pattern, those of exactly `(1)`, and the files' texts.
+# pattern, those of exactly `(<count>)` (1 unless the caller says), and the
+# files' texts.
 type DocumentsRead = tuple[int, int, tuple[str, ...]]
 
 
 def documents_block(
-    page: Page, window: Locator, document_type: str
+    page: Page, window: Locator, document_type: str, *, count: int = 1
 ) -> Callable[[], DocumentsRead | None]:
     """Row 19 (and row 37, a Variation's detail): one read, no click, of
     `window`'s own `document_type` block as live lays it out (a page Joey
@@ -1041,7 +1042,8 @@ def documents_block(
     Documents blocks are siblings in one container, each a heading
     `<document_type> (<n>)` in its bar, followed by its own table. A read
     counts the headings like the pattern in `window` and those reading
-    exactly `(1)`; with exactly one such heading, the files are the texts
+    exactly `(<count>)` (Agent 3's V2 reads its n uploads; decisions, 18 Dec
+    2026); with exactly one such heading, the files are the texts
     of the `<a>` elements with text in the first table after it, and only
     if that table's nearest heading before it is this block's (never the
     next block's table). None when not readable now; `one_document` says
@@ -1050,7 +1052,7 @@ def documents_block(
         raise ValueError("a document type with a quote can't be located")
     pattern = re.compile(rf"^{re.escape(document_type)} \(\d+\)$")
     headings = window.get_by_role("heading", name=pattern)
-    ones = window.get_by_role("heading", name=f"{document_type} (1)", exact=True)
+    ones = window.get_by_role("heading", name=f"{document_type} ({count})", exact=True)
     table = window.locator("table").and_(
         headings.locator(
             f"xpath=following::table[1][preceding::{_ANY_HEADING}[1]"

@@ -1,11 +1,13 @@
 """Agent 3's own models (task 10.7; SPEC.md -> Agent 3: Summit variations,
 Decision checks and skip reasons, The take and the writes)."""
 
+import mimetypes
+import re
 from typing import Literal, Self
 
 from pydantic import Field, model_validator
 
-from po_agent.core.models import Frozen, TaskWithVariations
+from po_agent.core.models import Attachment, Frozen, TaskWithVariations, Upload
 from po_agent.mysys.tasks import CANCELLED
 from po_agent.summit.models import PO_PATTERN, filed_names
 from po_agent.summit_variation.reader_rules import Case
@@ -13,6 +15,26 @@ from po_agent.summit_variation.reader_rules import Case
 # The target tasks' exact names (SPEC.md -> Agent 3, Decision checks).
 RESIDENTIAL_ANALYSIS = "Residential Analysis"
 SITE_CLASSIFICATION = "Site Classification & Footing Details"
+# A file's type from its name by Python's own table, never the machine's
+# (Windows adds its registry's to the module-level one).
+_TYPES = mimetypes.MimeTypes()
+_PDF_TYPE = "application/pdf"
+_ANY_TYPE = "application/octet-stream"
+# What MySys may file an upload's name as: every character but a letter,
+# digit, "_" or "." as "_". Inferred, not proven (live, 18 Dec 2026): a
+# staff-uploaded plan showed as `PLANS__<n>_.pdf`, what `PLANS (<n>).pdf`
+# becomes so; the - / _ rule is proven on the PDF.
+_NOT_FILED = re.compile(r"[^A-Za-z0-9_.]")
+
+
+def request_filed_names(file_name: str) -> tuple[str, ...]:
+    """The names MySys may show one of Note B's files as: its own, Summit's
+    - / _ rule (`filed_names`), or every character but a letter, digit,
+    "_" or "." as "_"; each once, in that order."""
+    names = (*filed_names(file_name), _NOT_FILED.sub("_", file_name))
+    return tuple(dict.fromkeys(names))
+
+
 # Each case's target tasks in write order (Joey's: Site Classification
 # first, then Residential Analysis; case c, Joey, 9 Dec 2026: "create
 # variation under Site Classification & Footing Details").
@@ -71,9 +93,13 @@ class VariationProceed(Frozen):
     po_number: str = Field(pattern=PO_PATTERN)  # the full PO: V1's PO Number
     # Note B's body as read (line breaks kept): each Variation's Note.
     request_body: str = Field(min_length=1, repr=False)
-    # Note A's PDF: each Variation's Client Documents.
+    # Note A's PDF: each Variation's Client Documents, first.
     pdf_file_name: str = Field(pattern=r"^.+\.(?i:pdf)$")
     pdf_bytes: bytes = Field(min_length=1, repr=False)
+    # Note B's files as downloaded, in its window's order, any type: each
+    # Variation's Client Documents after the PDF (Joey, 17-18 Dec 2026:
+    # "The attachments in the email must be uploaded, no need to check").
+    request_files: tuple[Attachment, ...] = Field(min_length=1)
     targets: tuple[VariationTarget, ...]  # in write order
     # V5: the client file's `request_note_assignee`, the user Note B goes
     # to in cases a and b (case c's Note B is Solved, never assigned).
@@ -91,6 +117,30 @@ class VariationProceed(Frozen):
         """The names Client Documents may show the PDF as: Summit's - / _
         rule (V1's read-back, V2's detail)."""
         return filed_names(self.pdf_file_name)
+
+    @property
+    def uploads(self) -> tuple[Upload, ...]:
+        """Each Variation's Client Documents in upload order: Note A's PDF,
+        then each of Note B's files with the type its name gives (any other:
+        octet-stream) and the names MySys may file it as."""
+        pdf = Upload(
+            name=self.pdf_file_name,
+            mime_type=_PDF_TYPE,
+            data=self.pdf_bytes,
+            filed_as=self.document_names,
+        )
+        return (
+            pdf,
+            *(
+                Upload(
+                    name=file.name,
+                    mime_type=_TYPES.guess_type(file.name)[0] or _ANY_TYPE,
+                    data=file.data,
+                    filed_as=request_filed_names(file.name),
+                )
+                for file in self.request_files
+            ),
+        )
 
     @model_validator(mode="after")
     def _consistent(self) -> Self:

@@ -54,6 +54,7 @@ from real_pos import PRIVATE_DIR_ENV, _main_checkout_private
 
 from po_agent.core.config import VariationProfile, load_client
 from po_agent.core.models import (
+    Attachment,
     MySysLookup,
     NoteSnapshot,
     ProjectTask,
@@ -64,6 +65,11 @@ from po_agent.core.models import (
 from po_agent.summit_variation import reader_rules as rules
 from po_agent.summit_variation.decision import decide
 from po_agent.summit_variation.models import VariationProceed
+
+# Note B's files: the cases keep none (the samples' plans stay in MySys),
+# and the decision uploads whatever they are with no check on them (Joey,
+# 18 Dec 2026), so one fake file stands for them.
+REQUEST_FILES = (Attachment(name="fake-PLANS.pdf", data=b"%PDF-fake plans"),)
 
 CASES = Path("fixtures") / "cases.toml"
 FIELDS = ("company", "po number", "case")
@@ -223,7 +229,7 @@ def evaluate_cases(folder: Path) -> SeamRun:
             note_id=f"{case_id}-b",
             title=raw["request_title"],
             body=raw["request_body"],
-            attachment_names=(),  # Note B's attachments are ignored (SPEC)
+            attachment_names=tuple(f.name for f in REQUEST_FILES),
             project_linked=False,
             assignee="---",
         )
@@ -235,6 +241,7 @@ def evaluate_cases(folder: Path) -> SeamRun:
             _lookup(raw, case_id),
             companies=companies,
             profile=profile,
+            request_files=REQUEST_FILES,
         )
         cases.append(
             CaseResult(
