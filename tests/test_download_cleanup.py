@@ -161,18 +161,17 @@ def test_every_attachment_downloads_once_in_order_by_its_own_name(
     assert files(downloads) == []
 
 
-@pytest.mark.parametrize(
-    "links", [(), (FILE, None)], ids=["none", "one-with-no-file_name"]
-)
 def test_nothing_is_clicked_with_no_attachment_or_one_with_no_name(
-    page, guard, downloads, links
+    page, guard, downloads
 ):
-    # The decision then skips NO_REQUEST_ATTACHMENT; the run goes on.
-    page.set_content(note_page(*links))
-    window = driver.note_window(page, NOTE_ID)
+    # The decision then skips NO_REQUEST_ATTACHMENT; the run goes on. One
+    # browser for both pages (each test here launches its own).
+    for links in [(), (FILE, None)]:
+        page.set_content(note_page(*links))
+        window = driver.note_window(page, NOTE_ID)
 
-    with driver.note_downloads(page, downloads):
-        assert driver.download_attachments(guard, page, window) == ()
+        with driver.note_downloads(page, downloads):
+            assert driver.download_attachments(guard, page, window) == ()
 
     assert guard.history == []
 
