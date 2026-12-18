@@ -176,14 +176,15 @@ def test_nothing_is_clicked_with_no_attachment_or_one_with_no_name(
     assert guard.history == []
 
 
-def test_a_download_not_named_as_its_link_is_an_unexpected_screen(
-    page, guard, downloads
-):
+def test_a_download_not_named_as_its_link_gives_no_files(page, guard, downloads):
+    # Its name changed on the way (a character the browser won't save):
+    # no file, so the job is skipped NO_REQUEST_ATTACHMENT, never an alert
+    # every hour (decisions, 18 Dec 2026; PR review).
     page.set_content(note_page(FILE, saved_as="fake-other.pdf"))
     window = driver.note_window(page, NOTE_ID)
 
-    with pytest.raises(UnexpectedScreen):
-        with driver.note_downloads(page, downloads):
-            driver.download_attachments(guard, page, window)
+    with driver.note_downloads(page, downloads):
+        got = driver.download_attachments(guard, page, window)
 
+    assert got == ()
     assert files(downloads) == []
