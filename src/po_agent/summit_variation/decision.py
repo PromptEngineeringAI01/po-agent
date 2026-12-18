@@ -8,9 +8,11 @@ re-certification costs no project search: both Notes' link; Note B's body
 (`reader_rules.check_pdf`, 10.4); the PDF's PO against Note A's title and
 Note B's client ref (as paired and as its list title reads); the title's and
 the PDF's company in Summit's table; then the one project lookup:
-Summit's project rule and Client Internal No., the three companies on one
-row, the target tasks, their Variation buttons and the Site Classification
-task's Owner (cases a and c). Each target carries its new Variation's
+Summit's project rule and Client Internal No., the target tasks, their
+Variation buttons and the Site Classification task's Owner (cases a and
+c). The title's, the PDF's and the project's company need not be one row
+(Joey, 17 Dec 2026), as Agent 2's; only the project's Company row is used
+after that. Each target carries its new Variation's
 owner (Joey, 14 Dec 2026): `variation_owner_kept` when the task's Stage
 Table Certify Analysis person (the peek's `certified_by`) is exactly that
 name, else `variation_owner_default`; V3 assigns it for a company in
@@ -116,9 +118,9 @@ def decide(
         return _skip(SkipReason.PO_MISMATCH)
     if reading.po_number.split("/")[0] != client_ref:
         return _skip(SkipReason.PO_MISMATCH)
-    title_row = row_for(title_company, companies)
-    pdf_row = row_for(reading.company, companies)
-    if title_row is None or pdf_row is None:
+    # Each a Summit name; they need not agree (decisions, 17 Dec 2026).
+    named = (row_for(name, companies) for name in (title_company, reading.company))
+    if any(row is None for row in named):
         return _skip(SkipReason.COMPANY_UNKNOWN)
 
     found = lookup()
@@ -128,8 +130,6 @@ def decide(
     pln, project_row = matched
     if fold(found.project_internal_no) != fold(client_ref):
         return _skip(SkipReason.UNEXPECTED_SCREEN)
-    if not title_row.name == pdf_row.name == project_row.name:
-        return _skip(SkipReason.COMPANY_MISMATCH)
 
     tasks: list[TaskWithVariations] = []
     for name in TARGETS_BY_CASE[reading.case]:

@@ -593,6 +593,39 @@ def test_display_assigns_each_variation_its_certifier_s_owner(
     assert STAGE_OWNER_ACTIONS <= actions(fake)
 
 
+@pytest.mark.parametrize(
+    ("po_company", "project_company", "assigned", "read"),
+    [
+        ("New Gen and EasyStart", DISPLAY, ["Lalji Valani"], []),
+        (DISPLAY, "Summit New Homes", [], ["Lalji Valani"]),
+    ],
+    ids=["display-project", "display-po-alone"],
+)
+def test_different_company_names_book_by_the_project_s_own_company(
+    po_company, project_company, assigned, read, env, capsys, tmp_path
+):
+    """Joey, 17 Dec 2026: "ignore when company names is not the same". Who
+    sets the Variation's owner is the project's Company's rule."""
+    lookup = variation_lookup(
+        "123456",
+        company=project_company,
+        certified_by={"tsk_300002": "Lalji Valani"},
+    )
+    note_a = variation_note_a(pdf=variation_pdf(PO, po_company), lookup=lookup)
+    notes = {NOTE_A: note_a, NOTE_B: variation_note_b()}
+    rows = variation_rows(NOTE_A, NOTE_B, company=po_company)
+    fake = fake_mysys(env, tmp_path, notes, rows)
+    fake.stage_owner_shown = ["Lalji Valani"]
+
+    code, lines = run_cli(capsys, BOOK)
+
+    assert code == 0
+    assert notes_of(lines) == [booked_line("tsk_400001")]
+    assert fake.stage_owners == assigned
+    assert fake.stage_owner_reads == read
+    assert not [line for line in lines if line.startswith("ALERT")]
+
+
 def test_display_case_a_assigns_each_variation_in_write_order(env, capsys, tmp_path):
     # Site Classification first (certified by Lalji Valani), then
     # Residential Analysis (by someone else).

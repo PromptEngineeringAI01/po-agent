@@ -1,6 +1,6 @@
 """Summit's company names against the creator table (task 9.9; SPEC.md ->
-Client 2: Summit Home, Creator table). Agent 2 no longer checks that names
-agree (decisions, 10 Dec 2026); Agent 3 still does, in its own decision.
+Client 2: Summit Home, Creator table). Neither agent checks that names
+agree (decisions, 10 Dec 2026, Agent 2, and 17 Dec 2026, Agent 3).
 
 Pure. A name names a table row when it equals the row's name or one of its
 aliases, trimmed and case-insensitive, whole name only. A name not in the

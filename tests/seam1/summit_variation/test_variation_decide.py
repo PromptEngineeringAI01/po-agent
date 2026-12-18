@@ -6,7 +6,7 @@ Note B's (the AMENDED REPORT request) and its client ref, both readers' text
 of Note A's PDF (B1's `PdfTexts`), the project lookup as a callable (its
 Agent 3 Tasks read, 10.6, included), Summit's company table and Agent 3's
 client file. It applies SPEC's table in order: already linked, attachment,
-the PDF rows (10.4's `check_pdf`), PO number, company, then (one lookup)
+the PDF rows (10.4's `check_pdf`), PO number, companies known, then (one lookup)
 project, target tasks, Variation button and stage owner. Each target's
 Variation owner comes from its task's Stage Table as the lookup read it
 (Joey, 14 Dec 2026), assigned on Summit Homes Display, checked on the other
@@ -60,9 +60,9 @@ BEFORE_LOOKUP = {
     SkipReason.PO_MISMATCH,
     SkipReason.COMPANY_UNKNOWN,
 }
-# SPEC -> Agent 3, Decision checks: every skip reason its table names.
+# SPEC -> Agent 3, Decision checks: every skip reason its table names. No
+# COMPANY_MISMATCH (Joey, 17 Dec 2026).
 AGENT3_TABLE = BEFORE_LOOKUP | {
-    SkipReason.COMPANY_MISMATCH,
     SkipReason.PROJECT_NOT_FOUND,
     SkipReason.PROJECT_AMBIGUOUS,
     SkipReason.UNEXPECTED_SCREEN,

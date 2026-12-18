@@ -54,7 +54,8 @@ class SkipReason(StrEnum):
     UNEXPECTED_SCREEN = "UNEXPECTED_SCREEN"  # before any write
     PARTIAL_WRITE = "PARTIAL_WRITE"  # after Submit; not a final skip
     COMPANY_UNKNOWN = "COMPANY_UNKNOWN"  # Summit: a name not in the table
-    COMPANY_MISMATCH = "COMPANY_MISMATCH"  # Summit: names on different rows
+    # No longer given (decisions, 17 Dec 2026); kept, older traces hold it.
+    COMPANY_MISMATCH = "COMPANY_MISMATCH"
     CREATOR_UNKNOWN = "CREATOR_UNKNOWN"  # Summit: no creator to write
     NOT_RECERTIFICATION = "NOT_RECERTIFICATION"  # Agent 3: not case a, b or c
     TASK_NOT_FOUND = "TASK_NOT_FOUND"  # Agent 3: no single target task
