@@ -48,7 +48,7 @@ import json
 from collections.abc import Iterator
 
 import pytest
-from fakes.browser import BOOKING_LOAD_MS, booking_waits
+from fakes.browser import BOOKING_LOAD_MS, booking_waits, set_load_timeout
 from playwright.sync_api import Browser, Locator, Page
 from test_summit_take_return import (
     NOTE_ID,
@@ -489,11 +489,13 @@ def test_v1_uploads_the_pdf_then_each_of_note_b_s_files_and_reads_each_back(
     ids=["one-missing", "one-extra", "in-po-documents", "same-name-twice"],
 )
 def test_client_documents_not_each_upload_once_is_write_not_started(
-    fake, uploads, page, guard
+    fake, uploads, page, guard, monkeypatch
 ):
     form = variation.open_variation_form(guard, page, project_of(page, **fake), TASK)
     files = THREE if fake else (*UPLOADS, PLAN)
     variation.fill_variation_form(guard, form, PO, BODY, files)
+    # The fake shows each file at once: a file never shown fails in 2 s.
+    set_load_timeout(monkeypatch, 2000)
 
     with pytest.raises(WriteNotStarted) as stopped:
         variation.check_variation_form(
@@ -671,11 +673,13 @@ def test_v2_reads_each_uploaded_file_once_in_the_variation_s_detail(page, guard)
     ids=["one-missing", "one-extra", "one-twice"],
 )
 def test_a_detail_without_each_uploaded_file_once_is_an_accuracy_breach(
-    files, page, guard
+    files, page, guard, monkeypatch
 ):
     project = project_of(page, detail={"files": files})
     row = submitted(guard, page, project, THREE)
     window = variation.open_variation_detail(guard, page, project, row.task_no, CREATOR)
+    # The fake's detail shows at once: never as booked fails in 2 s.
+    set_load_timeout(monkeypatch, 2000)
 
     with pytest.raises(AccuracyBreach) as stopped:
         variation.check_variation_detail(window, row.task_no, PO, BODY, THREE)

@@ -1533,14 +1533,30 @@ def test_a_second_request_with_one_po_note_stays_in_the_pool_and_is_listed(
 
 
 def test_attachments_with_no_readable_name_are_not_the_same(env, capsys, tmp_path):
+    # The older request's only: since 18 Dec 2026 a latest request with such
+    # an attachment is never booked (the next test).
+    fake = job_sent_again(env, tmp_path, **SENT_TWICE)
+    fake.notes[NOTE_B2] = variation_note_b(names=("",))
+
+    _, lines = run_cli(capsys, BOOK)
+
+    assert [n["reason"] for n in notes_of(lines)] == [None, "OTHER_REQUEST"]
+    assert solved_copies(lines) == []
+
+
+def test_a_latest_request_with_an_unnamed_attachment_books_nothing(
+    env, capsys, tmp_path
+):
+    # Its file can't be downloaded as its link's: nothing to upload, no
+    # Variation, nothing taken (decisions, 18 Dec 2026).
     fake = job_sent_again(env, tmp_path, **SENT_TWICE)
     for note_id in (NOTE_B, NOTE_B2):
         fake.notes[note_id] = variation_note_b(names=("",))
 
     _, lines = run_cli(capsys, BOOK)
 
-    assert [n["reason"] for n in notes_of(lines)] == [None, "OTHER_REQUEST"]
-    assert solved_copies(lines) == []
+    assert [n["reason"] for n in notes_of(lines)] == ["NO_REQUEST_ATTACHMENT"]
+    assert not writes(fake)
 
 
 @pytest.mark.parametrize(
