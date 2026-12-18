@@ -42,6 +42,7 @@ from po_agent.core.errors import (
 )
 from po_agent.core.models import (
     COMPACTION_TEST,
+    Attachment,
     BodyRule,
     MySysLookup,
     NotePoolFilters,
@@ -1325,6 +1326,46 @@ def download_pdf(guard: ActionGuard, page: Page, window: Locator) -> Pdf | None:
     if downloaded != names[0]:
         raise UnexpectedScreen("download not the linked file")
     return Pdf(file_name=downloaded, data=data)
+
+
+def _named(name: str) -> Callable[[Download], bool]:
+    """A download whose file is named `name`."""
+    return lambda download: download.suggested_filename == name
+
+
+def download_attachments(
+    guard: ActionGuard, page: Page, window: Locator
+) -> tuple[Attachment, ...]:
+    """Agent 3's Note B: every "Download document" link's file, in the
+    window's order, any type, nothing checked on it but that it is its
+    link's (Joey, 18 Dec 2026). The links are counted first: (), with no
+    click, when there is none or one has no file_name (the decision skips
+    NO_REQUEST_ATTACHMENT). Else each link is clicked once inside
+    expect_download for a file named as its link, so a second file one
+    click fires (row 05) is never taken for the next link's; read into
+    memory and deleted at once (D2). None so named within LOAD_TIMEOUT_MS:
+    UnexpectedScreen. A second download is deleted unread by
+    note_downloads. Never the preview window."""
+    names = attachment_names(window)
+    if not all(names):
+        return ()
+    links = _download_links(window)
+    files = []
+    for index, name in enumerate(names):
+        try:
+            with page.expect_download(
+                _named(name), timeout=wait.LOAD_TIMEOUT_MS
+            ) as info:
+                guard.act("download_attachment", window, links.nth(index))
+            download = info.value
+            try:
+                data = Path(download.path()).read_bytes()
+            finally:
+                download.delete()
+        except (PlaywrightError, OSError):
+            raise UnexpectedScreen("attachment did not download") from None
+        files.append(Attachment(name=name, data=data))
+    return tuple(files)
 
 
 @contextmanager

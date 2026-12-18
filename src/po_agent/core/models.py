@@ -36,7 +36,8 @@ class SkipReason(StrEnum):
     """Skip reasons: docs/specs/spec.md section 3 (no Claude reasons since
     decisions, 2 Nov 2026), Summit's three (SPEC.md -> Client 2, Decision
     checks; task 9.9) and Agent 3's (SPEC.md -> Agent 3, Decision checks;
-    tasks 10.4, 10.7, 10.9). The trace's closed outcome set follows."""
+    tasks 10.4, 10.7, 10.9; decisions, 18 Dec 2026). The trace's closed
+    outcome set follows."""
 
     PROJECT_NOT_FOUND = "PROJECT_NOT_FOUND"
     NO_PDF = "NO_PDF"
@@ -62,6 +63,8 @@ class SkipReason(StrEnum):
     NO_VARIATION_BUTTON = "NO_VARIATION_BUTTON"  # Agent 3: no Variation button
     OWNER_UNKNOWN = "OWNER_UNKNOWN"  # Agent 3: Site Classification Owner
     NO_REQUEST_BODY = "NO_REQUEST_BODY"  # Agent 3: Note B's body empty or unreadable
+    # Agent 3: Note B has no file to upload (none, or a link with no name).
+    NO_REQUEST_ATTACHMENT = "NO_REQUEST_ATTACHMENT"
 
 
 class Frozen(BaseModel):
@@ -79,6 +82,26 @@ class NoteSnapshot(Frozen):
     # "Assignee:" as read on opening: the original assignee Summit's peek
     # keeps (task 9.12); "" where the run doesn't keep it (B1's).
     assignee: str = ""
+
+
+class Attachment(Frozen):
+    """A Note's attachment as downloaded: its link's file name and its bytes,
+    in memory only (D2). Agent 3's Note B files, any type, no check on them
+    (decisions, 18 Dec 2026)."""
+
+    name: str = Field(min_length=1)
+    data: bytes = Field(repr=False)
+
+
+class Upload(Frozen):
+    """One file uploaded to a New Variation's Client Documents from memory
+    (D2): its name and type as uploaded, its bytes, and the names MySys may
+    show it as (`filed_as`, what V1's and V2's read-backs accept)."""
+
+    name: str = Field(min_length=1)
+    mime_type: str = Field(min_length=1)
+    data: bytes = Field(repr=False)
+    filed_as: tuple[str, ...] = Field(min_length=1)
 
 
 class OneIframeBody(Frozen):

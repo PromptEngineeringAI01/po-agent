@@ -1165,7 +1165,8 @@ def _peek_job(
     """SPEC.md -> Agent 3, The peek, for a job of two Notes, read-only:
     Note B (`request`) found again and opened, its "Assignee:" (`---`),
     Link to Project and email body (an unreadable body is read as empty:
-    NO_REQUEST_BODY); then Note A (the job's Note) the same, its
+    NO_REQUEST_BODY), its attachments and, unlinked, every file downloaded
+    (decisions, 18 Dec 2026); then Note A (the job's Note) the same, its
     attachments and its one PDF downloaded (its email text is not used);
     then the project, its Tasks read settled on the client's target tasks;
     then the decision. Note B no longer listed, or either Note not `---`:
@@ -1190,8 +1191,10 @@ def _peek_job(
         except UnexpectedScreen:
             body = ""  # unreadable: the decision skips it (Joey, 2 Dec 2026)
     progress.request_body = body
-    progress.request_names = (
-        driver.attachment_names(window) if job.older_requests else ()
+    request_names = driver.attachment_names(window)
+    progress.request_names = request_names if job.older_requests else ()
+    request_files = (
+        () if request_linked else driver.download_attachments(guard, page, window)
     )
     window = driver.find_note_again(guard, page, *login, note.note_id)
     original = progress.original = driver.read_assignee(window)
@@ -1219,7 +1222,7 @@ def _peek_job(
             note_id=request.note_id,
             title=request.title,
             body=body,
-            attachment_names=(),
+            attachment_names=request_names,
             project_linked=request_linked,
             assignee=driver.UNASSIGNED,
         ),
@@ -1233,6 +1236,7 @@ def _peek_job(
             client.project_rule(),
             variation_targets=client.target_tasks(),
         ),
+        request_files=request_files,
     )
     if isinstance(decision, Skip) and decision.reason is SkipReason.UNEXPECTED_SCREEN:
         raise UnexpectedScreen(

@@ -13,15 +13,17 @@ pln and its Tasks read settled on the target tasks -> the target task as the
 peek read it, whole (number, name, status, Task Creator, Owner, Variation
 button, its sub-rows), the only live task of its name, else WriteNotStarted
 -> its Variation -> New Variation: the Creator default must be the task's
-Task Creator (else CREATOR_UNKNOWN); PO Number = the full PO, the PDF to
-Client Documents from memory, Note = Note B's body; everything else
+Task Creator (else CREATOR_UNKNOWN); PO Number = the full PO, the PDF and
+then each of Note B's files to Client Documents from memory, each its own
+upload (decisions, 18 Dec 2026), Note = Note B's body; everything else
 untouched -> every field read back.
 V2: `before_variation(V2)` -> Submit, once -> the form closed, the project
 reopened from a fresh page as in V1 (V.4, 3 Dec 2026) -> exactly one new
 Variation sub-row under the task (none at the peek), Lodged By the agent, Task Creator
 the task's -> its detail, opened from its own details row: PO Number, Note B's
-body (whitespace collapsed) and the PDF once in Client Documents. A value
-not as booked, or no new sub-row or two, is AccuracyBreach.
+body (whitespace collapsed) and each uploaded file once in Client
+Documents, nothing else there. A value not as booked, or no new sub-row or
+two, is AccuracyBreach.
 V3: `before_variation(V3)` -> the new Variation's Active Stage owner read
 and checked against the target's `stage_owner`, the owner the MySys admin
 should have set (Joey, 14 Dec 2026); nothing is pressed. Not that owner
@@ -65,7 +67,7 @@ from po_agent.core.errors import (
     WriteNotStarted,
     cause,
 )
-from po_agent.core.models import Proceed, ProjectRule, TaskWithVariations
+from po_agent.core.models import Proceed, ProjectRule, TaskWithVariations, Upload
 from po_agent.core.models import VariationSubRow as SubRow
 from po_agent.core.runlog import RunLog
 from po_agent.mysys import booking, driver, wait
@@ -200,19 +202,14 @@ def variation(
                 "Creator is not the task's Task Creator", reason="CREATOR_UNKNOWN"
             )
         fill_variation_form(
-            guard,
-            form,
-            proceed.po_number,
-            proceed.request_body,
-            proceed.pdf_file_name,
-            proceed.pdf_bytes,
+            guard, form, proceed.po_number, proceed.request_body, proceed.uploads
         )
         check_variation_form(
             form,
             creator=creator,
             po_number=proceed.po_number,
             body=proceed.request_body,
-            filed_as=proceed.document_names,
+            uploads=proceed.uploads,
         )
         _flush(log, note_id, step)
         step = "V2"
@@ -235,7 +232,7 @@ def variation(
             row.task_no,
             proceed.po_number,
             proceed.request_body,
-            proceed.document_names,
+            proceed.uploads,
         )
         _flush(log, note_id, step)
         step = "V3"
@@ -316,23 +313,29 @@ def fill_variation_form(
     form: Locator,
     po_number: str,
     body: str,
-    file_name: str,
-    data: bytes,
+    uploads: Sequence[Upload],
 ) -> None:
-    """PO Number, the PDF to Client Documents from memory (never PO
-    Documents), Note; nothing else is set. No PO Number (the test site's
-    form) -> WriteNotStarted before any field is set."""
+    """PO Number, each of `uploads` in order to Client Documents from memory
+    (never PO Documents), each its own upload (the PDF, then Note B's
+    files: decisions, 18 Dec 2026), Note; nothing else is set. No file to
+    upload, or no PO Number (the test site's form) -> WriteNotStarted
+    before any field is set."""
+    if not uploads:
+        raise WriteNotStarted("nothing to upload", field="documents")
     po_box = _field(form, "PO Number", "input")
     if po_box.count() != 1:
         raise WriteNotStarted("PO Number not found once", field="po_number")
     guard.act("set_variation_po_number", form, po_box, po_number)
-    upload = _field(form, "Client Documents", 'input[type="file"]')
-    payload: FilePayload = {
-        "name": file_name,
-        "mimeType": "application/pdf",
-        "buffer": data,
-    }
-    guard.act("upload_variation_client_document", form, upload, payload)
+    for upload in uploads:
+        payload: FilePayload = {
+            "name": upload.name,
+            "mimeType": upload.mime_type,
+            "buffer": upload.data,
+        }
+        # Found again each time: Fine Uploader may swap its input after a
+        # file is chosen.
+        target = _field(form, "Client Documents", 'input[type="file"]')
+        guard.act("upload_variation_client_document", form, target, payload)
     guard.act("set_variation_note", form, _field(form, "Note", "textarea"), body)
 
 
@@ -342,16 +345,31 @@ def check_variation_form(
     creator: str,
     po_number: str,
     body: str,
-    filed_as: Sequence[str],
+    uploads: Sequence[Upload],
 ) -> None:
     """Every field read back before Submit; a mismatch -> WriteNotStarted
-    with its field. The PDF shows as exactly one of `filed_as` (the - / _
-    rule), once in the whole form, in Client Documents' only row."""
+    with its field. Client Documents: once every upload shows there as one
+    of its `filed_as` names (within LOAD_TIMEOUT_MS), one row per upload,
+    each upload's file once, and none of them anywhere else in the form
+    (PO Documents)."""
     documents = driver.label_block(form, "Client Documents", 'input[type="file"]')
-    if not _shows(_any_text(documents, filed_as), wait.LOAD_TIMEOUT_MS):
+    expected = [upload.filed_as for upload in uploads]
+    names = tuple(dict.fromkeys(name for filed in expected for name in filed))
+
+    def shown() -> tuple[str, ...]:
+        """Each element in Client Documents reading exactly a name filed."""
+        return tuple(
+            name
+            for name in names
+            for _ in range(documents.get_by_text(name, exact=True).count())
+        )
+
+    if not wait.until(wait.within(form.page), lambda: files_shown(shown(), expected)):
         raise WriteNotStarted("New Variation not as expected", field="documents")
     try:
-        copies = sum(form.get_by_text(name, exact=True).count() for name in filed_as)
+        files = shown()
+        copies = sum(form.get_by_text(name, exact=True).count() for name in names)
+        rows = documents.locator("tr").count()
         checks = {
             "creator": booking._chosen(_field(form, "Creator", "select")) == creator,
             "task_name": form.get_by_role(
@@ -364,7 +382,8 @@ def check_variation_form(
             "po_contact": booking._chosen(_field(form, "PO Contact", "select"))
             == NOT_CHOSEN,
             "ticked": form.get_by_role("checkbox", checked=True).count() == 0,
-            "documents": documents.locator("tr").count() == 1 and copies == 1,
+            "documents": rows == copies == len(files) == len(uploads)
+            and files_shown(files, expected),
             "note": _field(form, "Note", "textarea").input_value() == body,
         }
     except PlaywrightError:
@@ -374,11 +393,31 @@ def check_variation_form(
             raise WriteNotStarted("New Variation not as expected", field=name)
 
 
-def _any_text(scope: Locator, texts: Sequence[str]) -> Locator:
-    shown = scope.get_by_text(texts[0], exact=True)
-    for text in texts[1:]:
-        shown = shown.or_(scope.get_by_text(text, exact=True))
-    return shown
+def files_shown(
+    shown: Sequence[str], expected: Sequence[Sequence[str]], *, prefix: bool = False
+) -> bool:
+    """Each expected file (the names it may be filed as) has its own shown
+    file text, one of those names (`prefix`: starting with one; a detail's
+    text can say more), no text for two files. Shown texts left over are
+    the caller's to count. A matching by augmenting paths, so the order of
+    files that share a name doesn't matter."""
+
+    def fits(text: str, names: Sequence[str]) -> bool:
+        return text.startswith(tuple(names)) if prefix else text in names
+
+    holder: dict[int, int] = {}  # shown text -> the expected file it is
+
+    def place(file: int, tried: set[int]) -> bool:
+        for index, text in enumerate(shown):
+            if index in tried or not fits(text, expected[file]):
+                continue
+            tried.add(index)
+            if index not in holder or place(holder[index], tried):
+                holder[index] = file
+                return True
+        return False
+
+    return all(place(file, set()) for file in range(len(expected)))
 
 
 # V2: Submit, the new sub-row and its detail (rows 35, 37)
@@ -518,13 +557,14 @@ def check_variation_detail(
     variation_no: str,
     po_number: str,
     body: str,
-    filed_as: Sequence[str],
+    uploads: Sequence[Upload],
 ) -> None:
-    """PO Number and Notes in the Variation's section, and the PDF once in
-    the window's own Client Documents block as W2's fallback reads a task's
-    (`booking.documents_block`, `booking.one_document`: heading "Client
-    Documents (1)", one file in its table, its text starting with one of
-    `filed_as`; issues 296 and 298), read until two reads in a row are
+    """PO Number and Notes in the Variation's section, and each of `uploads`
+    once in the window's own Client Documents block as W2's fallback reads
+    a task's (`booking.documents_block`: heading "Client Documents (<n>)",
+    n the uploads, one file per upload in its table, each text starting
+    with one of its upload's `filed_as`, nothing else; issues 296 and 298;
+    decisions, 18 Dec 2026), read until two reads in a row are
     equal and all as booked, within LOAD_TIMEOUT_MS: the window can show
     before its values (issue 256's pattern, Summit W2, 3 Dec 2026). Never
     as booked -> AccuracyBreach naming the last read's first wrong field;
@@ -538,7 +578,10 @@ def check_variation_detail(
         ),
         booking._bold(page, "PO Number:"),
     )
-    documents = booking.documents_block(page, window, CLIENT_DOCUMENTS)
+    documents = booking.documents_block(
+        page, window, CLIENT_DOCUMENTS, count=len(uploads)
+    )
+    expected = [upload.filed_as for upload in uploads]
     notes = " ".join(body.split())
     last: list[tuple[str, str, booking.DocumentsRead]] = []
 
@@ -555,11 +598,13 @@ def check_variation_detail(
         return last[0]
 
     def as_booked(value: tuple[str, str, booking.DocumentsRead]) -> tuple[bool, ...]:
-        got_po, got_notes, got_documents = value
+        got_po, got_notes, (headings, counted, files) = value
         return (
             got_po == po_number,
             got_notes == notes,
-            booking.one_document(got_documents, filed_as),
+            headings == counted == 1
+            and len(files) == len(expected)
+            and files_shown(files, expected, prefix=True),
         )
 
     if wait.settled(wait.within(page), read, lambda value: all(as_booked(value))):
