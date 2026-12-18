@@ -39,6 +39,7 @@ from po_agent.core.models import (
     NotePoolRow,
     NoteSnapshot,
     Proceed,
+    ProjectLookup,
     ProjectRule,
     Skip,
     TaskWithVariations,
@@ -143,7 +144,7 @@ class Client(Protocol):
         snapshot: NoteSnapshot,
         note: EligibleNote,
         pdf: bytes | None,
-        lookup: Callable[[], MySysLookup],
+        lookup: ProjectLookup,
     ) -> Skip | Proceed:
         """Every check on what the Note window showed, the PDF's bytes (None
         when none was downloaded) and the project `lookup` (called at most

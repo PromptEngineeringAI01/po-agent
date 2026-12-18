@@ -79,6 +79,46 @@ After `tasks/plan.md` is approved (the freeze point), add a dated entry here for
 - **Real-PO seam (laptop only):** 2 of Joey's 4 sample POs expected `COMPANY_MISMATCH`, each with the note that the office booked it by hand and that booking it is Joey's call. Both now expect case b on the project's Residential Analysis task, and all 4 book: `false PROCEED: 0`.
 - **Carried in:** `SPEC.md` -> Agent 3 (Decision checks: Company known; As built), Client 2 (Address row).
 
+## 17 Dec 2026 - Agent 2's Base Cut Inspection goes On Hold (Joey: "for agent 2, the base cut inspection should put in on hold exactly the same as compaction test. so not report analysis"; then "yes to all" to the rules below; changes what Agent 2 writes and prints; takes one guard action away)
+
+Same PR as the entry below, before it ever ran. This entry wins where the two differ: "not held", "Owner" and everything about the owner pool below are history.
+
+- **What:** a new Base Cut Inspection is put On Hold by the compaction's own steps: its row's Hold, the note `ON HOLD UNTIL CALL UP`, no checkbox touched, every dialog check, the dialog's Hold, the same read-back.
+- **Order:** one task, whichever it is: W1-W3. Both: the compaction W1-W3, then the Base Cut C1-C3 (W1-W3 again for it, so C3 is now its Hold), then W4 Link and W5 Solve.
+- **Owner:** Agent 2 no longer reads or assigns the Base Cut's owner: MySys shows none on a held task, and whoever un-holds it sees to it. So `base_cut_owner_pool`, the guard action `select_stage_owner_pool` and Agent 2's `OWNER_MISMATCH` go. `tick_base_cut_inspection` stays.
+- **A Base Cut hold that fails** is a failed compaction hold: the Note stays with Agent 2, `ALERT PARTIAL_WRITE` (W3, or C3 after a compaction), exit 1.
+- **Hold re-check:** it covers the Base Cut too, alert only, as for Summit's compaction. Its `held` and `booked` trace events name the task's type (`task_name`), so the re-check finds its row. The cap stays 10 tasks per run, newest first: with two tasks per PO that is the 5 newest such POs of today and the previous working day; the rest are counted in the "cap reached" line.
+- **Existing Base Cuts** made by people are never changed. One for the same PO in any status but Cancelled counts as already made, so a person's Base Cut in Report Analysis stays there, not held.
+- **Accepted by Joey as built** ("yes to all"), no longer to confirm: an item only one reader finds skips the Note; `RE-CERTIFICATION` or `SITE REPORT` without a compaction is left; a form that differs before Submit skips only that Note (Base Cut Notes only, every failed form step) and is tried and alerted again every hour; an existing Base Cut that can't be matched to a PO skips the whole Note.
+- **Must never 2:** its exception for the Assign Stage Owner window at C3 has no use any more and is withdrawn; a dialog is again abandoned only by closing the browser context.
+- **Fact from Joey** (17 Dec 2026, his own look at MySys): the Hold button and window on a Base Cut in Report Analysis are the same as on a compaction. The agent has never held one, so Joey watches the first live one. Accepted first statuses are unchanged: `New Project`, `Report Analysis`.
+- **Tests changed (their own `test:` commit, CLAUDE.md Must never #8):** the Base Cut booking, run and re-check tests expect the hold where they expected none; the owner pool's tests go with it.
+
+## 17 Dec 2026 - Agent 2 books Base Cut Inspections (Joey: "if there is keyword in po pdf: BASE CUT INSPECTION, create a Like the compaction test"; changes what Agent 2 books, writes and prints; adds one guard action; loosens its duplicate check by one case)
+
+- **Why:** today a person makes the Base Cut Inspection task when the site calls up. Joey wants every Note's task made the day the Note arrives. Agent 2 read such a PO and booked only its compaction, or left it `NOT_COMPACTION`.
+- **What (Joey, 17 Dec 2026):** a Summit PO PDF with the item row `BASE CUT INSPECTION` gets a Base Cut Inspection task, made the way the Compaction Test is. A PO with both items gets both tasks; a PO with only a base cut gets that one.
+- **Joey's answers to the questions asked first:**
+  - One of the two tasks is already on the project for this PO: make only the missing one, then Link and Solve, whichever is missing.
+  - On Hold or an owner (MySys shows no owner on a held task, so it can't be both): "i think we should select report analysis instead of on hold. do the same as the old ones". The Base Cut is not held; the compaction still is. (Changed the same day: both are held, entry above.)
+  - Older POs: new Notes only. A Note still waiting unlinked in the Note Pool counts as new; one already Linked or Solved is never looked at again.
+- **Owner (dropped the same day, entry above):** Joey asked for Site Works Allocation Pool. The read-only look on live (17 Dec 2026) showed that MySys sets it by itself: a Base Cut made by a person has no assign row in its Log. So the agent reads it first, and only when it differs assigns it: "if MySys didn't set Site Works Allocation Pool, Agent should assign it". When that fails too it alerts `OWNER_MISMATCH` and goes on.
+- **Order:** "do compaction first then the base cut". It replaces this entry's first draft (the Base Cut first, so a form that differs submits nothing). The price, told to Joey before his yes: if the Base Cut's form fails, the compaction exists already, so the Note stays with Agent 2 and Summit's runs stop until a person deals with it.
+- **Duplicate check, loosened by one case:** a live task with exactly this PO used to skip the Note; now it skips only when no ordered item is missing. Any doubt about a task of either ordered type still skips the whole Note.
+- **After the first Submit** any stop leaves the Note with Agent 2 and alerts, even when the second task's form was not opened yet.
+- **One-off look (Joey, in chat: "可以，這次你來開"):** Claude, signed in as the read-only account, opened Create New Task on live once, ticked only `- Base Cut Inspection`, read the fields and reloaded the page; nothing was submitted. `docs/live-readonly-look.md`'s Never list is unchanged.
+- **Safe side, confirmed by Joey the same day (entry above):**
+  - One reader finding an item the other doesn't skips the whole Note, as for the compaction.
+  - With both items on one PO, an existing Base Cut whose PO Number can't be read or is not surely another PO of the job skips the whole Note, so its compaction isn't booked either. Before this change that compaction was booked.
+  - A PO with a base cut and Agent 3's `RE-CERTIFICATION` or `SITE REPORT`, but no compaction, is left to Agent 3: Agent 2 solving that Note would lose the Variation. A person makes that Base Cut.
+- **Guard (Joey merges):** one new action, `tick_base_cut_inspection` (the checkbox `- Base Cut Inspection`); the second, for the owner pool, went before it ever ran (entry above). The denylist is unchanged.
+- **Approved:** Joey, 17 Dec 2026: "可以，開始寫", after changing the owner and the order.
+- **Added rule: a form that differs skips only its Note** (Joey to the advisor session, 17 Dec 2026, asked whether he agrees to these rules plus "表單不符就只跳過那張 Note": "同意，加上這條"; relayed by that session). When a Note that makes a Base Cut meets a Create New Task form that is not as expected, and nothing was submitted for it yet (W1), the form is abandoned, the Note goes back as any stop before Submit, one `ALERT UNEXPECTED_SCREEN` step W1 goes out, its NOTE line reads `skipped` / `FORM_NOT_AS_EXPECTED`, and the run goes on with the next Note, exit 0. After any Submit for that Note the rule above stands, so a form that differs at C1 is still `PARTIAL_WRITE` and stops the run.
+  - **This loosens one stop:** until now any failed write before Submit stopped the run (exit 1). What replaces it: an alert per skipped Note, and no write for it.
+  - **Still a stop:** a guard refusal, the kill switch, a project or its tasks changed since the peek, a Note that could not be given back, and every other screen error. So that a missing or renamed field is a form that differs and not a guard refusal, the form's controls are looked for before the guard is asked.
+  - **Scope (confirmed by Joey the same day, entry above):** only Notes that make a Base Cut. A compaction-only Summit PO and B1 keep stopping the run at W1 (decisions, 26 Nov 2026, Summit booking). On those Notes it covers every failed form step before Submit, not only a changed form: also a Creator that isn't in the list, and a slow page or a failed click.
+  - **Known cost:** there is no memory between runs, so the same Note is tried, returned and alerted again every hour until the form or the code is fixed or a person books it; each try takes a minute or two of the run's 12.
+
 ## 17 Dec 2026 - B1 books a different lot or street number (Joey: "book the compaction test even the lot number is different. add rule: as long as the street name and suburb is the same, also the Client Internal No is the same, we can book it"; changes what B1 books and prints; loosens B1's address check)
 
 - **Why:** one live B1 Note was skipped `ADDRESS_MISMATCH` and given back to the pool every hour: its PO and the MySys project have the same internal number, street and suburb, but different lot numbers.

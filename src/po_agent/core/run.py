@@ -96,17 +96,20 @@ from po_agent.core.errors import (
     MorePages,
     PartialWrite,
     PoAgentError,
+    TaskFormDiffers,
     UnexpectedScreen,
     WriteNotStarted,
     cause,
     identifier,
 )
 from po_agent.core.models import (
+    COMPACTION_TEST,
     NotePoolFilters,
     NoteSnapshot,
     Proceed,
     Skip,
     SkipReason,
+    TaskName,
 )
 from po_agent.core.runlog import RunLog
 from po_agent.core.secrets import SecretName, mysys_names
@@ -124,15 +127,17 @@ TWO_JOBS_LISTED = "TWO_JOBS_LISTED"
 # Agent 3: an older Note with the booked one's title or PO, but not its content.
 OTHER_REQUEST = "OTHER_REQUEST"
 OTHER_PDF = "OTHER_PDF"
+# Agent 2, a Note that makes a Base Cut (Joey, 17 Dec 2026).
+FORM_NOT_AS_EXPECTED = "FORM_NOT_AS_EXPECTED"
 # The booker's steps from the Submit click on (4.2): with one of these types,
 # the task may exist in MySys. W2's before_write errors (KillSwitch, a config
 # error) also say W2 but are other types and come before the click.
-SUBMITTED_STEPS = ("W2", "W3", "W4", "W5")
+SUBMITTED_STEPS = ("W2", "W3", "C1", "C2", "C3", "W4", "W5")
 SUBMITTED_TYPES = (PartialWrite, AccuracyBreach, GuardRefusal)
 # Past W2's click every booker error is one of SUBMITTED_TYPES (Ctrl+C
 # included); any other error that names one of these steps is still a
 # partial write.
-AFTER_W2 = ("W3", "W4", "W5")
+AFTER_W2 = ("W3", "C1", "C2", "C3", "W4", "W5")
 # The hold re-check: tasks read per run, newest first (about 15-20 s each).
 HOLD_RECHECK_CAP = 10
 HOLD_LOST_DETAIL = {
@@ -525,6 +530,17 @@ def _note_loop(
                     progress.held = {}
                     line = _untouched(client, note)
                     page = browser.fresh()
+                except TaskFormDiffers as differs:
+                    # Nothing submitted: the Note goes back and the run goes
+                    # on (Joey, 17 Dec 2026). Not returned: a stop like any
+                    # other, whose return is tried once more below.
+                    page = browser.fresh()
+                    if _return_held(
+                        guard, page, agent, client, login, log, progress.held, profile
+                    ):
+                        raise
+                    progress.held = {}
+                    line = _form_skipped(client, note, differs, log)
                 output.note(line)
                 progress.note_id = None  # done: a later error isn't this Note's
                 if line.outcome == "skipped":
@@ -952,12 +968,14 @@ def _book_note(
     config_dir: Path,
     profile: ClientProfile | None,
 ) -> output.Note:
-    """W1-W5 for a Note the agent holds, then the trace's booked event and
-    the NOTE line "booked". From the Submit click on, the booker's own
-    error is kept (`progress.submitted`): the Note is never returned."""
+    """W1-W5 (C1-C3 too for a second task) for a Note the agent holds, then
+    the trace's booked event per task and the NOTE line "booked", its task_id
+    every task made. From the Submit click on, the booker's own error is kept
+    (`progress.submitted`): the Note is never returned."""
     note_id = note.note_id
+    held: list[tuple[str, TaskName]] = []
 
-    def record(write: Callable[..., None], task_no: str) -> None:
+    def record(write: Callable[..., None], task_no: str, task_name: TaskName) -> None:
         """The trace's held or booked event, for the next runs' hold
         re-check. One that can't be written never stops the booking."""
         try:
@@ -968,12 +986,17 @@ def _book_note(
                 internal_no=note.internal_no,
                 site=config.site,
                 client=client_name(profile),
+                task_name=task_name,
             )
         except OSError:
             pass
 
+    def on_held(task_no: str, task_name: TaskName) -> None:
+        held.append((task_no, task_name))
+        record(log.held, task_no, task_name)
+
     try:
-        task_no = _book(
+        task_nos = _book(
             guard,
             page,
             config,
@@ -984,14 +1007,15 @@ def _book_note(
             note_id=note_id,
             log=log,
             profile=profile,
-            on_held=lambda held: record(log.held, held),
+            on_held=on_held,
         )
     except BaseException as error:
         if _submitted(error):
             progress.submitted = error
         raise
     progress.held = {}  # booked: linked and Solved, never returned
-    record(log.booked, task_no)  # flushes W5's guard actions first
+    for task in held:
+        record(log.booked, *task)  # flushes W5's guard actions first
     if proceed.address_differs:
         output.address_differs(
             output.AddressDiffers(note_id=note_id, fields=list(proceed.address_differs))
@@ -1001,7 +1025,7 @@ def _book_note(
         outcome="booked",
         po_number=client.po_number(note),
         pln=proceed.pln,
-        task_id=task_no,
+        task_id=task_nos,
     )
 
 
@@ -1017,11 +1041,12 @@ def _book(
     note_id: str,
     log: RunLog | None = None,
     profile: ClientProfile | None = None,
-    on_held: Callable[[str], None] | None = None,
+    on_held: Callable[[str, TaskName], None] | None = None,
 ) -> str:
     """W1-W5 for this browser context: the assignee check holds its page.
     `note_id` is the Note the run holds: a decision for another Note is
-    WriteNotStarted before W1."""
+    WriteNotStarted before W1. Returns the new task's number, or two joined
+    by "/"."""
     agent = account(config, profile).agent
     check = controls.assignee_check(guard, page, login, agent, log)
     gate = controls.Controls(
@@ -1081,8 +1106,13 @@ def _decide(
         snapshot,
         note,
         pdf.data if pdf else None,
-        lambda: driver.project_lookup(
-            guard, page, *login, note.internal_no, client.project_rule()
+        lambda task_names=(COMPACTION_TEST,): driver.project_lookup(
+            guard,
+            page,
+            *login,
+            note.internal_no,
+            client.project_rule(),
+            task_names=task_names,
         ),
     )
 
@@ -1105,29 +1135,71 @@ def _return_after_stop(
     left with them. The Notes still with the agent afterwards, in `held`'s
     order (all of them when the browser fails to open or close); never
     raises."""
-    kept = list(held)
     try:
         with driver.open_browser(
             headed=options.headed, slow_mo=options.slow_mo
         ) as page:
-            for note_id, original in held.items():
-                try:
-                    target = client.return_target(original)
-                    window = driver.find_note_again(guard, page, *login, note_id)
-                    if driver.read_assignee(window) != agent:
-                        pass  # a person has it now: left with them
-                    elif profile is None:  # B1: its pool, as before two clients
-                        driver.return_note(guard, window, agent, target, log, note_id)
-                    else:
-                        driver.return_to_assignee(
-                            guard, window, agent, target, log, note_id
-                        )
-                except Exception:  # noqa: BLE001 - this Note is "not returned"
-                    continue
-                kept.remove(note_id)
+            kept = _return_held(guard, page, agent, client, login, log, held, profile)
     except Exception:  # noqa: BLE001 - never raises: any failure is "not returned"
         return list(held)
     return kept
+
+
+def _return_held(
+    guard: ActionGuard,
+    page: Page,
+    agent: str,
+    client: Client,
+    login: tuple[str, str, str],
+    log: RunLog,
+    held: dict[str, str],
+    profile: ClientProfile | None,
+) -> list[str]:
+    """`_return_after_stop`'s returns in the fresh page `page`: the Notes
+    still with the agent afterwards."""
+    kept = list(held)
+    for note_id, original in held.items():
+        try:
+            target = client.return_target(original)
+            window = driver.find_note_again(guard, page, *login, note_id)
+            if driver.read_assignee(window) != agent:
+                pass  # a person has it now: left with them
+            elif profile is None:  # B1: its pool, as before two clients
+                driver.return_note(guard, window, agent, target, log, note_id)
+            else:
+                driver.return_to_assignee(guard, window, agent, target, log, note_id)
+        except Exception:  # noqa: BLE001 - this Note is "not returned"
+            continue
+        kept.remove(note_id)
+    return kept
+
+
+def _form_skipped(
+    client: Client, note: EligibleNote, differs: TaskFormDiffers, log: RunLog
+) -> output.Note:
+    """The ALERT and the NOTE line of a Note skipped because its task form
+    differed before Submit, once it is back with its original assignee."""
+    try:
+        log.event(
+            "error",
+            note_id=note.note_id,
+            step=differs.step,
+            ok=False,
+            type=type(differs).__name__,
+            reason=differs.reason,
+        )
+    except OSError:
+        pass  # the ALERT still goes out
+    output.alert(
+        differs.alert_kind,
+        output.Alert(note_id=note.note_id, step=differs.step, detail=str(differs)),
+    )
+    return output.Note(
+        note_id=note.note_id,
+        outcome="skipped",
+        reason=FORM_NOT_AS_EXPECTED,
+        po_number=client.po_number(note),
+    )
 
 
 def _check_jobs(jobs: Sequence[Job], path: WritePath) -> None:

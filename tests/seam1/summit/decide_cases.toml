@@ -975,3 +975,193 @@ project_creator = "Fake Project Creator"
 expect_pln = "pln_20001"
 expect_po = "123456/020/01"
 expect_creator = "Compactions"
+
+# --- BASE CUT INSPECTION (Joey, 17 Dec 2026; SPEC.md -> Client 2, Base Cut
+# Inspection): each ordered item is booked, already made, or not sure.
+# expect_new_tasks: the tasks to make, in order (left out: the compaction
+# alone); expect_base_cut_task_nos / _other_po_nos: as expect_task_nos /
+# expect_other_po_nos, for the Base Cut Inspection tasks.
+
+[[case]]
+id = "both-items"
+pdf_replace = [["Fake note line one", "BASE CUT INSPECTION"]]
+expect_pln = "pln_20001"
+expect_po = "123456/020/01"
+expect_creator = "Compactions"
+expect_new_tasks = ["Compaction Test", "Base Cut Inspection"]
+
+[[case]]
+id = "base-cut-only"
+pdf_replace = [["COMPACTION TEST", "BASE CUT INSPECTION"]]
+expect_pln = "pln_20001"
+expect_po = "123456/020/01"
+expect_creator = "Compactions"
+expect_new_tasks = ["Base Cut Inspection"]
+
+[[case]]
+id = "both-items-compaction-already-made"
+pdf_replace = [["Fake note line one", "BASE CUT INSPECTION"]]
+project_tasks = [
+  { task_no = "tsk_300002", name = "Compaction Test", status = "On-hold ON HOLD UNTIL CALL UP", task_creator = "Compactions" },
+]
+task_pos = [{ task_no = "tsk_300002", po_number = "123456/020/01" }]
+expect_pln = "pln_20001"
+expect_po = "123456/020/01"
+expect_creator = "Compactions"
+expect_new_tasks = ["Base Cut Inspection"]
+expect_task_nos = ["tsk_300002"]
+
+[[case]]
+id = "both-items-base-cut-already-made"
+pdf_replace = [["Fake note line one", "BASE CUT INSPECTION"]]
+project_tasks = [
+  { task_no = "tsk_300005", name = "Base Cut Inspection", status = "Report Analysis", task_creator = "Compactions" },
+]
+task_pos = [{ task_no = "tsk_300005", po_number = "123456/020/01" }]
+expect_pln = "pln_20001"
+expect_po = "123456/020/01"
+expect_creator = "Compactions"
+expect_new_tasks = ["Compaction Test"]
+
+[[case]]
+id = "both-items-base-cut-already-made-po-written-short"
+pdf_replace = [["Fake note line one", "BASE CUT INSPECTION"]]
+project_tasks = [
+  { task_no = "tsk_300005", name = "Base Cut Inspection", status = "Report Analysis", task_creator = "Compactions" },
+]
+task_pos = [{ task_no = "tsk_300005", po_number = "123456/20/1" }]
+expect_pln = "pln_20001"
+expect_po = "123456/020/01"
+expect_creator = "Compactions"
+expect_new_tasks = ["Compaction Test"]
+
+[[case]]
+id = "both-items-both-already-made"
+pdf_replace = [["Fake note line one", "BASE CUT INSPECTION"]]
+project_tasks = [
+  { task_no = "tsk_300002", name = "Compaction Test", status = "On-hold ON HOLD UNTIL CALL UP", task_creator = "Compactions" },
+  { task_no = "tsk_300005", name = "Base Cut Inspection", status = "Report Analysis", task_creator = "Compactions" },
+]
+task_pos = [{ task_no = "tsk_300002", po_number = "123456/020/01" }, { task_no = "tsk_300005", po_number = "123456/020/01" }]
+expect_skip = "DUPLICATE_TASK"
+
+[[case]]
+id = "base-cut-only-already-made"
+pdf_replace = [["COMPACTION TEST", "BASE CUT INSPECTION"]]
+project_tasks = [
+  { task_no = "tsk_300005", name = "Base Cut Inspection", status = "Report Analysis", task_creator = "Compactions" },
+]
+task_pos = [{ task_no = "tsk_300005", po_number = "123456/020/01" }]
+expect_skip = "DUPLICATE_TASK"
+
+[[case]]
+id = "base-cut-of-another-po"
+pdf_replace = [["Fake note line one", "BASE CUT INSPECTION"]]
+project_tasks = [
+  { task_no = "tsk_300005", name = "Base Cut Inspection", status = "Report Analysis", task_creator = "Compactions" },
+]
+task_pos = [{ task_no = "tsk_300005", po_number = "123456/020/02" }]
+expect_pln = "pln_20001"
+expect_po = "123456/020/01"
+expect_creator = "Compactions"
+expect_new_tasks = ["Compaction Test", "Base Cut Inspection"]
+expect_base_cut_task_nos = ["tsk_300005"]
+expect_base_cut_other_po_nos = ["tsk_300005"]
+
+[[case]]
+id = "base-cut-made-beside-another-pos"
+pdf_replace = [["Fake note line one", "BASE CUT INSPECTION"]]
+project_tasks = [
+  { task_no = "tsk_300005", name = "Base Cut Inspection", status = "Report Analysis", task_creator = "Compactions" },
+  { task_no = "tsk_300006", name = "Base Cut Inspection", status = "Report Analysis", task_creator = "Compactions" },
+]
+task_pos = [{ task_no = "tsk_300005", po_number = "123456/020/02" }, { task_no = "tsk_300006", po_number = "123456/020/01" }]
+expect_pln = "pln_20001"
+expect_po = "123456/020/01"
+expect_creator = "Compactions"
+expect_new_tasks = ["Compaction Test"]
+
+[[case]]
+id = "base-cut-cancelled"
+pdf_replace = [["Fake note line one", "BASE CUT INSPECTION"]]
+project_tasks = [
+  { task_no = "tsk_300005", name = "Base Cut Inspection", status = "Cancelled", task_creator = "Compactions" },
+]
+expect_pln = "pln_20001"
+expect_po = "123456/020/01"
+expect_creator = "Compactions"
+expect_new_tasks = ["Compaction Test", "Base Cut Inspection"]
+expect_base_cut_task_nos = ["tsk_300005"]
+
+[[case]]
+id = "both-items-base-cut-not-read"
+pdf_replace = [["Fake note line one", "BASE CUT INSPECTION"]]
+project_tasks = [
+  { task_no = "tsk_300005", name = "Base Cut Inspection", status = "Report Analysis", task_creator = "Compactions" },
+]
+expect_skip = "DUPLICATE_TASK"
+
+[[case]]
+id = "both-items-base-cut-made-but-another-not-read"
+pdf_replace = [["Fake note line one", "BASE CUT INSPECTION"]]
+project_tasks = [
+  { task_no = "tsk_300005", name = "Base Cut Inspection", status = "Report Analysis", task_creator = "Compactions" },
+  { task_no = "tsk_300006", name = "Base Cut Inspection", status = "Report Analysis", task_creator = "Compactions" },
+]
+task_pos = [{ task_no = "tsk_300005", po_number = "123456/020/01" }]
+expect_skip = "DUPLICATE_TASK"
+
+[[case]]
+id = "both-items-base-cut-without-po"
+pdf_replace = [["Fake note line one", "BASE CUT INSPECTION"]]
+project_tasks = [
+  { task_no = "tsk_300005", name = "Base Cut Inspection", status = "Report Analysis", task_creator = "Compactions" },
+]
+task_pos = [{ task_no = "tsk_300005", po_number = "---" }]
+expect_skip = "DUPLICATE_TASK"
+
+[[case]]
+id = "both-items-base-cut-of-another-job"
+pdf_replace = [["Fake note line one", "BASE CUT INSPECTION"]]
+project_tasks = [
+  { task_no = "tsk_300005", name = "Base Cut Inspection", status = "Report Analysis", task_creator = "Compactions" },
+]
+task_pos = [{ task_no = "tsk_300005", po_number = "123465/020/02" }]
+expect_skip = "DUPLICATE_TASK"
+
+[[case]]
+id = "both-items-compaction-not-read"
+pdf_replace = [["Fake note line one", "BASE CUT INSPECTION"]]
+project_tasks = [
+  { task_no = "tsk_300002", name = "Compaction Test", status = "On-hold ON HOLD UNTIL CALL UP", task_creator = "Compactions" },
+  { task_no = "tsk_300005", name = "Base Cut Inspection", status = "Report Analysis", task_creator = "Compactions" },
+]
+task_pos = [{ task_no = "tsk_300005", po_number = "123456/020/01" }]
+expect_skip = "DUPLICATE_TASK"
+
+[[case]]
+id = "base-cut-only-ignores-an-unread-compaction"
+pdf_replace = [["COMPACTION TEST", "BASE CUT INSPECTION"]]
+project_tasks = [
+  { task_no = "tsk_300002", name = "Compaction Test", status = "On-hold ON HOLD UNTIL CALL UP", task_creator = "Compactions" },
+]
+expect_pln = "pln_20001"
+expect_po = "123456/020/01"
+expect_creator = "Compactions"
+expect_new_tasks = ["Base Cut Inspection"]
+expect_task_nos = ["tsk_300002"]
+
+[[case]]
+id = "compaction-only-ignores-an-unread-base-cut"
+project_tasks = [
+  { task_no = "tsk_300005", name = "Base Cut Inspection", status = "Report Analysis", task_creator = "Compactions" },
+]
+expect_pln = "pln_20001"
+expect_po = "123456/020/01"
+expect_creator = "Compactions"
+expect_new_tasks = ["Compaction Test"]
+
+[[case]]
+id = "base-cut-left-to-agent-3"
+pdf_replace = [["COMPACTION TEST", "BASE CUT INSPECTION"], ["Fake note line one", "RE-CERTIFICATION SINGLE STOREY"]]
+expect_skip = "NOT_COMPACTION"

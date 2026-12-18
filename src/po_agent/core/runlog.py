@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import Literal
 
 from po_agent.core.errors import identifier
+from po_agent.core.models import COMPACTION_TEST, TaskName
 from po_agent.core.trace import BOOKED_STEPS, Trace
 from po_agent.mysys.guard import ActionGuard
 
@@ -95,11 +96,12 @@ class RunLog:
         site: str,
         client: str,
         name: Literal["held", "booked"] = "booked",
+        task_name: TaskName = COMPACTION_TEST,
     ) -> None:
         """A booking that passed W5 ("booked"), or its task read back On Hold
         at W3 ("held", `held()`): the run log's event (with --detailed-log)
         and the trace's, which the next runs' hold re-check of the same site
-        and client reads."""
+        and client reads; only the trace's names the task's type."""
         step = BOOKED_STEPS[name]
         self.flush(note_id=note_id, step=step)
         if self.trace is not None:
@@ -111,6 +113,7 @@ class RunLog:
                 site=site,
                 client=client,
                 name=name,
+                task_name=task_name,
             )
         if self.path is None:
             return
@@ -124,10 +127,10 @@ class RunLog:
         names = {key: identifier(value) for key, value in ids.items()}
         _append(self.path, _line(self.run_id, name, note_id, step, True, names))
 
-    def held(self, **booking: str) -> None:
-        """`booked()`'s values, at W3: the task is On Hold, so it is
+    def held(self, *, task_name: TaskName = COMPACTION_TEST, **booking: str) -> None:
+        """`booked()`'s values, at W3 (or C3): the task is On Hold, so it is
         re-checked even if the Note then stops at W4 or W5."""
-        self.booked(**booking, name="held")
+        self.booked(**booking, name="held", task_name=task_name)
 
     def flush(self, *, note_id: str | None, step: str | None) -> None:
         """Writes the guard actions taken since the last write, name only."""

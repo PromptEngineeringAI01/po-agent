@@ -158,6 +158,7 @@ def test_the_cases_are_decided_and_the_report_holds_no_value(tmp_path) -> None:
         "field company: agree 3, disagree 0",
         "field po number: agree 3, disagree 0",
         "field compaction: agree 3, disagree 0",
+        "field base cut: agree 3, disagree 0",
         "case summit-1: PROCEED (expected PROCEED)",
         "case summit-2: SKIP DUPLICATE_TASK (expected SKIP DUPLICATE_TASK)",
         "case summit-3: SKIP NOT_COMPACTION (expected SKIP NOT_COMPACTION)",

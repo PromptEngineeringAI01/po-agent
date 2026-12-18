@@ -968,10 +968,12 @@ def test_the_booked_project_is_read_for_the_task(monkeypatch):
         "_lookup_and_window",
         lambda *a, **k: (lookup_of("pln_10001"), "project"),
     )
-    monkeypatch.setattr(booking, "read_hold", lambda project, task: f"{project} {task}")
+    monkeypatch.setattr(
+        booking, "read_hold", lambda project, task, name: f"{project} {task} {name}"
+    )
 
     state = driver.recheck_hold(
         None, None, "url", "user", "pw", BOOKED, B1ProjectRule("test")
     )
 
-    assert state == "project tsk_200001"
+    assert state == "project tsk_200001 Compaction Test"
