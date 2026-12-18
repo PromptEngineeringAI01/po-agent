@@ -1343,9 +1343,12 @@ def download_attachments(
     NO_REQUEST_ATTACHMENT). Else each link is clicked once inside
     expect_download for a file named as its link, so a second file one
     click fires (row 05) is never taken for the next link's; read into
-    memory and deleted at once (D2). None so named within LOAD_TIMEOUT_MS:
-    UnexpectedScreen. A second download is deleted unread by
-    note_downloads. Never the preview window."""
+    memory and deleted at once (D2). None so named within LOAD_TIMEOUT_MS
+    (a name the browser saves otherwise), or a file that can't be read: ()
+    too, the job skipped every hour rather than an alert stopping every
+    run (PR review, 18 Dec 2026); a click that fails still stops. A second
+    download is deleted unread by note_downloads. Never the preview
+    window."""
     names = attachment_names(window)
     if not all(names):
         return ()
@@ -1363,7 +1366,7 @@ def download_attachments(
             finally:
                 download.delete()
         except (PlaywrightError, OSError):
-            raise UnexpectedScreen("attachment did not download") from None
+            return ()
         files.append(Attachment(name=name, data=data))
     return tuple(files)
 
