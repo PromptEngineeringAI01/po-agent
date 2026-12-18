@@ -75,6 +75,8 @@ def test_skip_reasons_are_exactly_the_spec_table() -> None:
         "OWNER_UNKNOWN",
         # Agent 3's peek: Note B's body empty or unreadable (task 10.9).
         "NO_REQUEST_BODY",
+        # Agent 3: Note B has no file to upload (decisions, 18 Dec 2026).
+        "NO_REQUEST_ATTACHMENT",
     }
 
 

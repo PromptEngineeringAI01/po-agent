@@ -17,7 +17,10 @@
 #
 # A [[case]] changes only what it mutates:
 # - title, attachments, linked replace Note A's; request_title,
-#   request_linked, request_body, client_ref replace Note B's;
+#   request_linked, request_body, request_attachments, client_ref replace
+#   Note B's (request_attachments: its links' file names as the window
+#   reads them, "" for a link with none; its files are downloaded as the
+#   peek does: each one, or none when a link has no name);
 # - pdf, pdf_replace / plumber_replace / pypdf_replace / empty change the PDF
 #   text as in reader_cases.toml;
 # - search_rows, more_pages, internal_no, tasks replace the lookup's;
@@ -48,6 +51,7 @@ linked = false
 [request]
 title = "AMENDED REPORT - 123456 - Lot 1 Fake Street Fakeville"
 body = "Fake request line\nFake change words\n\nFake Disclaimer"
+attachments = ["fake-123456_PLANS.pdf"]
 linked = false
 client_ref = "123456"
 
@@ -371,6 +375,45 @@ expect_skip = "NO_REQUEST_BODY"
 id = "note-b-body-blank"
 request_body = " \n\t "
 expect_skip = "NO_REQUEST_BODY"
+
+# --- Request attachments: Note B's files, each uploaded, any type, no check on
+# them (Joey, 18 Dec 2026) ---
+
+[[case]]
+# Nothing to upload: safe side, Joey to confirm (decisions, 18 Dec 2026).
+id = "note-b-no-attachment"
+request_attachments = []
+expect_skip = "NO_REQUEST_ATTACHMENT"
+
+[[case]]
+# A link with no file name: nothing downloaded, so nothing to upload.
+id = "note-b-attachment-without-a-name"
+request_attachments = ["fake-123456_PLANS.pdf", ""]
+expect_skip = "NO_REQUEST_ATTACHMENT"
+
+[[case]]
+# A link decides first, and the body before the attachments.
+id = "linked-before-no-attachment"
+request_linked = true
+request_attachments = []
+expect_skip = "NOTE_ALREADY_LINKED"
+
+[[case]]
+id = "empty-body-before-no-attachment"
+request_body = ""
+request_attachments = []
+expect_skip = "NO_REQUEST_BODY"
+
+[[case]]
+# Any number and any type: an image, a second PDF and a Word file are
+# uploaded as the plan is (Joey, 18 Dec 2026: "it might be image and it
+# still need to be uploaded").
+id = "note-b-image-and-two-other-files"
+request_attachments = ["fake PLANS (2).pdf", "image001.png", "fake-notes.docx"]
+expect_case = "b"
+expect_pln = "pln_30001"
+expect_po = "123456/020/03"
+expect_targets = [{ task_no = "tsk_400002", name = "Residential Analysis", stage_owner = "Punit Kerai", owner_step = "check" }]
 
 # --- Attachment: Note A, exactly one .pdf ---
 

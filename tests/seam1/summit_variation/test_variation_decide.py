@@ -4,9 +4,11 @@ variations, Decision checks and skip reasons; tasks/plan.md 10.7).
 `summit_variation.decision.decide()` takes Note A's window as read (the PO),
 Note B's (the AMENDED REPORT request) and its client ref, both readers' text
 of Note A's PDF (B1's `PdfTexts`), the project lookup as a callable (its
-Agent 3 Tasks read, 10.6, included), Summit's company table and Agent 3's
-client file. It applies SPEC's table in order: already linked, attachment,
-the PDF rows (10.4's `check_pdf`), PO number, companies known, then (one lookup)
+Agent 3 Tasks read, 10.6, included), Summit's company table, Agent 3's
+client file and Note B's files as the peek downloaded them. It applies
+SPEC's table in order: already linked, Note B's body, Note B's files (at
+least one; any type, no check on them: Joey, 18 Dec 2026), attachment, the
+PDF rows (10.4's `check_pdf`), PO number, companies known, then (one lookup)
 project, target tasks, Variation button and stage owner. Each target's
 Variation owner comes from its task's Stage Table as the lookup read it
 (Joey, 14 Dec 2026), assigned on Summit Homes Display, checked on the other
@@ -24,6 +26,7 @@ from pydantic import ValidationError
 from po_agent.b1.readers import PdfTexts
 from po_agent.core.config import VariationProfile, load_client
 from po_agent.core.models import (
+    Attachment,
     MySysLookup,
     NoteSnapshot,
     Proceed,
@@ -52,6 +55,7 @@ NOTE_B_ID = "900002"
 BEFORE_LOOKUP = {
     SkipReason.NOTE_ALREADY_LINKED,
     SkipReason.NO_REQUEST_BODY,
+    SkipReason.NO_REQUEST_ATTACHMENT,
     SkipReason.NO_PDF,
     SkipReason.MULTIPLE_PDFS,
     SkipReason.PDF_UNREADABLE,
@@ -111,16 +115,29 @@ def note_a_of(case: dict[str, Any]) -> NoteSnapshot:
     )
 
 
+def request_names_of(case: dict[str, Any]) -> tuple[str, ...]:
+    return tuple(case.get("request_attachments", _RAW["request"]["attachments"]))
+
+
 def note_b_of(case: dict[str, Any]) -> NoteSnapshot:
     base = _RAW["request"]
     return NoteSnapshot(
         note_id=NOTE_B_ID,
         title=case.get("request_title", base["title"]),
         body=case.get("request_body", base["body"]),
-        attachment_names=("fake-request.pdf",),  # ignored, whatever it is
+        attachment_names=request_names_of(case),
         project_linked=case.get("request_linked", base["linked"]),
         assignee="---",
     )
+
+
+def files_of(case: dict[str, Any]) -> tuple[Attachment, ...]:
+    """Note B's files as the peek downloads them: each link's, in order,
+    or none when a link has no file name."""
+    names = request_names_of(case)
+    if not all(names):
+        return ()
+    return tuple(Attachment(name=name, data=f"fake {name}".encode()) for name in names)
 
 
 def tasks_of(case: dict[str, Any]) -> tuple[TaskWithVariations, ...]:
@@ -182,6 +199,7 @@ def run(case: dict[str, Any]) -> tuple[Skip | VariationProceed, FakeLookup]:
         lookup,
         companies=COMPANIES,
         profile=PROFILE,
+        request_files=files_of(case),
     )
     return result, lookup
 
@@ -234,6 +252,47 @@ def test_proceed_carries_both_notes_the_pdf_and_note_b_s_body() -> None:
     assert result.pdf_bytes == PDF_BYTES
     assert result.po_number == "123456/020/03"
     assert result.internal_no == "123456"
+    assert result.request_files == (
+        Attachment(name="fake-123456_PLANS.pdf", data=b"fake fake-123456_PLANS.pdf"),
+    )
+
+
+def test_each_variation_gets_the_pdf_then_every_note_b_file_in_order() -> None:
+    """Joey, 17-18 Dec 2026: "upload the plan to the task in the second
+    email titled Amended"; "The attachments in the email must be uploaded,
+    no need to check". Note A's PDF first, as before, then each of Note
+    B's files as its window lists them, each with the type its name gives
+    and the names MySys may file it as."""
+    case = next(c for c in CASES if c["id"] == "note-b-image-and-two-other-files")
+    result, _ = run(case)
+    assert isinstance(result, VariationProceed)
+    assert result.request_files == files_of(case)
+    uploads = result.uploads
+    assert [upload.name for upload in uploads] == [
+        "fake-123456_020_03.pdf",
+        "fake PLANS (2).pdf",
+        "image001.png",
+        "fake-notes.docx",
+    ]
+    assert [upload.data for upload in uploads] == [
+        PDF_BYTES,
+        b"fake fake PLANS (2).pdf",
+        b"fake image001.png",
+        b"fake fake-notes.docx",
+    ]
+    assert [upload.mime_type for upload in uploads[:3]] == [
+        "application/pdf",
+        "application/pdf",
+        "image/png",
+    ]
+    # The PDF keeps Summit's - / _ rule; Note B's files also every other
+    # character but a letter, digit, "_" or "." as "_" (live, 18 Dec 2026).
+    assert [upload.filed_as for upload in uploads] == [
+        ("fake-123456_020_03.pdf", "fake_123456_020_03.pdf"),
+        ("fake PLANS (2).pdf", "fake_PLANS__2_.pdf"),
+        ("image001.png",),
+        ("fake-notes.docx", "fake_notes.docx"),
+    ]
 
 
 @pytest.mark.parametrize(
@@ -333,6 +392,8 @@ SITE = "Site Classification & Footing Details"
         ("case-b", {"request_note_id": ""}),
         ("case-b", {"pdf_file_name": "fake.docx"}),
         ("case-b", {"request_body": ""}),
+        # Note B's files: at least one, each named (decisions, 18 Dec 2026).
+        ("case-b", {"request_files": ()}),
         # Case b: Residential Analysis alone; case a: Site Classification
         # first, then Residential Analysis.
         ("case-b", {"targets": ()}),

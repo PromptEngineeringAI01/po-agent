@@ -16,17 +16,19 @@ fake but the staff names SPEC lets us commit (Benson Hui, Punit Kerai).
 
 - V1: the task's own Variation opens New Variation; its Creator is read as
   the page preselects it (the booker compares it with the task's Task
-  Creator: tests/test_summit_variation_run.py); PO Number, the PDF to
-  Client Documents from memory and Note are filled; every field is read
-  back before Submit: Creator, Task Name empty, Task Client "Same as
-  Project", PO Number, PO Contact "Choose...", no file in PO Documents,
-  no box ticked (No Charge), the PDF once in Client Documents, Note. Any
-  mismatch is WriteNotStarted with its field; nothing is submitted.
+  Creator: tests/test_summit_variation_run.py); PO Number, the PDF and
+  then each of Note B's files to Client Documents from memory (decisions,
+  18 Dec 2026), and Note are filled; every field is read back before
+  Submit: Creator, Task Name empty, Task Client "Same as Project", PO
+  Number, PO Contact "Choose...", no file in PO Documents, no box ticked
+  (No Charge), each uploaded file once in Client Documents and nothing
+  else there, Note. Any mismatch is WriteNotStarted with its field;
+  nothing is submitted.
 - V2: Submit once; the form closes; exactly one new Variation sub-row under
   the task, Lodged By the agent, Task Creator the task's; none or two is
   AccuracyBreach. Its detail, opened from its own details row, shows the
-  PO Number, Note B's body (whitespace collapsed) and the PDF once; a
-  value not as booked is AccuracyBreach.
+  PO Number, Note B's body (whitespace collapsed) and each uploaded file
+  once, nothing else; a value not as booked is AccuracyBreach.
 - V3 (Joey, 14 Dec 2026): on a Summit Homes Display job the owner is
   assigned: the Active Stage owner, a new stage's default, opens Assign
   Stage Owner; the one option whose text before its last " (" is exactly
@@ -62,7 +64,7 @@ from po_agent.core.errors import (
     UnexpectedScreen,
     WriteNotStarted,
 )
-from po_agent.core.models import TaskWithVariations, VariationSubRow
+from po_agent.core.models import TaskWithVariations, Upload, VariationSubRow
 from po_agent.mysys import booking, driver, variation
 from po_agent.mysys import tasks as task_table
 from po_agent.mysys.guard import STAGE_OWNER_BINDING, ActionGuard
@@ -90,6 +92,22 @@ BODY = "Fake amended report request\n\nDisclaimer:   fake disclaimer text"
 FILE = "FAKE-123456_020_03.pdf"
 FILED = ("FAKE-123456_020_03.pdf", "FAKE_123456_020_03.pdf")  # the - / _ rule
 PDF = b"%PDF-1.4 fake"
+UPLOADS = (Upload(name=FILE, mime_type="application/pdf", data=PDF, filed_as=FILED),)
+# Note B's files (decisions, 18 Dec 2026): any type; MySys files every
+# character but a letter, digit, "_" or "." as "_" (live, 18 Dec 2026).
+PLAN = Upload(
+    name="fake PLANS (2).pdf",
+    mime_type="application/pdf",
+    data=b"%PDF-1.4 fake plans",
+    filed_as=("fake PLANS (2).pdf", "fake_PLANS__2_.pdf"),
+)
+IMAGE = Upload(
+    name="image001.png",
+    mime_type="image/png",
+    data=b"fake png",
+    filed_as=("image001.png",),
+)
+THREE = (*UPLOADS, PLAN, IMAGE)
 OWNER = "Benson Hui"
 STAGE_OPTIONS = [
     "Benson Hui (Team Leader)",
@@ -152,7 +170,10 @@ def fake_project(
     `mangle`: the form changes one field after the agent sets it or opens
     otherwise: po_number, note, documents (a second file), po_documents
     (the file in PO Documents too), no_charge (ticked), task_name (filled),
-    po_contact (someone chosen). A sub-row's Lodged By is `lodged_by`, its
+    po_contact (someone chosen), drop_second (the second file uploaded to
+    Client Documents never shows). A file shows with every character but a
+    letter, digit, "_" or "." as "_", as live files it (row 36; live,
+    18 Dec 2026). A sub-row's Lodged By is `lodged_by`, its
     Task Creator `row_creator`. The detail shows what was submitted unless
     `detail` names another po_number, notes, files (Client Documents) or
     certified (Certified Documents). The dialog's options
@@ -239,8 +260,10 @@ const byId = (id) => document.getElementById(id);
 document.body.dataset.submitted = '0';
 document.body.dataset.stageSubmits = '0';
 function openForm() {{ byId('form').hidden = false; }}
+let clientUploads = 0;
 function addDoc(input, area) {{
-  const name = input.files[0].name.replaceAll('-', '_');  // MySys files - as _ (row 36)
+  const name = input.files[0].name.replace(/[^A-Za-z0-9_.]/g, '_');  // as MySys files it (row 36)
+  if (area === 'client_docs' && ++clientUploads === 2 && FAKE.mangle === 'drop_second') return;
   const rows = [[area, name]];
   if (area === 'client_docs' && FAKE.mangle === 'documents') rows.push([area, 'FAKE_999999_020_01.pdf']);
   if (area === 'client_docs' && FAKE.mangle === 'po_documents') rows.push(['po_docs', name]);
@@ -380,19 +403,29 @@ def project_of(page: Page, **fake: object) -> Locator:
     return booking.project_window(page, PLN)
 
 
-def filled(guard: ActionGuard, page: Page, project: Locator) -> Locator:
+def filled(
+    guard: ActionGuard,
+    page: Page,
+    project: Locator,
+    uploads: tuple[Upload, ...] = UPLOADS,
+) -> Locator:
     """V1 up to Submit: the form opened and filled, every field read back."""
     form = variation.open_variation_form(guard, page, project, TASK)
-    variation.fill_variation_form(guard, form, PO, BODY, FILE, PDF)
+    variation.fill_variation_form(guard, form, PO, BODY, uploads)
     variation.check_variation_form(
-        form, creator=CREATOR, po_number=PO, body=BODY, filed_as=FILED
+        form, creator=CREATOR, po_number=PO, body=BODY, uploads=uploads
     )
     return form
 
 
-def submitted(guard: ActionGuard, page: Page, project: Locator) -> VariationSubRow:
+def submitted(
+    guard: ActionGuard,
+    page: Page,
+    project: Locator,
+    uploads: tuple[Upload, ...] = UPLOADS,
+) -> VariationSubRow:
     """V1, then V2's Submit and the one new sub-row."""
-    form = filled(guard, page, project)
+    form = filled(guard, page, project, uploads)
     variation.submit_variation(guard, form)
     return variation.new_variation(
         form, project, TASK, {OLDER}, agent=AGENT, creator=CREATOR
@@ -409,9 +442,9 @@ def test_v1_opens_the_tasks_variation_fills_three_fields_and_reads_back_every_on
 
     form = variation.open_variation_form(guard, page, project, TASK)
     creator = variation.variation_creator(form)
-    variation.fill_variation_form(guard, form, PO, BODY, FILE, PDF)
+    variation.fill_variation_form(guard, form, PO, BODY, UPLOADS)
     variation.check_variation_form(
-        form, creator=creator, po_number=PO, body=BODY, filed_as=FILED
+        form, creator=creator, po_number=PO, body=BODY, uploads=UPLOADS
     )
 
     # The Creator as live preselects it: the task's Task Creator (row 36).
@@ -421,6 +454,53 @@ def test_v1_opens_the_tasks_variation_fills_three_fields_and_reads_back_every_on
     assert page.locator("#note").input_value() == BODY  # line breaks kept
     assert page.locator("#client_docs a").all_inner_texts() == [FILED[1]]
     assert page.locator("#po_docs a").count() == 0
+    assert body_data(page, "submitted") == "0"
+
+
+def test_v1_uploads_the_pdf_then_each_of_note_b_s_files_and_reads_each_back(
+    page, guard
+):
+    # Joey, 18 Dec 2026: Note B's attachments uploaded with the PO PDF,
+    # whatever their type, each its own upload through the guard.
+    filled(guard, page, project_of(page), THREE)
+
+    assert actions(guard) == [
+        "open_variation_form",
+        "set_variation_po_number",
+        *["upload_variation_client_document"] * 3,
+        "set_variation_note",
+    ]
+    assert page.locator("#client_docs a").all_inner_texts() == [
+        FILED[1],
+        "fake_PLANS__2_.pdf",
+        "image001.png",
+    ]
+    assert body_data(page, "submitted") == "0"
+
+
+@pytest.mark.parametrize(
+    ("fake", "uploads"),
+    [
+        ({"mangle": "drop_second"}, THREE),  # Note B's plan never shows
+        ({"mangle": "documents"}, THREE),  # a file nobody uploaded
+        ({"mangle": "po_documents"}, THREE),  # the PDF in PO Documents too
+        ({}, (*UPLOADS, PLAN, PLAN)),  # one file shown, two expected
+    ],
+    ids=["one-missing", "one-extra", "in-po-documents", "same-name-twice"],
+)
+def test_client_documents_not_each_upload_once_is_write_not_started(
+    fake, uploads, page, guard
+):
+    form = variation.open_variation_form(guard, page, project_of(page, **fake), TASK)
+    files = THREE if fake else (*UPLOADS, PLAN)
+    variation.fill_variation_form(guard, form, PO, BODY, files)
+
+    with pytest.raises(WriteNotStarted) as stopped:
+        variation.check_variation_form(
+            form, creator=CREATOR, po_number=PO, body=BODY, uploads=uploads
+        )
+
+    assert stopped.value.field == "documents"
     assert body_data(page, "submitted") == "0"
 
 
@@ -453,11 +533,11 @@ def test_each_read_back_mismatch_is_write_not_started_and_nothing_is_submitted(
     fake, creator, field, page, guard
 ):
     form = variation.open_variation_form(guard, page, project_of(page, **fake), TASK)
-    variation.fill_variation_form(guard, form, PO, BODY, FILE, PDF)
+    variation.fill_variation_form(guard, form, PO, BODY, UPLOADS)
 
     with pytest.raises(WriteNotStarted) as stopped:
         variation.check_variation_form(
-            form, creator=creator, po_number=PO, body=BODY, filed_as=FILED
+            form, creator=creator, po_number=PO, body=BODY, uploads=UPLOADS
         )
 
     assert stopped.value.field == field
@@ -473,7 +553,7 @@ def test_a_form_without_po_number_is_write_not_started_before_any_field_is_set(
     )
 
     with pytest.raises(WriteNotStarted) as stopped:
-        variation.fill_variation_form(guard, form, PO, BODY, FILE, PDF)
+        variation.fill_variation_form(guard, form, PO, BODY, UPLOADS)
 
     assert stopped.value.field == "po_number"
     assert actions(guard) == ["open_variation_form"]
@@ -541,7 +621,7 @@ def test_v2_opens_the_variations_detail_and_reads_it_back(page, guard):
     row = submitted(guard, page, project)
 
     window = variation.open_variation_detail(guard, page, project, row.task_no, CREATOR)
-    variation.check_variation_detail(window, row.task_no, PO, BODY, FILED)
+    variation.check_variation_detail(window, row.task_no, PO, BODY, UPLOADS)
 
     assert body_data(page, "opened") == NEW  # its own details row
     assert actions(guard)[-1] == "open_variation_detail"
@@ -564,9 +644,43 @@ def test_a_detail_value_not_as_booked_is_an_accuracy_breach(detail, field, page,
     window = variation.open_variation_detail(guard, page, project, row.task_no, CREATOR)
 
     with pytest.raises(AccuracyBreach) as stopped:
-        variation.check_variation_detail(window, row.task_no, PO, BODY, FILED)
+        variation.check_variation_detail(window, row.task_no, PO, BODY, UPLOADS)
 
     assert stopped.value.field == field
+
+
+def test_v2_reads_each_uploaded_file_once_in_the_variation_s_detail(page, guard):
+    # Client Documents (3): the PDF and Note B's two files (decisions,
+    # 18 Dec 2026), each once, read as live shows them (issue 298).
+    project = project_of(page, link_extra=" (52 KB)")
+    row = submitted(guard, page, project, THREE)
+    window = variation.open_variation_detail(guard, page, project, row.task_no, CREATOR)
+
+    variation.check_variation_detail(window, row.task_no, PO, BODY, THREE)
+
+    assert actions(guard)[-1] == "open_variation_detail"
+
+
+@pytest.mark.parametrize(
+    "files",
+    [
+        [FILED[1], "fake_PLANS__2_.pdf"],  # one missing
+        [FILED[1], "fake_PLANS__2_.pdf", "image001.png", "FAKE_999999_020_01.pdf"],
+        [FILED[1], "fake_PLANS__2_.pdf", "fake_PLANS__2_.pdf"],  # one twice
+    ],
+    ids=["one-missing", "one-extra", "one-twice"],
+)
+def test_a_detail_without_each_uploaded_file_once_is_an_accuracy_breach(
+    files, page, guard
+):
+    project = project_of(page, detail={"files": files})
+    row = submitted(guard, page, project, THREE)
+    window = variation.open_variation_detail(guard, page, project, row.task_no, CREATOR)
+
+    with pytest.raises(AccuracyBreach) as stopped:
+        variation.check_variation_detail(window, row.task_no, PO, BODY, THREE)
+
+    assert stopped.value.field == "documents"
 
 
 def test_v2_reads_live_s_client_documents_block_as_w2_s_fallback_does(page, guard):
@@ -579,7 +693,7 @@ def test_v2_reads_live_s_client_documents_block_as_w2_s_fallback_does(page, guar
     row = submitted(guard, page, project)
     window = variation.open_variation_detail(guard, page, project, row.task_no, CREATOR)
 
-    variation.check_variation_detail(window, row.task_no, PO, BODY, FILED)
+    variation.check_variation_detail(window, row.task_no, PO, BODY, UPLOADS)
 
     assert actions(guard)[-1] == "open_variation_detail"
 
@@ -592,7 +706,7 @@ def test_a_detail_that_fills_in_after_it_shows_is_read_once_settled(page, guard)
     row = submitted(guard, page, project)
     window = variation.open_variation_detail(guard, page, project, row.task_no, CREATOR)
 
-    variation.check_variation_detail(window, row.task_no, PO, BODY, FILED)
+    variation.check_variation_detail(window, row.task_no, PO, BODY, UPLOADS)
 
     assert actions(guard)[-1] == "open_variation_detail"
 
