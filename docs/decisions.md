@@ -66,6 +66,14 @@ Source of truth for decisions behind `docs/intent.md`, `SPEC.md` (MVP) and `docs
 
 After `tasks/plan.md` is approved (the freeze point), add a dated entry here for every change to what the agent does in MySys or prints in its run output, and for anything that loosens a safety control, in the same commit as the `SPEC.md` changes (`tasks/plan.md` only when a task's plan changes; 5 Nov 2026). Tightening a dev-tooling rule needs only a clear commit message (24 Oct 2026, below).
 
+## 18 Dec 2026 - The Base Cut page fake keeps its tasks in its served file (advisor task, CI flake on main e98aeb6; tests only; changes nothing the agent does; loosens nothing)
+
+- **Why:** main CI on e98aeb6 failed 2 of 2 on `test_a_base_cut_not_held_is_a_partial_write[related_ticked-...-C3]`, "DID NOT RAISE PartialWrite"; the same tree passed on PR 354. The fake MySys page in `tests/test_base_cut_booking.py` kept its tasks in the tab's sessionStorage, and on a busy Linux runner headless Chromium can reload the page without the writes made there. After C1's reload the compaction made in W2 was gone, so the fake gave the Base Cut the compaction's number and the Hold fault set on the second task never fired.
+- **Not the booker:** in every failing run the booker held the Base Cut it made and read it back On Hold. A real run reads MySys's own tasks, so it can't pass a Base Cut that is not held without `PARTIAL_WRITE`.
+- **Change (its own `test:` commit):** the page's tasks and task screen clicks live in the served HTML file, as MySys's server holds them: the `serve` fixture wraps `driver.go_home` so each reload of base_url first writes the open page's `data-tasks` and `data-opens` into the file. No sessionStorage.
+- **Expectations unchanged (Must never #8):** no assertion, expected value or test case changes; only the fake page and its fixture.
+- **Proof:** on Linux, 4 workers pinned to 2 cores, the C3 case x50 failed 10 of 50 before the change and passed 50 of 50 after; the whole file x5 failed 8 of 190 before and passed 190 of 190 after. Windows never reproduced it.
+
 ## 17 Dec 2026 - Agent 3: the company names need not agree (Joey: "it should be booked, so ignore when company names is not the same."; changes what Agent 3 books; loosens its company control)
 
 - **Why:** Agent 3's first eligible job on live (17 Dec 2026; its identifiers stay in MySys and `private/`) was left untouched, `COMPANY_MISMATCH`: the PO Note's title reads the brand "New Gen and EasyStart", the project's Company is Summit New Homes. A person booked it by hand and both Notes are resolved, so it can't be booked again. Nor can the pair skipped for the same reason on 9 Dec 2026: the 10 Dec 09:50 run no longer listed it (0 eligible).
