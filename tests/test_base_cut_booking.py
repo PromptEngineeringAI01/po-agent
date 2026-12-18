@@ -3,8 +3,12 @@
 Client 2, Base Cut Inspection; decisions, 17 Dec 2026).
 
 Headless Chromium, offline: a local HTML file that is base_url. Its tasks
-live in the tab's sessionStorage, so the reload before each task's form
-(W1, C1) shows what was submitted before it, as MySys does. Screens as
+live in that file, as MySys's server holds them: each reload of base_url
+(`driver.go_home`) first writes the open page's tasks into it, so the reload
+before each task's form (W1, C1) shows what was submitted before it, as
+MySys does. Not in the tab's sessionStorage: on a busy Linux runner headless
+Chromium can reload the page without the writes made there, and the Base
+Cut was then made with the compaction's number (CI, 18 Dec 2026). Screens as
 tests/test_summit_booking.py (rows 06-10, 19, 26), the Hold dialog as
 tests/test_booker_offline.py (rows 11-12; on a Base Cut in Report Analysis it
 is the same, Joey's look, 17 Dec 2026). Every Proceed is Summit's own decision on the driver's own project read. Values
@@ -118,6 +122,7 @@ def task(no: str, name: str, po: str, status: str) -> dict[str, object]:
 def mysys(
     tasks: tuple[dict[str, object], ...] = (),
     *,
+    opens: int = 0,
     base_cut_status: str = "Report Analysis",
     detail_opens: int = 99,
     added_at_hold: dict[str, object] | None = None,
@@ -132,11 +137,13 @@ def mysys(
     put On Hold. `wrong_tick`: the Base Cut's checkbox ticks the compaction's
     too. `form_without`: the id of a Create New Task control that isn't
     there. `related_ticked`: the task whose Hold dialog opens with a related
-    job ticked; `hold_lost`: the one whose Hold leaves it as it was. The
-    body's `data-tasks` holds every task MySys has."""
+    job ticked; `hold_lost`: the one whose Hold leaves it as it was.
+    `opens`: the task screen clicks made before this load. The body's
+    `data-tasks` holds every task MySys has, `data-opens` the clicks."""
     data = json.dumps(
         {
             "tasks": tasks,
+            "opens": opens,
             "agent": AGENT,
             "status": {COMPACTION_TEST: "New Project", BASE_CUT: base_cut_status},
             "detailOpens": detail_opens,
@@ -176,12 +183,11 @@ def mysys(
 <script>
 const FAKE = {data};
 const byId = (id) => document.getElementById(id);
-const TASKS = JSON.parse(sessionStorage.getItem('tasks') || 'null') || FAKE.tasks;
-let opens = Number(sessionStorage.getItem('opens') || 0);
+const TASKS = FAKE.tasks;
+let opens = FAKE.opens;
 function keep() {{
-  sessionStorage.setItem('tasks', JSON.stringify(TASKS));
-  sessionStorage.setItem('opens', opens);
   document.body.dataset.tasks = JSON.stringify(TASKS);
+  document.body.dataset.opens = opens;
 }}
 function render() {{
   byId('task_select').innerHTML = '<option selected>-- Select Task --</option>'
@@ -310,13 +316,17 @@ def switch_off(folder) -> Callable[[], None]:
 
 
 @pytest.fixture
-def serve(browser: Browser, tmp_path: Path) -> Iterator:
+def serve(browser: Browser, tmp_path: Path, monkeypatch) -> Iterator:
     """`serve(*tasks, **fake)`: `mysys` in a file that is base_url, in a
     fresh browser context; returns its page and the login. Without `tasks`
     the project holds one Cancelled compaction, so each Tasks read settles
     at once: "no such task" takes the whole load wait, which
-    `empty=True` (no task at all) tests once."""
+    `empty=True` (no task at all) tests once. Each reload of base_url
+    (`driver.go_home`) first writes the open page's tasks and clicks into
+    the file, read from the page itself, so nothing rests on the browser
+    keeping them."""
     contexts = []
+    real_go_home = driver.go_home
 
     def open_page(
         *tasks, empty: bool = False, **fake
@@ -325,6 +335,19 @@ def serve(browser: Browser, tmp_path: Path) -> Iterator:
             tasks = (task("tsk_100001", COMPACTION_TEST, OTHER_PO, "Cancelled"),)
         home = tmp_path / "mysys.html"
         home.write_text(mysys(tasks, **fake), encoding="utf-8")
+
+        def go_home(page: Page, base_url: str) -> None:
+            if base_url == home.as_uri():
+                body = page.locator("body")
+                held = body.get_attribute("data-tasks")  # None before the first load
+                if held is not None:
+                    opens = int(body.get_attribute("data-opens") or 0)
+                    home.write_text(
+                        mysys(json.loads(held), opens=opens, **fake), encoding="utf-8"
+                    )
+            real_go_home(page, base_url)
+
+        monkeypatch.setattr(driver, "go_home", go_home)
         context = browser.new_context()
         contexts.append(context)
         page = context.new_page()
