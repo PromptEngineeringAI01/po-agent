@@ -12,6 +12,7 @@ duplicate check and the creator. One case per row and per boundary
 """
 
 import tomllib
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Any
 
@@ -21,6 +22,8 @@ from pydantic import ValidationError
 from po_agent.b1.readers import PdfTexts
 from po_agent.core.config import load_client
 from po_agent.core.models import (
+    BASE_CUT,
+    COMPACTION_TEST,
     MySysLookup,
     NoteSnapshot,
     ProjectTask,
@@ -113,9 +116,11 @@ class FakeLookup:
     def __init__(self, found: MySysLookup) -> None:
         self.found = found
         self.calls = 0
+        self.task_names: tuple[str, ...] = ()
 
-    def __call__(self) -> MySysLookup:
+    def __call__(self, task_names: Sequence[str] = (COMPACTION_TEST,)) -> MySysLookup:
         self.calls += 1
+        self.task_names = tuple(task_names)
         return self.found
 
 
@@ -147,6 +152,17 @@ def test_summit_decide_case(case: dict[str, Any]) -> None:
     assert result.project_creator == (
         case["expect_creator"] if case.get("expect_project_creator") else None
     )
+    # The tasks to make, in order (Joey, 17 Dec 2026: the compaction first).
+    made = case.get("expect_new_tasks", [COMPACTION_TEST])
+    assert [task.name for task in result.new_tasks] == made
+    if BASE_CUT in made:
+        base_cut = result.new_tasks[-1]
+        assert base_cut.existing_task_nos == tuple(
+            case.get("expect_base_cut_task_nos", [])
+        )
+        assert tuple(po.task_no for po in base_cut.other_pos) == tuple(
+            case.get("expect_base_cut_other_po_nos", [])
+        )
 
 
 @pytest.mark.parametrize("case", CASES, ids=[case["id"] for case in CASES])
@@ -221,3 +237,19 @@ def test_a_proceed_naming_no_creator_is_refused(creator: str) -> None:
     assert isinstance(result, SummitProceed)
     with pytest.raises(ValidationError):
         SummitProceed(**{**result.model_dump(), "creator": creator})
+
+
+def test_only_a_po_with_a_base_cut_reads_the_base_cut_tasks() -> None:
+    _, lookup = run(next(c for c in CASES if c["id"] == "clean"))
+    assert lookup.task_names == (COMPACTION_TEST,)
+    _, lookup = run(next(c for c in CASES if c["id"] == "both-items"))
+    assert lookup.task_names == (COMPACTION_TEST, BASE_CUT)
+    _, lookup = run(next(c for c in CASES if c["id"] == "base-cut-only"))
+    assert lookup.task_names == (BASE_CUT,)
+
+
+def test_a_proceed_that_makes_no_task_is_refused() -> None:
+    result, _ = run(next(c for c in CASES if c["id"] == "clean"))
+    assert isinstance(result, SummitProceed)
+    with pytest.raises(ValidationError):
+        SummitProceed(**{**dict(result), "compaction": False})

@@ -97,6 +97,12 @@ class WriteNotStarted(PoAgentError):
     alert_kind = "UNEXPECTED_SCREEN"
 
 
+class TaskFormDiffers(WriteNotStarted):
+    """Create New Task not as expected, nothing submitted for the Note, on a
+    Note that makes a Base Cut Inspection: the run skips that Note with an
+    ALERT and goes on (Joey, 17 Dec 2026)."""
+
+
 class PartialWrite(PoAgentError):
     exit_code = 1
     alert_kind = "PARTIAL_WRITE"

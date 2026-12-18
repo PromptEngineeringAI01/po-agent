@@ -4,13 +4,12 @@
 """
 
 import re
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 
 from po_agent.core.errors import PartialWrite, UnexpectedScreen
 from po_agent.core.models import (
     COMPACTION_TEST,
     ProjectTask,
-    TaskPo,
     TaskWithVariations,
     VariationSubRow,
 )
@@ -59,16 +58,18 @@ def _details(rows: Sequence[Sequence[str]], index: int) -> Sequence[str] | None:
     return rows[index + 1]
 
 
-def project_tasks(rows: Sequence[Sequence[str]]) -> tuple[ProjectTask, ...]:
+def project_tasks(
+    rows: Sequence[Sequence[str]], needed: Sequence[str] = (COMPACTION_TEST,)
+) -> tuple[ProjectTask, ...]:
     """Every task in table order (task 9.8): each header row's number and
     name, and the details row right below it, whose second cell is the Task
-    Creator and last the Status (row 07). A Compaction Test header without a
-    details row is UnexpectedScreen; another task's keeps an empty
+    Creator and last the Status (row 07). A header of a `needed` name without
+    a details row is UnexpectedScreen; another task's keeps an empty
     (unknown) status and Task Creator, as B1 never stopped on one."""
     found = []
     for index, task_no, name in _headers(rows):
         details = _details(rows, index)
-        if details is None and name == COMPACTION_TEST:
+        if details is None and name in needed:
             raise UnexpectedScreen("task row not recognised")
         found.append(
             ProjectTask(
@@ -160,14 +161,16 @@ def _sub_rows(
     return tuple(found)
 
 
-def compaction_tasks(rows: Sequence[Sequence[str]]) -> dict[str, str]:
-    """Task number -> Status cell for every Compaction Test header row: the
-    same headers as `project_tasks`, filtered. Only their details rows are
-    needed; one missing is PartialWrite (W2 and W3 read it after Submit,
-    W3 once, with no retry)."""
+def compaction_tasks(
+    rows: Sequence[Sequence[str]], wanted: str = COMPACTION_TEST
+) -> dict[str, str]:
+    """Task number -> Status cell for every Compaction Test (or `wanted`)
+    header row: the same headers as `project_tasks`, filtered. Only their
+    details rows are needed; one missing is PartialWrite (W2 and W3 read it
+    after Submit, W3 once, with no retry)."""
     tasks = {}
     for index, task_no, name in _headers(rows):
-        if name != COMPACTION_TEST:
+        if name != wanted:
             continue
         details = _details(rows, index)
         if details is None:
@@ -179,18 +182,6 @@ def compaction_tasks(rows: Sequence[Sequence[str]]) -> dict[str, str]:
 def live_tasks(tasks: Mapping[str, str]) -> list[str]:
     """Compaction Test tasks that aren't Cancelled (test site, row 07)."""
     return [task for task, status in tasks.items() if status != CANCELLED]
-
-
-def all_other_pos(
-    task_nos: Sequence[str], task_pos: Sequence[TaskPo], is_other: Callable[[str], bool]
-) -> bool:
-    """Every one of `task_nos` was read, and each PO Number read for it is,
-    by the client's rule, surely another PO (decisions, 15 Dec 2026)."""
-    return all(
-        any(po.task_no == task_no for po in task_pos)
-        and all(is_other(po.po_number) for po in task_pos if po.task_no == task_no)
-        for task_no in task_nos
-    )
 
 
 def new_task(before: set[str], after: Mapping[str, str]) -> str:

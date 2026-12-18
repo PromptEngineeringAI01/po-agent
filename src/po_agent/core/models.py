@@ -6,7 +6,7 @@ package (`b1/models.py`)."""
 import re
 from collections.abc import Sequence
 from enum import StrEnum
-from typing import Annotated, Any, Literal, Protocol, Self
+from typing import Annotated, Any, Final, Literal, Protocol, Self
 
 from pydantic import BaseModel, ConfigDict, Field, StrictStr, model_validator
 
@@ -103,7 +103,8 @@ class SearchRow(Frozen):
     status: str = ""
 
 
-COMPACTION_TEST = "Compaction Test"  # MySys's task name (row 07)
+COMPACTION_TEST: Final = "Compaction Test"  # MySys's task name (row 07)
+BASE_CUT: Final = "Base Cut Inspection"  # Summit only (decisions, 17 Dec 2026)
 
 
 class CompactionTask(Frozen):
@@ -114,12 +115,34 @@ class CompactionTask(Frozen):
 
 
 class TaskPo(Frozen):
-    """A live Compaction Test task's PO Number as its task detail shows it
+    """A live task's PO Number (a Compaction Test's, or a Base Cut
+    Inspection's for a Summit PO that orders one) as its detail shows it
     (screen-map row 19), whitespace collapsed. A task with no TaskPo was not
     read, or shows none (decisions, 15 Dec 2026)."""
 
     task_no: str = Field(pattern=r"^tsk_[0-9]+$")
     po_number: str = Field(min_length=1)
+
+
+# The tasks the shared booker can make.
+type TaskName = Literal["Compaction Test", "Base Cut Inspection"]
+
+
+class NewTask(Frozen):
+    """One task the booker is to make, and the project's tasks of that name
+    the decision saw: `existing_task_nos`, all of them (the new one is none
+    of these), and `other_pos`, the live ones, each read with another PO (the
+    recheck before its form allows no other live one)."""
+
+    name: TaskName
+    existing_task_nos: tuple[Annotated[str, Field(pattern=r"^tsk_[0-9]+$")], ...] = ()
+    other_pos: tuple[TaskPo, ...] = ()
+
+    @model_validator(mode="after")
+    def _other_po_tasks_exist(self) -> Self:
+        if not {po.task_no for po in self.other_pos} <= set(self.existing_task_nos):
+            raise ValueError("other_pos are not of existing_task_nos")
+        return self
 
 
 class ProjectTask(Frozen):
@@ -185,7 +208,8 @@ class MySysLookup(Frozen):
     tasks: tuple[CompactionTask, ...] = ()
     # The PO Number each live one shows on its detail (`mysys.task_po`), read
     # only for a rule that asks (ProjectRule.reads_task_pos: Summit's Agent
-    # 2); a live task not here was not read. Empty for W1's reopen.
+    # 2), for the task names the decision asked for; a live task not here was
+    # not read. Empty for W1's reopen.
     task_pos: tuple[TaskPo, ...] = ()
     # Agent 3's Tasks read of the same table (task 10.6,
     # `mysys.tasks.tasks_with_variations`), which its decision judges (10.7);
@@ -261,11 +285,38 @@ class Proceed(Frozen):
         return tuple(po.task_no for po in self.other_pos)
 
     @property
+    def new_tasks(self) -> tuple[NewTask, ...]:
+        """The tasks to make, in order: the one Compaction Test. A client
+        that makes others overrides it (`SummitProceed`)."""
+        return (self._compaction_task(),)
+
+    def _compaction_task(self) -> NewTask:
+        return NewTask(
+            name=COMPACTION_TEST,
+            existing_task_nos=self.existing_task_nos,
+            other_pos=self.other_pos,
+        )
+
+    @property
+    def settle_names(self) -> tuple[str, ...]:
+        """The task names whose rows must match the task select before the
+        Tasks table counts as read (`driver.settled_project_tasks`)."""
+        return (COMPACTION_TEST,)
+
+    @property
     def document_names(self) -> tuple[str, ...]:
         """The names the Documents block (W1) and the Documents tab's File
         (W2) may show the uploaded PDF as: its own name only. A client
         whose uploads MySys renames widens it (`SummitProceed`)."""
         return (self.pdf_file_name,)
+
+
+class ProjectLookup(Protocol):
+    """The project read in MySys a client's decision may ask for: the live
+    tasks of `task_names` get their PO Numbers read (for a rule that
+    `reads_task_pos`)."""
+
+    def __call__(self, task_names: Sequence[str] = ...) -> MySysLookup: ...
 
 
 class NotePoolFilters(Frozen):

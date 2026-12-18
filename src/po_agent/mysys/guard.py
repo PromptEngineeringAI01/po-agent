@@ -92,6 +92,8 @@ ALLOWLIST: dict[str, Kind] = {
     "open_create_new_task": Kind.CLICK,
     "set_creator": Kind.SELECT,
     "tick_compaction_test": Kind.CHECK,
+    # Agent 2's Base Cut Inspection (Joey, 17 Dec 2026): pinned below.
+    "tick_base_cut_inspection": Kind.CHECK,
     "set_po_number": Kind.FILL,
     "upload_document": Kind.UPLOAD,
     "set_task_note": Kind.FILL,
@@ -214,7 +216,7 @@ PRESS_TARGETS = {
 }
 PRESS_KEY = "Enter"
 # W2's read-only clicks (row 19) and W4's select (row 20): the role, and the
-# exact name (None: any), of the one kind of element each may click.
+# exact name (None: any), of the one kind of element each may click or tick.
 CLICK_TARGETS: dict[str, tuple[str, str | None]] = {
     "open_new_task_detail": ("cell", None),  # a cell of the details row
     "open_project_documents": ("button", "Documents"),
@@ -231,6 +233,8 @@ CLICK_TARGETS: dict[str, tuple[str, str | None]] = {
     "open_variation_detail": ("cell", None),
     "submit_stage_owner": ("button", "Submit"),
     "open_stage_table": ("button", "Stage Table"),
+    # Create New Task's own checkbox for the task (row 08).
+    "tick_base_cut_inspection": ("checkbox", "- Base Cut Inspection"),
 }
 # A CLICK action whose one target's whole text (whitespace collapsed) is
 # exactly this: a Project menu item has no role or name of its own.

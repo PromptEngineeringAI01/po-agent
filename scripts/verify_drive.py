@@ -72,6 +72,30 @@ SCENARIOS: dict[str, tuple[tuple[str, str], ...]] = {
             "test_a_second_note_for_a_project_booked_in_the_same_run_is_a_duplicate",
         ),
         (
+            "book-base-cut-too",
+            "tests/test_summit_booking.py::"
+            "test_a_po_with_both_items_makes_both_tasks_and_one_note_line",
+        ),
+        (
+            "book-base-cut-only",
+            "tests/test_summit_booking.py::test_a_base_cut_only_po_books_one_task_held",
+        ),
+        (
+            "base-cut-hold-recheck",
+            "tests/test_summit_booking.py::"
+            "test_the_next_run_rechecks_both_holds_and_only_alerts_a_lost_one",
+        ),
+        (
+            "base-cut-form-skip",
+            "tests/test_summit_booking.py::"
+            "test_a_form_that_differs_before_submit_skips_only_its_note",
+        ),
+        (
+            "base-cut-partial",
+            "tests/test_summit_booking.py::"
+            "test_a_stop_after_the_compaction_leaves_the_note_with_agent_2",
+        ),
+        (
             "stop-return-original",
             "tests/test_summit_booking.py::"
             "test_a_creator_not_in_the_select_stops_and_returns_the_note",

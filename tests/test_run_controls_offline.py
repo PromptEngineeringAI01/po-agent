@@ -317,7 +317,9 @@ def test_a_kill_switch_mid_note_returns_it_in_a_fresh_context_and_exits_0(
 
 # --- before_write --------------------------------------------------------------------
 
-STEPS = ("W1", "W2", "W3", "W4", "W5")
+# C1-C3: Agent 2's second task, a Base Cut Inspection (Joey, 17 Dec 2026),
+# between the compaction's W3 and W4.
+STEPS = ("W1", "W2", "W3", "C1", "C2", "C3", "W4", "W5")
 
 
 @pytest.fixture
@@ -330,13 +332,13 @@ def checks(env):
     return gate, calls, config_dir
 
 
-def test_before_write_checks_the_assignee_only_before_w1_and_w4(checks):
+def test_before_write_checks_the_assignee_only_before_w1_c1_and_w4(checks):
     gate, calls, _ = checks
 
     for step in STEPS:
         gate.before_write("300001", step)
 
-    assert calls == [("300001", "W1"), ("300001", "W4")]
+    assert calls == [("300001", "W1"), ("300001", "C1"), ("300001", "W4")]
 
 
 @pytest.mark.parametrize("step", ["W1", "W2"])
@@ -349,7 +351,7 @@ def test_before_write_kill_switch_before_anything_is_submitted(checks, step):
         gate.before_write("300001", step)
 
 
-@pytest.mark.parametrize("step", ["W3", "W4", "W5"])
+@pytest.mark.parametrize("step", ["W3", "C1", "C2", "C3", "W4", "W5"])
 def test_before_write_kill_switch_after_a_submit_is_a_partial_write(checks, step):
     gate, calls, config_dir = checks
     gate.before_write("300001", "W1")

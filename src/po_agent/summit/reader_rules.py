@@ -30,11 +30,22 @@ __all__ = ["SummitReading", "agreement", "check_pdf", "read", "read_text"]
 
 _PO_VALUE = re.compile(r"Purchase Order No:[ \t]*(\S*)")
 _PO_SHAPE = re.compile(r"[0-9]+/[0-9]+/[0-9]+")
-_ITEM_ROW = re.compile(
-    r"COMPACTION TEST"  # the description alone on its line
-    r"|COMPACTION TEST\s+[0-9].*"  # pdfplumber: then the quantity
-    r"|.*[0-9]\.[0-9]{2}[A-Z]{1,4}COMPACTION TEST"  # pypdf: price, unit, it
-)
+
+
+def _item_row(item: str) -> re.Pattern[str]:
+    return re.compile(
+        rf"{item}"  # the description alone on its line
+        rf"|{item}\s+[0-9].*"  # pdfplumber: then the quantity
+        rf"|.*[0-9]\.[0-9]{{2}}[A-Z]{{1,4}}{item}"  # pypdf: price, unit, it
+    )
+
+
+_COMPACTION_ROW = _item_row("COMPACTION TEST")
+_BASE_CUT_ROW = _item_row("BASE CUT INSPECTION")  # Joey, 17 Dec 2026
+# Agent 3's keywords (`summit_variation.reader_rules`): with one of them and
+# no compaction, the PO may be half of an Agent 3 job and is left to it
+# (decisions, 17 Dec 2026; safe side, Joey to confirm).
+VARIATION_WORDS = ("RE-CERTIFICATION", "SITE REPORT")
 _DESCRIPTION = "DESCRIPTION"
 _TOTALS = ("Total:", "GST:")
 
@@ -45,6 +56,7 @@ class SummitReading(Frozen):
     company: str
     po_number: str
     compaction: bool
+    base_cut: bool = False
 
 
 def _po_number(text: str) -> str:
@@ -55,14 +67,15 @@ def _po_number(text: str) -> str:
     return value if _PO_SHAPE.fullmatch(value) else ""
 
 
-def _compaction(lines: list[str]) -> bool:
+def _orders(lines: list[str], item_row: re.Pattern[str]) -> bool:
+    """An item row of the Description names the item."""
     starts = [i for i, line in enumerate(lines) if line.startswith(_DESCRIPTION)]
     if not starts:
         return False
     for line in lines[starts[0] + 1 :]:
         if any(total in line for total in _TOTALS):
             return False
-        if _ITEM_ROW.fullmatch(line):
+        if item_row.fullmatch(line):
             return True
     return False
 
@@ -73,7 +86,8 @@ def read_text(text: str) -> SummitReading:
     return SummitReading(
         company=lines[0] if lines else "",
         po_number=_po_number(text),
-        compaction=_compaction(lines),
+        compaction=_orders(lines, _COMPACTION_ROW),
+        base_cut=_orders(lines, _BASE_CUT_ROW),
     )
 
 
@@ -84,19 +98,29 @@ def agreement(texts: PdfTexts) -> dict[str, bool]:
         "company": plumber.company == pypdf.company,
         "po number": plumber.po_number == pypdf.po_number,
         "compaction": plumber.compaction == pypdf.compaction,
+        "base cut": plumber.base_cut == pypdf.base_cut,
     }
+
+
+def _is_agent_3s(texts: PdfTexts) -> bool:
+    """Either reader's text holds one of Agent 3's keywords, in any case;
+    runs of spaces count as one, as Agent 3 reads them."""
+    lines = (texts.plumber + "\n" + texts.pypdf).upper().splitlines()
+    return any(w in " ".join(line.split()) for line in lines for w in VARIATION_WORDS)
 
 
 def check_pdf(texts: PdfTexts) -> Skip | SummitReading:
     """SPEC's PDF rows in order: both readers give text (PDF_UNREADABLE);
-    COMPACTION TEST under Description on both (neither -> NOT_COMPACTION);
-    the three fields equal on both (READERS_DISAGREE); one well-formed PO
-    (PO_MISMATCH). Else the reading both readers share."""
+    COMPACTION TEST or BASE CUT INSPECTION under Description (neither on
+    either reader, or no compaction on a PO that may be Agent 3's ->
+    NOT_COMPACTION); every field equal on both (READERS_DISAGREE); one
+    well-formed PO (PO_MISMATCH). Else the reading both readers share."""
     if not texts.plumber.strip() or not texts.pypdf.strip():
         return Skip(reason=SkipReason.PDF_UNREADABLE)
     plumber, pypdf = read_text(texts.plumber), read_text(texts.pypdf)
     if not plumber.compaction and not pypdf.compaction:
-        return Skip(reason=SkipReason.NOT_COMPACTION)
+        if not (plumber.base_cut or pypdf.base_cut) or _is_agent_3s(texts):
+            return Skip(reason=SkipReason.NOT_COMPACTION)
     if plumber != pypdf:
         return Skip(reason=SkipReason.READERS_DISAGREE)
     if not plumber.po_number:
