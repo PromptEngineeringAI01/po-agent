@@ -131,6 +131,7 @@ def mysys(
     related_ticked: str | None = None,
     hold_lost: str | None = None,
     tab_error: bool = False,
+    no_file: str | None = None,
 ) -> str:
     """base_url after login, holding `tasks`. A new Base Cut's row shows
     `base_cut_status`. Only the first `detail_opens` clicks open a task's
@@ -140,7 +141,8 @@ def mysys(
     there. `related_ticked`: the task whose Hold dialog opens with a related
     job ticked; `hold_lost`: the one whose Hold leaves it as it was.
     `tab_error`: the project's Documents tab shows "No Document Found" in
-    every section (issues 268 and 357).
+    every section (issues 268 and 357). `no_file`: the task whose own screen
+    lists no file.
     `opens`: the task screen clicks made before this load. The body's
     `data-tasks` holds every task MySys has, `data-opens` the clicks."""
     data = json.dumps(
@@ -156,6 +158,7 @@ def mysys(
             "relatedTicked": related_ticked,
             "holdLost": hold_lost,
             "tabError": tab_error,
+            "noFile": no_file,
         }
     )
     return f"""<!doctype html><meta charset="utf-8"><body>
@@ -271,7 +274,8 @@ function openTask(no) {{
     + '<div><div><h3>' + no + ' [' + t.name + ']</h3></div><div><ul><li><strong>Lodged By:</strong> <span>' + t.lodged + '</span></li>'
     + '<li><strong>PO Number:</strong> <span>' + t.po + '</span></li></ul><div><hr><strong>Notes</strong><span id="notes"></span></div></div></div>'
     + '<div><div><h3>Client</h3></div><div><ul><li><strong>Task Creator:</strong> <a href="#">' + t.creator + '</a></li></ul></div></div>'
-    + '<div><h4>Client Documents (1)</h4><table><tr><td><a href="#">' + t.file + '</a></td></tr></table></div>';
+    + (FAKE.noFile === t.name ? '<div><h4>Client Documents (0)</h4><table></table></div>'
+      : '<div><h4>Client Documents (1)</h4><table><tr><td><a href="#">' + t.file + '</a></td></tr></table></div>');
   byId('notes').innerText = t.note;
   byId('project_tabs').hidden = true;
   byId('tasks').hidden = true;
@@ -563,11 +567,9 @@ def test_a_documents_breach_at_c2_names_the_part_that_did_not_pass(
     serve, guard, folder, monkeypatch
 ):
     monkeypatch.setattr(wait, "LOAD_TIMEOUT_MS", 3000)  # the tab is read to the end
-    blocks = iter((True, False))  # the compaction's own block, the base cut's
-    monkeypatch.setattr(booking, "task_documents_shown", lambda *_, **__: next(blocks))
 
     with pytest.raises(AccuracyBreach) as caught:
-        book(serve(tab_error=True), guard, folder)
+        book(serve(tab_error=True, no_file=BASE_CUT), guard, folder)
 
     error = caught.value
     assert (error.step, error.field, error.reason) == ("C2", "documents", "TASK_BLOCK")

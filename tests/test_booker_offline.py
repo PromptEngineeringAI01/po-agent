@@ -230,6 +230,7 @@ def fake_mysys(
     documents_buttons: int = 1,
     hold: dict[str, object] | None = None,
     tab_error: bool = False,
+    variation: tuple[tuple[str, str], ...] | None = None,
     task_docs: tuple[str, ...] | None = None,
     older_pos: dict[str, str] | None = None,
     tasks_on_return: list[tuple[str, str]] | None = None,
@@ -256,6 +257,8 @@ def fake_mysys(
     shows "No Document Found" in every section, as issue 268 saw live. The
     card on the left of the window is headed by the project's number too, on
     every tab, as live (issue 357, 23 Dec 2026): not a Documents section.
+    `variation`: the rows of a Variation's own section, headed "tsk_<n>
+    Variation" as live shows it (None: the project has no Variation).
 
     `mangle`: the form changes that one field after the agent sets it
     (creator, po_number, note), adds a second file to Documents
@@ -281,6 +284,7 @@ def fake_mysys(
             "hold": {**HOLD_DIALOG, **(hold or {})},
             "mangle": mangle,
             "tabError": tab_error,
+            "variation": variation,
             "taskDocs": task_docs,
             "olderPos": older_pos or {},
             "onReturn": tasks_on_return
@@ -475,6 +479,7 @@ function show(view) {{
       html += docSection(match[1], FAKE.documents);
     }}
   }}
+  if (FAKE.variation !== null) html += docSection('tsk_200900 Variation', FAKE.variation);
   docs.innerHTML = html;
 }}
 function box(id, label) {{
@@ -940,6 +945,24 @@ def test_w2_books_on_the_tasks_own_block_when_the_documents_tab_shows_nothing(
 
     assert run_book(served, guard, proceed_for_p1(), stop_after="W2") == NEW_TASK
     assert actions(guard)[-2:] == ["open_project_documents", "open_project_tasks"]
+
+
+def test_w2_s_fallback_counts_a_variation_s_empty_section(serve, guard, search):
+    # Live 23 Dec 2026: a Variation has its own section on the Documents tab.
+    served = serve(tasks=[CANCELLED], tab_error=True, variation=())
+
+    assert run_book(served, guard, proceed_for_p1(), stop_after="W2") == NEW_TASK
+
+
+def test_w2_s_fallback_never_passes_a_tab_with_a_row_under_a_variation(
+    serve, guard, search
+):
+    served = serve(tasks=[CANCELLED], tab_error=True, variation=(DOC_ROW,))
+
+    with pytest.raises(AccuracyBreach) as caught:
+        run_book(served, guard, proceed_for_p1(), stop_after="W2")
+
+    assert (caught.value.field, caught.value.reason) == ("documents", "DOCUMENTS_TAB")
 
 
 # The one run-output line for a fallback pass (PR 277 review, Nit 3;
