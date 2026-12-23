@@ -1121,8 +1121,8 @@ def back_to_project(
 
 
 # A section of the project's Documents tab is headed by a task or project
-# number (row 19).
-_SECTION_HEADING = re.compile(r"^(tsk|pln)_\d+$", re.IGNORECASE)
+# number (row 19), a Variation's by "tsk_<n> Variation" (live 23 Dec 2026).
+_SECTION_HEADING = re.compile(r"^(tsk|pln)_\d+( Variation)?$", re.IGNORECASE)
 
 
 def project_tabs_window(page: Page, pln: str) -> Locator:
@@ -1156,8 +1156,9 @@ def check_project_document(
     -> AccuracyBreach. One pass path besides (issue 268; decisions, 6 Dec
     2026): with `task_documents` (the task's own block showed the one row,
     task_documents_shown), a tab that showed no row and "No Document Found"
-    in the task's section and under every section heading on every read
-    that counted (MySys's server error on the tab) passes. A breach of
+    in the task's section and under every section heading, and no row
+    anywhere in the window, on every read that counted (MySys's server
+    error on the tab) passes. A breach of
     `documents` names in its `reason` the part that did not pass.
     Then the Tasks button, back to the task table for W3; returns True
     only when W2 passed on that pass path (the booker's INFO line)."""
@@ -1178,6 +1179,7 @@ def check_project_document(
     section_headings = window.get_by_role("heading", name=_SECTION_HEADING).and_(
         documents.locator("xpath=following::*")
     )
+    any_row = window.locator("tr").filter(has=page.locator("td")).visible
     readable = False
     tab_empty = True  # every read that counted: the issue 268 shape
 
@@ -1197,6 +1199,7 @@ def check_project_document(
             headings = section_headings.count()
             empty = (
                 not read_rows
+                and any_row.count() == 0
                 and section.get_by_text("No Document Found", exact=True).count() == 1
                 and window.get_by_text("No Document Found", exact=True).visible.count()
                 == headings
