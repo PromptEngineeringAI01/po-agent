@@ -152,13 +152,13 @@ def test_the_project_rule_drops_a_cancelled_search_row_before_the_match():
 
 
 def test_the_project_rule_reads_the_project_creator():
-    # The driver reads the Project Creator only for a rule that asks for it
-    # (Summit's Project Creator rows; W1's reopen compares it again).
+    # The driver reads every task's creator and the Project Creator only for
+    # a rule that asks (Summit's previous-task rows; W1's reopen reads again).
     assert summit().project_rule().reads_project_creator is True
     assert summit().project_rule().reads_task_pos is True
 
 
-def project_creator_proceed(creator: str = "Fake Project Creator") -> SummitProceed:
+def previous_task_proceed(creator: str = "Fake Staff Two") -> SummitProceed:
     title = summit_titled(company="Summit Renovations")
     decision = summit().decide(
         NoteSnapshot(
@@ -171,53 +171,63 @@ def project_creator_proceed(creator: str = "Fake Project Creator") -> SummitProc
         ),
         listed(),
         summit_pdf(company="Summit Renovations"),
-        lambda: summit_lookup(company="Summit Renovations").model_copy(
-            update={"project_creator": creator}
-        ),
+        lambda: summit_lookup(company="Summit Renovations", creator=creator),
     )
     assert isinstance(decision, SummitProceed)
     return decision
 
 
-def test_a_project_creator_row_carries_the_project_creator_for_w1():
-    proceed = project_creator_proceed()
+def test_a_previous_task_row_carries_that_task_s_creator_for_w1():
+    proceed = previous_task_proceed()
 
-    assert proceed.creator == "Fake Project Creator"
-    assert proceed.project_creator == "Fake Project Creator"
+    assert proceed.creator == "Fake Staff Two"
+    assert proceed.creator_from_project is True
+
+
+def test_agent_2_s_own_task_is_not_the_previous_task():
+    # Its Lodged By is the client file's agent_user_name.
+    lookup = summit_lookup(company="Summit Renovations", creator="Fake Staff Two")
+    assert lookup.creator_rows is not None
+    own = lookup.creator_rows[0].model_copy(
+        update={
+            "task_no": "tsk_300009",
+            "lodged_by": summit().profile.agent_user_name,
+            "task_creator": "Fake Wrong Creator",
+        }
+    )
+    lookup = lookup.model_copy(update={"creator_rows": (*lookup.creator_rows, own)})
+
+    assert summit().project_rule().recheck(lookup, previous_task_proceed()) is True
 
 
 @pytest.mark.parametrize(
     ("now", "same"),
     [
-        ("Fake Project Creator", True),
-        ("  Fake Project Creator ", True),
+        ("Fake Staff Two", True),
+        ("  Fake Staff Two ", True),
         ("Fake Other Creator", False),
-        ("", False),
         ("---", False),
     ],
-    ids=["same", "same-trimmed", "changed", "empty", "dashes"],
+    ids=["same", "same-trimmed", "changed", "dashes"],
 )
-def test_w1_s_recheck_needs_the_same_project_creator(now, same):
+def test_w1_s_recheck_needs_the_same_creator_again(now, same):
     rule = summit().project_rule()
-    lookup = summit_lookup(company="Summit Renovations").model_copy(
-        update={"project_creator": now}
-    )
+    lookup = summit_lookup(company="Summit Renovations", creator=now)
 
-    assert rule.recheck(lookup, project_creator_proceed()) is same
+    assert rule.recheck(lookup, previous_task_proceed()) is same
+
+
+def test_w1_s_recheck_refuses_tasks_not_read_whole():
+    lookup = summit_lookup(company="Summit Renovations", creator="Fake Staff Two")
+    lookup = lookup.model_copy(update={"creator_rows": None})
+
+    assert summit().project_rule().recheck(lookup, previous_task_proceed()) is False
 
 
 def test_w1_s_recheck_takes_nothing_more_for_a_fixed_creator_row():
     proceed = summit().decide(snapshot("---"), listed(), summit_pdf(), summit_lookup)
     assert isinstance(proceed, SummitProceed)
-    assert proceed.project_creator is None
-    lookup = summit_lookup().model_copy(update={"project_creator": "Anyone"})
+    assert proceed.creator_from_project is False
+    lookup = summit_lookup(creator="Anyone")
 
     assert summit().project_rule().recheck(lookup, proceed) is True
-
-
-@pytest.mark.parametrize("other", ["Fake Other Creator", "", "---"])
-def test_a_proceed_whose_project_creator_is_not_its_creator_is_refused(other):
-    proceed = project_creator_proceed()
-
-    with pytest.raises(ValueError):
-        SummitProceed(**{**proceed.model_dump(), "project_creator": other})

@@ -155,15 +155,15 @@ def _not_blank(value: str) -> str:
 
 class Company(_Section):
     """One creator-table row (SPEC.md -> Client 2, Creator table): the row's
-    creator, or `project_creator` (the project window's Project Creator),
-    never both. Agent 2 compares no company names (decisions, 10 Dec
-    2026), so the 4 Dec 2026 widening keys are gone: unknown keys are
-    refused."""
+    creator, or `previous_task` (the Task Creator of the project's previous
+    task; decisions, 23 Dec 2026), never both. Agent 2 compares no company
+    names (decisions, 10 Dec 2026), so the 4 Dec 2026 widening keys are gone:
+    unknown keys are refused."""
 
     name: str
     aliases: tuple[str, ...] = ()
     creator: str | None = Field(None, min_length=1)
-    creator_rule: Literal["project_creator"] | None = None
+    creator_rule: Literal["previous_task"] | None = None
 
     @field_validator("name", mode="after")
     @classmethod

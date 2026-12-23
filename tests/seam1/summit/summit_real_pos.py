@@ -18,7 +18,9 @@ Reads <private>/summit/pdfs/*.pdf and, when present,
 - `[case.lookup]`, what MySys shows before this PO is booked: `more_pages`,
   `project_internal_no` (the project's Client Internal No.), `address` (the
   project's Address, decisions 10 Dec 2026), `project_creator` (the project
-  window's Project Creator, for a Project Creator row), every Projects
+  window's Project Creator) and `creator_rows` (`[[case.lookup.creator_rows]]`:
+  every task and Variation with its `task_no`, `lodged_by`, `task_creator`
+  and `status`) for a previous-task row (decisions, 23 Dec 2026), every Projects
   search row (`[[case.lookup.search_rows]]`: `pln`, `client_ref_no`,
   `company`) and every row of the Tasks table
   (`[[case.lookup.project_tasks]]`: `task_no`, `name`, `status`,
@@ -241,9 +243,12 @@ def _lookup(raw: dict[str, Any], case_id: str) -> ProjectLookup:
                 "address": lookup.get("address", ""),
                 "search_rows": tuple(lookup.get("search_rows", ())),
                 "project_tasks": tuple(lookup.get("project_tasks", ())),
-                # A Project Creator row's creator (decisions, 4 Dec 2026);
-                # left out: "", so such a row skips CREATOR_UNKNOWN.
+                # A previous-task row's creator (decisions, 23 Dec 2026);
+                # creator_rows left out: not read, so it skips CREATOR_UNKNOWN.
                 "project_creator": lookup.get("project_creator", ""),
+                "creator_rows": (
+                    tuple(lookup["creator_rows"]) if "creator_rows" in lookup else None
+                ),
             }
         )
 
@@ -256,7 +261,8 @@ def evaluate_cases(folder: Path) -> SeamRun:
     result that isn't valid, or a lookup decide() needs and the case lacks,
     ValueError."""
     raw_cases = tomllib.loads((folder / CASES).read_text(encoding="utf-8"))["case"]
-    companies = load_client("summit", "live").company
+    profile = load_client("summit", "live")
+    companies, agent = profile.company, profile.agent_user_name
     cases = []
     for number, raw in enumerate(raw_cases, start=1):
         case_id = f"summit-{number}"
@@ -275,6 +281,7 @@ def evaluate_cases(folder: Path) -> SeamRun:
             texts,
             _lookup(raw, case_id),
             companies=companies,
+            agent=agent,
         )
         cases.append(
             CaseResult(

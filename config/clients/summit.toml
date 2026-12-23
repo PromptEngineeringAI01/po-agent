@@ -19,9 +19,11 @@ project_document_type = "Client Documents"         # W2 Type, to confirm (S4)
 # The creator table: one [[company]] per row; exactly one of creator /
 # creator_rule. Names and aliases are compared trimmed and case-insensitive,
 # whole name only; a name not here is COMPANY_UNKNOWN. creator_rule =
-# "project_creator": the project window's Project Creator. The title's, the
-# PDF's and the project's names need not name one row: the site address
-# decides (Joey, 10 Dec 2026; SPEC.md -> Client 2, Decision checks).
+# "previous_task": the Task Creator of the project's highest task number,
+# Variations included, Cancelled and Agent 2's own left out; the Project
+# Creator when none names anyone (Joey, 23 Dec 2026). The title's, the PDF's
+# and the project's names need not name one row: the site address decides
+# (Joey, 10 Dec 2026; SPEC.md -> Client 2, Decision checks).
 
 [[company]]
 name = "Summit Easystart"
@@ -48,12 +50,12 @@ creator = "Alison Wells"             # one L, as MySys spells her (Joey, 26 Nov 
 [[company]]
 name = "Summit Projects"            # MySys's spelling (Joey, 26 Nov 2026)
 aliases = ["Summit Developments", "Summit Project"]   # Summit Project: the row's old name
-creator_rule = "project_creator"  # (Joey, 4 Dec 2026; was previous_task)
+creator_rule = "previous_task"    # (Joey, 23 Dec 2026; was project_creator)
 
 [[company]]
 name = "Summit Renovations"         # the company's new name (Joey, 24 Nov 2026)
-creator_rule = "project_creator"
+creator_rule = "previous_task"
 
 [[company]]
 name = "Summit Homes Display"
-creator_rule = "project_creator"
+creator_rule = "previous_task"

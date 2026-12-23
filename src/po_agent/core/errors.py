@@ -98,9 +98,10 @@ class WriteNotStarted(PoAgentError):
 
 
 class TaskFormDiffers(WriteNotStarted):
-    """Create New Task not as expected, nothing submitted for the Note, on a
-    Note that makes a Base Cut Inspection: the run skips that Note with an
-    ALERT and goes on (Joey, 17 Dec 2026)."""
+    """Create New Task not as expected, nothing submitted for the Note: the
+    run skips that Note with an ALERT and goes on. On a Note that makes a
+    Base Cut Inspection (Joey, 17 Dec 2026), or when the form doesn't offer
+    a creator read from the project (decisions, 23 Dec 2026)."""
 
 
 class PartialWrite(PoAgentError):

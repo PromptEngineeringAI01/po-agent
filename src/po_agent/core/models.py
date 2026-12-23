@@ -158,6 +158,18 @@ class ProjectTask(Frozen):
     task_creator: str
 
 
+class CreatorRow(Frozen):
+    """One task or Variation, with or without a Task Name in its header, as
+    Summit's previous-task rule reads it (Joey, 23 Dec 2026): its number and
+    its details row's Lodged By, Task Creator and Status cells as shown. All
+    three empty: its details row was not readable."""
+
+    task_no: str = Field(pattern=r"^tsk_[0-9]+$")
+    lodged_by: str
+    task_creator: str
+    status: str
+
+
 class VariationSubRow(Frozen):
     """One Variation under a task, as the Tasks table shows it: its header
     row "(tsk_<n> Variation)" and its details row's Lodged By and Task
@@ -200,9 +212,12 @@ class MySysLookup(Frozen):
     more_pages: bool  # a second results page exists
     project_internal_no: str = ""  # the project's Client Internal No.
     address: str = ""  # the project's one Address string, unparsed
-    # The Client block's Project Creator, read only for a rule that asks
-    # (ProjectRule.reads_project_creator: Summit's Agent 2, 4 Dec 2026).
+    # The Client block's Project Creator, and every task and Variation with
+    # its creator (None: not read, or not all the task select lists), read
+    # only for a rule that asks (ProjectRule.reads_project_creator: Summit's
+    # Agent 2, 4 and 23 Dec 2026).
     project_creator: str = ""
+    creator_rows: tuple[CreatorRow, ...] | None = None
     # Every task in table order (task 9.8); `tasks` are its Compaction Test
     # ones (B1's duplicate check), derived when left out.
     project_tasks: tuple[ProjectTask, ...] = ()
@@ -271,6 +286,10 @@ class Proceed(Frozen):
     # (decisions, 15 Dec 2026). None for B1.
     other_pos: tuple[TaskPo, ...] = ()
     creator: str = Field(min_length=1)
+    # The creator is one the project showed, not the client file's (Summit's
+    # previous-task rows; B1: never). It may be someone who left, so W1 skips
+    # only this Note when the form doesn't offer it (decisions, 23 Dec 2026).
+    creator_from_project: bool = False
     # What the PDF's address differs in from the project's, for the run to
     # print (B1; decisions, 17 Dec 2026). Always empty for Summit.
     address_differs: tuple[AddressField, ...] = ()
@@ -350,7 +369,8 @@ class ProjectRule(Protocol):
 
     @property
     def reads_project_creator(self) -> bool:
-        """The project reads also fill `MySysLookup.project_creator`."""
+        """The project reads also fill `MySysLookup.project_creator` and
+        `MySysLookup.creator_rows`."""
         ...
 
     @property
@@ -373,5 +393,5 @@ class ProjectRule(Protocol):
     def recheck(self, lookup: MySysLookup, proceed: Proceed) -> bool:
         """W1's reopen: the opened project still gives what the decision
         took from it beyond its pln and Compaction Test tasks (Summit: a
-        Project Creator row's Project Creator; B1: nothing more)."""
+        previous-task row's creator; B1: nothing more)."""
         ...
