@@ -1157,7 +1157,8 @@ def check_project_document(
     2026): with `task_documents` (the task's own block showed the one row,
     task_documents_shown), a tab that showed no row and "No Document Found"
     in the task's section and under every section heading on every read
-    that counted (MySys's server error on the tab) passes.
+    that counted (MySys's server error on the tab) passes. A breach of
+    `documents` names in its `reason` the part that did not pass.
     Then the Tasks button, back to the task table for W3; returns True
     only when W2 passed on that pass path (the booker's INFO line)."""
     window = project_tabs_window(page, pln)
@@ -1171,6 +1172,12 @@ def check_project_document(
     )
     if not _shows(section, wait.LOAD_TIMEOUT_MS):
         raise PartialWrite("project documents not as mapped")
+    # The tab's sections come after its button. The card on the window's left,
+    # on every tab, is headed by the project's number too: counted with them,
+    # the fallback never passed on live (issue 357, 23 Dec 2026).
+    section_headings = window.get_by_role("heading", name=_SECTION_HEADING).and_(
+        documents.locator("xpath=following::*")
+    )
     readable = False
     tab_empty = True  # every read that counted: the issue 268 shape
 
@@ -1187,7 +1194,7 @@ def check_project_document(
                 tuple(c.strip() for c in row.locator("td").all_inner_texts())
                 for row in rows
             )
-            headings = window.get_by_role("heading", name=_SECTION_HEADING).count()
+            headings = section_headings.count()
             empty = (
                 not read_rows
                 and section.get_by_text("No Document Found", exact=True).count() == 1
@@ -1211,8 +1218,18 @@ def check_project_document(
         # Live 4 Dec 2026 (issue 268): the tab failed server-side and showed
         # "No Document Found" everywhere; the task's own block showed the
         # one row. Only that shape and that block pass; never "at least one".
-        if not (tab_empty and task_documents):
-            raise AccuracyBreach("document not as booked", field="documents")
+        failed = [
+            part
+            for part, passed in (
+                ("DOCUMENTS_TAB", tab_empty),
+                ("TASK_BLOCK", task_documents),
+            )
+            if not passed
+        ]
+        if failed:
+            raise AccuracyBreach(
+                "document not as booked", field="documents", reason="_AND_".join(failed)
+            )
         fallback = True
     else:
         fallback = False

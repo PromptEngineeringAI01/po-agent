@@ -331,7 +331,11 @@ def _w2(
         ) from error
     except AccuracyBreach as error:
         raise AccuracyBreach(
-            "wrong value on read-back", field=error.field, note_id=note_id, step=step
+            "wrong value on read-back",
+            field=error.field,
+            reason=error.reason,
+            note_id=note_id,
+            step=step,
         ) from error
     except PoAgentError as error:
         raise PartialWrite(
@@ -414,7 +418,11 @@ def _stop_after_submit(
         ) from error
     if isinstance(error, AccuracyBreach):
         raise AccuracyBreach(
-            "wrong value on read-back", field=error.field, note_id=note_id, step=step
+            "wrong value on read-back",
+            field=error.field,
+            reason=error.reason,
+            note_id=note_id,
+            step=step,
         ) from error
     known = error if isinstance(error, PoAgentError) else None
     if step in ("C1", "C2"):
