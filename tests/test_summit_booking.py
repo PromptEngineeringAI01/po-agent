@@ -212,6 +212,7 @@ def summit_mysys(
     task_docs: tuple[str, ...] | None = None,
     older_pos: dict[str, str] | None = None,
     tasks_late_ms: int | None = None,
+    tasks_late_body: str = "template",
 ) -> str:
     """base_url after login: the Project menu, the Projects panel, the
     project window (rows 06-07, 26) and Create New Task (rows 08-09), laid
@@ -237,7 +238,8 @@ def summit_mysys(
     An older task's detail screen shows its PO Number from `older_pos`.
     With `tasks_late_ms` the task list loads that long after the project
     window shows: until then the table's body holds MySys's row template
-    (screen-map row 10) and the select its placeholder only."""
+    (screen-map row 10), or no row with `tasks_late_body` "empty", and the
+    select its placeholder only."""
     options = "".join(option_of(task_no, name) for task_no, name, *_ in tasks)
     creator_options = "".join(f"<option>{text}</option>" for text in creators)
     data = json.dumps(
@@ -252,6 +254,7 @@ def summit_mysys(
             "taskDocs": task_docs,
             "olderPos": older_pos or {},
             "tasksLateMs": tasks_late_ms,
+            "tasksLateBody": tasks_late_body,
         }
     )
     return f"""
@@ -314,7 +317,8 @@ const byId = (id) => document.getElementById(id);
 const PROJECT_HEADING = '{PLN} Fake Builder Lot 1 Fake Street';
 if (FAKE.tasksLateMs !== null) {{
   const parts = ['task_rows', 'task_select'].map((id) => [byId(id), byId(id).innerHTML]);
-  byId('task_rows').innerHTML = '<tr><td></td></tr><tr>' + '<td></td>'.repeat(10) + '</tr>';
+  byId('task_rows').innerHTML = FAKE.tasksLateBody === 'empty'
+    ? '' : '<tr><td></td></tr><tr>' + '<td></td>'.repeat(10) + '</tr>';
   byId('task_select').length = 1;  // "-- Select Task --"
   new MutationObserver((_, seen) => {{
     seen.disconnect();
@@ -694,6 +698,24 @@ def test_a_project_with_no_previous_task_takes_the_project_creator(
 
 def test_a_task_list_slow_to_load_still_gives_the_previous_task_s_creator(serve, guard):
     served = serve(company=PROJECT_COMPANY, tasks=TASKS, tasks_late_ms=1000)
+
+    proceed = peek(served, guard, PROJECT_COMPANY)
+
+    assert isinstance(proceed, SummitProceed)
+    assert proceed.creator == "Fake Staff Two"
+
+
+def test_a_list_empty_at_first_and_filled_in_the_wait_gives_the_previous_creator(
+    serve, guard
+):
+    # Such a page would pass for a loaded, empty list. The duplicate check's
+    # read comes first and, with no Compaction Test, waits its full wait out.
+    served = serve(
+        company=PROJECT_COMPANY,
+        tasks=[SITE_START, ENGINEERING],
+        tasks_late_ms=3000,
+        tasks_late_body="empty",
+    )
 
     proceed = peek(served, guard, PROJECT_COMPANY)
 
