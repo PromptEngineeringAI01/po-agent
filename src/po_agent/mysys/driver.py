@@ -1455,18 +1455,47 @@ def creator_rows(window: Locator) -> tuple[CreatorRow, ...] | None:
     """Every task and Variation with its creator (`tasks.creator_rows`) from
     a settled table: two equal reads in a row whose numbers are exactly those
     the task select lists. None when that doesn't come in time: a task the
-    table didn't give could be the previous one (Joey, 23 Dec 2026)."""
+    table didn't give could be the previous one (Joey, 23 Dec 2026). No task
+    at all is () only when the list has loaded (`_no_task_loaded`). Call it
+    after `settled_project_tasks`, as `_lookup_and_window` does: with no such
+    task that waits its full 15 s, the main protection against a slow list."""
 
     def read() -> tuple[CreatorRow, ...] | None:
         try:
             found = task_table.creator_rows(task_rows(window))
             options = map(_ANY_TASK_OPTION.match, _task_options(window))
             listed = {match.group(1) for match in options if match}
+            if not found and not _no_task_loaded(window):
+                return None
         except (UnexpectedScreen, PlaywrightError):
             return None  # a half-rendered row
         return found if {row.task_no for row in found} == listed else None
 
     return wait.settled(wait.within(window.page), read, lambda _: True)
+
+
+def _no_task_loaded(window: Locator) -> bool:
+    """The task list has loaded and is empty (row 10): by the page's source,
+    the body holds a row template until the tasks' rows replace it, so a body
+    with no row has been filled, with none. Exactly one such table, and
+    nothing but the placeholder in the task select."""
+    tables = [
+        table
+        for table in window.locator("table").all()
+        if _is_task_header(table.locator("thead th").all_inner_texts())
+    ]
+    return (
+        len(tables) == 1
+        and tables[0].locator("tbody").count() == 1
+        and tables[0].locator("tbody tr").count() == 0
+        and _task_options(window) == [SELECT_TASK]
+    )
+
+
+def _is_task_header(cells: Sequence[str]) -> bool:
+    """The task table's header row, by its mapped first two and last cells."""
+    names = [" ".join(cell.split()) for cell in cells]
+    return names[:2] == ["Lodged By", "Task Creator"] and names[-1] == "Status"
 
 
 VariationRead = tuple[tuple[ProjectTask, ...], tuple[TaskWithVariations, ...]]

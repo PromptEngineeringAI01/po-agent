@@ -166,6 +166,24 @@ def option_of(task_no: str, name: str) -> str:
     return f"<option>({task_no}) {title + ' ' if title else ''}[{kind}]</option>"
 
 
+# The task table's header row, there before its rows (row 10).
+TASK_COLUMNS = (
+    "Lodged By",
+    "Task Creator",
+    "Create",
+    "Office",
+    "Stage",
+    "Owner",
+    "Turn Around Time",
+    "Days to Complete",
+    "Due Date",
+    "Status",
+)
+TASK_HEAD = (
+    f"<thead><tr>{''.join(f'<th>{name}</th>' for name in TASK_COLUMNS)}</tr></thead>"
+)
+
+
 def task_rows(tasks) -> str:
     """Each task's header and details row, the ten cells live shows (row 35).
     `name` may hold a Task Name before a bar ("FAKE JOB | Letter"), and
@@ -194,6 +212,7 @@ def summit_mysys(
     task_docs: tuple[str, ...] | None = None,
     older_pos: dict[str, str] | None = None,
     tasks_late_ms: int | None = None,
+    tasks_late_body: str = "template",
 ) -> str:
     """base_url after login: the Project menu, the Projects panel, the
     project window (rows 06-07, 26) and Create New Task (rows 08-09), laid
@@ -217,8 +236,10 @@ def summit_mysys(
     Client Ref No. and company before it (decisions, 4 Dec 2026).
 
     An older task's detail screen shows its PO Number from `older_pos`.
-    With `tasks_late_ms` the task rows and the select's options arrive
-    together, that long after the project window shows."""
+    With `tasks_late_ms` the task list loads that long after the project
+    window shows: until then the table's body holds MySys's row template
+    (screen-map row 10), or no row with `tasks_late_body` "empty", and the
+    select its placeholder only."""
     options = "".join(option_of(task_no, name) for task_no, name, *_ in tasks)
     creator_options = "".join(f"<option>{text}</option>" for text in creators)
     data = json.dumps(
@@ -233,6 +254,7 @@ def summit_mysys(
             "taskDocs": task_docs,
             "olderPos": older_pos or {},
             "tasksLateMs": tasks_late_ms,
+            "tasksLateBody": tasks_late_body,
         }
     )
     return f"""
@@ -266,7 +288,7 @@ def summit_mysys(
     <button onclick="show('tasks')">Tasks</button><button onclick="show('documents')">Documents</button><button>Notes</button>
     <button id="create" onclick="document.getElementById('form').hidden = false">Create New Task</button>
   </div>
-  <div id="tasks"><table><tbody id="task_rows">{task_rows(tasks)}</tbody></table></div>
+  <div id="tasks"><table>{TASK_HEAD}<tbody id="task_rows">{task_rows(tasks)}</tbody></table></div>
   <div id="documents" hidden>No Document Found</div>
 </div>{CLOSE}</div>
 <div id="form" hidden><div>
@@ -295,7 +317,8 @@ const byId = (id) => document.getElementById(id);
 const PROJECT_HEADING = '{PLN} Fake Builder Lot 1 Fake Street';
 if (FAKE.tasksLateMs !== null) {{
   const parts = ['task_rows', 'task_select'].map((id) => [byId(id), byId(id).innerHTML]);
-  byId('task_rows').innerHTML = '';
+  byId('task_rows').innerHTML = FAKE.tasksLateBody === 'empty'
+    ? '' : '<tr><td></td></tr><tr>' + '<td></td>'.repeat(10) + '</tr>';
   byId('task_select').length = 1;  // "-- Select Task --"
   new MutationObserver((_, seen) => {{
     seen.disconnect();
@@ -659,10 +682,12 @@ def test_a_project_whose_only_task_has_a_task_name_is_not_skipped(serve, guard):
     assert proceed.creator == "Fake Staff One"
 
 
-def test_a_project_with_only_tasks_left_out_takes_the_project_creator(
-    serve, guard, folder
+@pytest.mark.parametrize("tasks", [[CANCELLED, OWN], []], ids=["left-out", "no-task"])
+def test_a_project_with_no_previous_task_takes_the_project_creator(
+    tasks, serve, guard, folder
 ):
-    served = serve(company=PROJECT_COMPANY, tasks=[CANCELLED, OWN])
+    # No task at all, its list loaded and empty, takes it too (Joey, 23 Dec 2026).
+    served = serve(company=PROJECT_COMPANY, tasks=tasks)
     proceed = peek(served, guard, PROJECT_COMPANY)
     assert isinstance(proceed, SummitProceed)
 
@@ -671,20 +696,48 @@ def test_a_project_with_only_tasks_left_out_takes_the_project_creator(
     assert booked(served[0])["creator"] == PROJECT_CREATOR
 
 
-@pytest.mark.parametrize("late_ms", [None, 6000], ids=["none", "slower-than-the-wait"])
-def test_a_task_table_still_empty_after_the_wait_is_creator_unknown(
-    late_ms, serve, guard, monkeypatch
+def test_a_task_list_slow_to_load_still_gives_the_previous_task_s_creator(serve, guard):
+    served = serve(company=PROJECT_COMPANY, tasks=TASKS, tasks_late_ms=1000)
+
+    proceed = peek(served, guard, PROJECT_COMPANY)
+
+    assert isinstance(proceed, SummitProceed)
+    assert proceed.creator == "Fake Staff Two"
+
+
+def test_a_list_empty_at_first_and_filled_in_the_wait_gives_the_previous_creator(
+    serve, guard
 ):
-    # A slow table looks like a project with no task: never the Project
-    # Creator, which could be the wrong name (decisions, 23 Dec 2026).
-    tasks = [SITE_START, ENGINEERING] if late_ms else []
-    served = serve(company=PROJECT_COMPANY, tasks=tasks, tasks_late_ms=late_ms)
+    # Such a page would pass for a loaded, empty list. The duplicate check's
+    # read comes first and, with no Compaction Test, waits its full wait out.
+    served = serve(
+        company=PROJECT_COMPANY,
+        tasks=[SITE_START, ENGINEERING],
+        tasks_late_ms=3000,
+        tasks_late_body="empty",
+    )
+
+    proceed = peek(served, guard, PROJECT_COMPANY)
+
+    assert isinstance(proceed, SummitProceed)
+    assert proceed.creator == "Fake Staff Two"
+
+
+@pytest.mark.parametrize(
+    "tasks", [[SITE_START, ENGINEERING], []], ids=["tasks", "none"]
+)
+def test_a_task_list_not_loaded_in_the_wait_is_creator_unknown(
+    tasks, serve, guard, monkeypatch
+):
+    # Never the Project Creator on a list not known to have loaded: it could
+    # be the wrong name (decisions, 23 Dec 2026).
+    served = serve(company=PROJECT_COMPANY, tasks=tasks, tasks_late_ms=8000)
     monkeypatch.setattr(wait, "LOAD_TIMEOUT_MS", 1500)
 
     assert peek(served, guard, PROJECT_COMPANY) == Skip(
         reason=SkipReason.CREATOR_UNKNOWN
     )
-    if late_ms:  # the tasks were there, only late
+    if tasks:  # they were there, only late
         served[0].get_by_text("(tsk_300002) | Engineering").wait_for()
 
 

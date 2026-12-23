@@ -158,12 +158,11 @@ def read_creator(found: MySysLookup, agent: str) -> str | None:
     """A previous-task row's creator (Joey, 23 Dec 2026): the Task Creator of
     the highest task number, Variations included, leaving out Cancelled ones,
     those Lodged By `agent` (Agent 2: its own may hold a wrong creator) and
-    those naming nobody; when none is left, the Project Creator. None
-    (CREATOR_UNKNOWN) when not sure: the tasks not read whole, none shown at
-    all (a table slower than the wait looks the same), one not readable or
-    shown twice differently before the creator is found, or no Project
-    Creator either."""
-    if not found.creator_rows:
+    those naming nobody; when none is left, or the project has no task, the
+    Project Creator. None (CREATOR_UNKNOWN) when not sure: the tasks not read
+    whole or not known to have loaded, one not readable or shown twice
+    differently before the creator is found, or no Project Creator either."""
+    if found.creator_rows is None:
         return None
     by_number: dict[int, set[CreatorRow]] = {}
     for row in found.creator_rows:
