@@ -253,7 +253,9 @@ def fake_mysys(
     "Client Documents (<n>)" over a row per file, a nameless download link
     and a link named by the file; `task_docs` are its files (None: the Files
     of `documents`' Client Documents rows). `tab_error`: the Documents tab
-    shows "No Document Found" in every section, as issue 268 saw live.
+    shows "No Document Found" in every section, as issue 268 saw live. The
+    card on the left of the window is headed by the project's number too, on
+    every tab, as live (issue 357, 23 Dec 2026): not a Documents section.
 
     `mangle`: the form changes that one field after the agent sets it
     (creator, po_number, note), adds a second file to Documents
@@ -308,6 +310,7 @@ def fake_mysys(
 <div id="project" hidden><div>
   <h3 id="heading">{PLN} B1 Homes Sample Lane, Sampleville WA 6000</h3>
   <select id="task_select" onchange="choose(this.value)"><option selected>-- Select Task --</option>{options}</select>
+  <div><h3><b>{PLN}</b></h3></div>
   <ul><li><strong>Lodged By:</strong> <span>&lt;project lodger&gt;</span></li>
     <li><strong>Client Internal No.:</strong> <span>{internal_no}</span></li>
     <li><strong>Address:</strong> <span>Lot 123 (#45) Sample Lane Sampleville 6000 WA</span></li></ul>
@@ -994,6 +997,28 @@ def test_w2_s_fallback_is_an_accuracy_breach_unless_the_tab_is_all_empty_and_one
 
     assert (caught.value.field, caught.value.step) == ("documents", "W2")
     assert "open_project_tasks" not in actions(guard)
+
+
+@pytest.mark.parametrize(
+    ("fake", "reason"),
+    [
+        ({"tab_error": True, "task_docs": ()}, "TASK_BLOCK"),
+        ({"documents": (DOC_ROW, DOC_ROW), "task_docs": (FILE,)}, "DOCUMENTS_TAB"),
+        ({"documents": (), "task_docs": ()}, "DOCUMENTS_TAB_AND_TASK_BLOCK"),
+    ],
+    ids=["block", "tab", "both"],
+)
+def test_a_documents_breach_names_the_part_that_did_not_pass(
+    serve, guard, search, fake, reason
+):
+    # Issue 357: the alert said only `field=documents`, and the trace was out
+    # of reach on the Mac Mini.
+    served = serve(tasks=[CANCELLED], **fake)
+
+    with pytest.raises(AccuracyBreach) as caught:
+        run_book(served, guard, proceed_for_p1(), stop_after="W2")
+
+    assert (caught.value.field, caught.value.reason) == ("documents", reason)
 
 
 def test_a_guard_refusal_after_submit_keeps_its_type(serve, guard, search):

@@ -130,6 +130,7 @@ def mysys(
     form_without: str | None = None,
     related_ticked: str | None = None,
     hold_lost: str | None = None,
+    tab_error: bool = False,
 ) -> str:
     """base_url after login, holding `tasks`. A new Base Cut's row shows
     `base_cut_status`. Only the first `detail_opens` clicks open a task's
@@ -138,6 +139,8 @@ def mysys(
     too. `form_without`: the id of a Create New Task control that isn't
     there. `related_ticked`: the task whose Hold dialog opens with a related
     job ticked; `hold_lost`: the one whose Hold leaves it as it was.
+    `tab_error`: the project's Documents tab shows "No Document Found" in
+    every section (issues 268 and 357).
     `opens`: the task screen clicks made before this load. The body's
     `data-tasks` holds every task MySys has, `data-opens` the clicks."""
     data = json.dumps(
@@ -152,6 +155,7 @@ def mysys(
             "formWithout": form_without,
             "relatedTicked": related_ticked,
             "holdLost": hold_lost,
+            "tabError": tab_error,
         }
     )
     return f"""<!doctype html><meta charset="utf-8"><body>
@@ -170,6 +174,7 @@ def mysys(
 <div id="project" hidden><div>
   <h3 id="heading">{PLN} Fake Builder Lot 1 Fake Street</h3>
   <select id="task_select" onchange="if (this.selectedIndex === 0) showProject()"></select>
+  <div><h3><b>{PLN}</b></h3></div>
   <ul><li><strong>Client Internal No.:</strong> <span>{CLIENT_REF}</span></li>
     <li><strong>Address:</strong> <span>Lot 1 Fake Street Fakeville 6000 WA</span></li></ul>
   <h3>Client</h3><ul><li><strong><span>Project Creator:</span></strong> <a href="#">Fake Project Creator</a></li></ul>
@@ -219,7 +224,7 @@ function tab(view) {{
   byId('documents').hidden = view !== 'documents';
   const section = (no, body) => '<div><div><h3>' + no + '</h3></div>' + body + '</div>';
   byId('documents').innerHTML = section('{PLN}', '<div>No Document Found</div>') + TASKS.map((t) => section(t.no,
-    '<table><thead><tr><th></th><th>Type</th><th>File</th></tr></thead><tbody><tr><td></td><td>Client Documents</td><td>' + t.file + '</td></tr></tbody></table>')).join('');
+    FAKE.tabError ? '<div>No Document Found</div>' : '<table><thead><tr><th></th><th>Type</th><th>File</th></tr></thead><tbody><tr><td></td><td>Client Documents</td><td>' + t.file + '</td></tr></tbody></table>')).join('');
 }}
 function openForm() {{
   const line = (label, control) => '<div><div>' + label + '</div>' + control + '</div>';
@@ -538,6 +543,20 @@ def test_both_tasks_are_made_and_held_one_after_the_other(serve, guard, folder, 
         assert made_task["creator"] == CREATOR
         assert made_task["note"] == BODY
         assert made_task["file"] == FILE
+
+
+def test_both_tasks_are_held_when_the_documents_tab_shows_nothing(
+    serve, guard, folder, monkeypatch, capsys
+):
+    # Issue 357 (live 23 Dec 2026): W2's fallback, and C2's, the same code.
+    monkeypatch.setattr(wait, "LOAD_TIMEOUT_MS", 3000)  # the tab is read to the end
+    served = serve(tab_error=True)
+
+    assert book(served, guard, folder) == f"{FIRST}/{SECOND}"
+
+    tasks = stored(served[0])
+    assert [tasks[no]["status"] for no in (FIRST, SECOND)] == [HELD, HELD]
+    assert capsys.readouterr().out.count("Documents tab empty") == 2
 
 
 def test_only_a_base_cut_is_made_and_held_in_w1_to_w3(

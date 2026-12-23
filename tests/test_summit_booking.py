@@ -204,7 +204,9 @@ def summit_mysys(
     268: "no_document" shows "No Document Found" in every section, the new
     task's too; "empty_table" shows the new task's table header with no row
     (not seen live); "rows_then_none" shows two rows under the new task for
-    2 s, then "No Document Found" everywhere.
+    2 s, then "No Document Found" everywhere. The card on the left of the
+    window is headed by the project's number too, on every tab, as live
+    (issue 357, 23 Dec 2026): not a Documents section.
 
     An older task's detail screen shows its PO Number from `older_pos`."""
     compaction = [t for t in tasks if t[1] == "Compaction Test"]
@@ -246,6 +248,7 @@ def summit_mysys(
 <div id="project" hidden><div>
   <h3 id="heading">{PLN} Fake Builder Lot 1 Fake Street</h3>
   <select id="task_select" onchange="choose(this.value)"><option selected>-- Select Task --</option>{options}</select>
+  <div><h3><b>{PLN}</b></h3></div>
   <ul><li><strong>Lodged By:</strong> <span>&lt;project lodger&gt;</span></li>
     <li><strong>Client Internal No.:</strong> <span>{CLIENT_REF}</span></li>
     <li><strong>Address:</strong> <span>Lot 1 Fake Street Fakeville 6000 WA</span></li></ul>
