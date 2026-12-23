@@ -30,9 +30,9 @@ faked, as in tests/test_assignee_offline.py. The `Proceed` comes from
   AccuracyBreach and GuardRefusal, which keep their type; each carries step
   W2. The new task is the one Compaction Test number not in step 10's set;
   its detail screen is opened from its own details row and must name it;
-  PO Number, Lodged By, Notes and Task Creator are read there, then back to
-  the project, the new task's Documents section (one Client Documents row,
-  the PDF's file), then Tasks. A wrong value is AccuracyBreach; a screen not
+  PO Number, Lodged By, Notes, Task Creator and its own Client Documents
+  (one file, the PDF) are read there, then back to the project, whose task
+  table must show the new task. A wrong value is AccuracyBreach; a screen not
   as mapped is PartialWrite.
 - W3 (4.3): `before_write(note_id, "W3")` (no assignee check, D7; a kill
   switch here is already PartialWrite, 3.5) -> Hold in the new task's own
@@ -913,6 +913,18 @@ def test_w2_stops_on_the_task_s_screen_unless_its_block_shows_the_pdf_once(
 
     assert (caught.value.field, caught.value.step) == ("documents", "W2")
     assert actions(guard)[-1] == "open_new_task_detail"
+
+
+def test_w2_stops_when_the_new_task_is_not_in_the_table_it_returns_to(
+    serve, guard, search
+):
+    served = serve(tasks=[CANCELLED], tasks_on_return=[CANCELLED])
+
+    with pytest.raises(PartialWrite) as caught:
+        run_book(served, guard, proceed_for_p1(), stop_after="W2")
+
+    assert caught.value.step == "W2"
+    assert actions(guard)[-1] == "back_to_project"
 
 
 def test_a_guard_refusal_after_submit_keeps_its_type(serve, guard, search, monkeypatch):

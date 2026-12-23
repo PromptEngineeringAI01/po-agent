@@ -4,8 +4,8 @@ From the reset state (docs/workflow.md 6.1), one trial PO, 2609017B: the
 test finds its Note, takes it, and gets its `Proceed` by running every check
 (`run._decide`, as decide-only does). Then `book(..., stop_after="W2")`: W1,
 then Submit (the first write), the one new Compaction Test task, its detail
-screen read back (PO Number, Lodged By, Notes, Task Creator), back to the
-project, its Documents section (the PDF) and the Tasks button.
+screen read back (PO Number, Lodged By, Notes, Task Creator, its own Client
+Documents: the PDF), then back to the project.
 
 Then the D3 check, which only this test can make (once a task is on hold its
 row shows Un-Hold): the new task's Hold dialog is opened (it changes
