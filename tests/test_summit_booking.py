@@ -148,8 +148,6 @@ W2 = [
     "submit_task",
     "open_new_task_detail",
     "back_to_project",
-    "open_project_documents",
-    "open_project_tasks",
 ]
 CLOSE = '<div><span title="Close">close</span></div>'
 
@@ -209,10 +207,8 @@ def summit_mysys(
     filed: str | None = None,
     doc_file: str | None = None,
     doc_late: str | None = None,
-    toggle_heading: bool = False,
     project_creator: str = "Fake Project Creator",
     cancelled_twin: bool = False,
-    tab_error: str | None = None,
     task_docs: tuple[str, ...] | None = None,
     older_pos: dict[str, str] | None = None,
     tasks_late_ms: int | None = None,
@@ -227,27 +223,16 @@ def summit_mysys(
     block shows the upload as `filed` (None: its own name). After Submit
     the new task's rows show the agent and the chosen creator; its detail
     screen shows the form's PO Number, the agent, the Note as MySys renders
-    it (line breaks as <br>) and the chosen creator; the Documents tab's
-    section for it has one Client Documents row whose File starts with
-    `doc_file` (None: what the Documents block showed). `doc_late` renders
-    that section in two steps, the row 400 ms after the tab opens: "heading"
-    shows its heading first with nothing under it, "header" its table's
-    header row first (live 3 Dec 2026: W2 read the tab before the row
-    showed). `toggle_heading` marks each section's Document Actions as a
-    heading too (not mapped; PR 259 review). The project window's Client
+    it (line breaks as <br>) and the chosen creator, and its own Client
+    Documents block (row 19): heading "Client Documents (<n>)" over a table
+    with one row per file (a nameless download link and a link named by the
+    file). `task_docs` are its files (None: one, `doc_file`, or else what the
+    Documents block of the form showed). `doc_late` shows that block 400 ms
+    after the rest: "heading" nothing before it, "header" the heading "(0)"
+    over an empty table first. The project window's Client
     block shows `project_creator` as its Project Creator (row 07). With
     `cancelled_twin` the search also lists a Cancelled project with the same
     Client Ref No. and company before it (decisions, 4 Dec 2026).
-
-    The task detail screen also shows its own Client Documents block, as
-    the live look saw it (issue 268, 4 Dec 2026): heading "Client Documents
-    (<n>)" over a table with one row per file (a nameless download link and
-    a link named by the file); `task_docs` are its files (None: the one the
-    Documents tab shows). `tab_error` is the project Documents tab of issue
-    268: "no_document" shows "No Document Found" in every section, the new
-    task's too; "empty_table" shows the new task's table header with no row
-    (not seen live); "rows_then_none" shows two rows under the new task for
-    2 s, then "No Document Found" everywhere.
 
     An older task's detail screen shows its PO Number from `older_pos`.
     With `tasks_late_ms` the task list loads that long after the project
@@ -262,10 +247,8 @@ def summit_mysys(
             "filed": filed,
             "docFile": doc_file,
             "docLate": doc_late,
-            "toggleHeading": toggle_heading,
             "company": company,
             "cancelledTwin": cancelled_twin,
-            "tabError": tab_error,
             "taskDocs": task_docs,
             "olderPos": older_pos or {},
             "tasksLateMs": tasks_late_ms,
@@ -290,6 +273,7 @@ def summit_mysys(
 <div id="project" hidden><div>
   <h3 id="heading">{PLN} Fake Builder Lot 1 Fake Street</h3>
   <select id="task_select" onchange="choose(this.value)"><option selected>-- Select Task --</option>{options}</select>
+  <div><h3><b>{PLN}</b></h3></div>
   <ul><li><strong>Lodged By:</strong> <span>&lt;project lodger&gt;</span></li>
     <li><strong>Client Internal No.:</strong> <span>{CLIENT_REF}</span></li>
     <li><strong>Address:</strong> <span>Lot 1 Fake Street Fakeville 6000 WA</span></li></ul>
@@ -302,7 +286,7 @@ def summit_mysys(
     <button id="create" onclick="document.getElementById('form').hidden = false">Create New Task</button>
   </div>
   <div id="tasks"><table>{TASK_HEAD}<tbody id="task_rows">{task_rows(tasks)}</tbody></table></div>
-  <div id="documents" hidden></div>
+  <div id="documents" hidden>No Document Found</div>
 </div>{CLOSE}</div>
 <div id="form" hidden><div>
   <h3>Create New Task</h3>
@@ -402,7 +386,10 @@ function openTask(task) {{
     + '<div><hr><strong>Notes</strong><span id="notes"></span></div></div></div>'
     + '<div><div><h3>Client</h3></div><div><hr><ul><li><strong><span>Task Creator:</span></strong> <a href="#">'
     + b.creator + '</a></li></ul></div></div>'
-    + taskDocs(FAKE.taskDocs || [FAKE.docFile || shownName]);
+    + '<div id="task_docs"></div>';
+  const files = taskDocs(FAKE.taskDocs || [FAKE.docFile || shownName]);
+  byId('task_docs').innerHTML = !FAKE.docLate ? files : FAKE.docLate === 'header' ? taskDocs([]) : '';
+  if (FAKE.docLate) setTimeout(() => {{ byId('task_docs').innerHTML = files; }}, 400);
   byId('notes').innerText = b.note;  // MySys renders the Note's line breaks
   projectView(false);
 }}
@@ -422,50 +409,10 @@ function choose(value) {{
   byId('heading').textContent = PROJECT_HEADING;
   projectView(true);
 }}
-function toggle() {{
-  return FAKE.toggleHeading ? '<h4>Document Actions</h4>' : '<div>Document Actions</div>';
-}}
-function docSection(task, rows) {{
-  const body = rows.length === 0 ? '<div>No Document Found</div>'
-    : '<table><thead><tr><th></th><th>Type</th><th>File</th><th>Document</th></tr></thead><tbody>'
-      + rows.map(([type, file]) => '<tr><td><input type="checkbox"></td><td>' + type + '</td><td>' + file
-        + ' <a href="#">file_download 1 KB</a></td><td>' + type + '</td></tr>').join('')
-      + '</tbody></table>';
-  return '<div><div><h3>' + task + '</h3>' + toggle() + '</div>' + body + '</div>';
-}}
 function show(view) {{
   byId('tasks').hidden = view !== 'tasks';
   byId('create').hidden = view !== 'tasks';
-  const docs = byId('documents');
-  docs.hidden = view !== 'documents';
-  if (view !== 'documents') return;
-  if (FAKE.tabError === 'rows_then_none') {{
-    const file = FAKE.docFile || shownName;
-    docs.innerHTML = docSection('{PLN}', [])
-      + docSection(FAKE.newTask, [['Client Documents', file], ['Client Documents', file]]);
-    setTimeout(() => {{
-      docs.innerHTML = docSection('{PLN}', []) + docSection(FAKE.newTask, []);
-    }}, 2000);  // 2 s: a loaded laptop's first read still sees the rows
-    return;
-  }}
-  if (FAKE.tabError === 'no_document') {{
-    docs.innerHTML = docSection('{PLN}', []) + docSection(FAKE.newTask, []);
-    return;
-  }}
-  if (FAKE.tabError === 'empty_table') {{
-    const head = '<div><h3>' + FAKE.newTask + '</h3>' + toggle() + '</div>';
-    docs.innerHTML = docSection('{PLN}', []) + '<div>' + head
-      + '<table><thead><tr><th></th><th>Type</th><th>File</th><th>Document</th></tr></thead><tbody></tbody></table></div>';
-    return;
-  }}
-  const whole = docSection('{PLN}', [])
-    + docSection(FAKE.newTask, [['Client Documents', FAKE.docFile || shownName]]);
-  if (!FAKE.docLate) {{ docs.innerHTML = whole; return; }}
-  const head = '<div><h3>' + FAKE.newTask + '</h3>' + toggle() + '</div>';
-  const early = FAKE.docLate === 'heading' ? ''
-    : '<table><thead><tr><th></th><th>Type</th><th>File</th><th>Document</th></tr></thead><tbody></tbody></table>';
-  docs.innerHTML = docSection('{PLN}', []) + '<div>' + head + early + '</div>';
-  setTimeout(() => {{ docs.innerHTML = whole; }}, 400);
+  byId('documents').hidden = view !== 'documents';
 }}
 </script>"""
 
@@ -624,7 +571,7 @@ def test_the_decided_creator_reaches_the_w1_form_and_every_read_back(
 
     task_no = run_book(served, guard, proceed, folder)
 
-    # W1's form and W2's new task row, detail and Documents tab read it back.
+    # W1's form and W2's new task row, detail and own documents read it back.
     assert task_no == NEW_TASK
     assert actions(guard) == REOPEN + FILL + W2
     assert booked(page) == {"creator": creator, "po": PO, "note": LONG_BODY}
@@ -989,13 +936,13 @@ def test_any_other_documents_name_at_w2_is_an_accuracy_breach(serve, guard, fold
     with pytest.raises(AccuracyBreach) as stopped:
         run_book(served, guard, proceed_for(TABLE_COMPANY), folder)
 
-    assert (stopped.value.field, stopped.value.step) == ("document_file", "W2")
+    assert (stopped.value.field, stopped.value.step) == ("documents", "W2")
 
 
 @pytest.mark.parametrize("doc_late", ["heading", "header"])
 def test_w2_waits_for_the_new_tasks_document_row(doc_late, serve, guard, folder):
-    # Live 3 Dec 2026 (issue 256): the Documents tab was read before the new
-    # task's row showed; MySys had exactly the one row.
+    # As on the project's Documents tab (live 3 Dec 2026, issue 256): the
+    # heading or its table can show before the row.
     served = serve(company=TABLE_COMPANY, tasks=TASKS, doc_late=doc_late)
 
     task_no = run_book(served, guard, proceed_for(TABLE_COMPANY), folder)
@@ -1003,63 +950,14 @@ def test_w2_waits_for_the_new_tasks_document_row(doc_late, serve, guard, folder)
     assert task_no == NEW_TASK
 
 
-def test_w2_counts_only_section_headings(serve, guard, folder):
-    # A heading inside a task's section that names no task or project (here
-    # Document Actions) does not hide the task's own section.
-    served = serve(
-        company=TABLE_COMPANY, tasks=TASKS, doc_late="header", toggle_heading=True
-    )
-
-    task_no = run_book(served, guard, proceed_for(TABLE_COMPANY), folder)
-
-    assert task_no == NEW_TASK
+# --- W2 reads the task's own Client Documents block, nothing else -------------
 
 
-# --- W2's fallback: the task's own Client Documents block (issue 268) ---------
-
-
-def test_w2_books_on_the_tasks_own_block_when_the_documents_tab_shows_nothing(
-    serve, guard, folder
-):
-    # Live 4 Dec 2026 (issue 268): the project's Documents tab hit a server
-    # error and showed "No Document Found" in every section; the task's own
-    # detail screen showed "Client Documents (1)" with the PDF. Joey
-    # approved this pass path on 4 Dec 2026.
-    served = serve(company=TABLE_COMPANY, tasks=TASKS, tab_error="no_document")
-
-    task_no = run_book(served, guard, proceed_for(TABLE_COMPANY), folder)
-
-    assert task_no == NEW_TASK
-    assert actions(guard) == REOPEN + FILL + W2
-
-
-# The one run-output line for a fallback pass (PR 277 review, Nit 3;
-# decisions, 7 Dec 2026, SPEC.md W2 "Back and the document").
-FALLBACK_LINE = (
-    "INFO  W2: document read on the task's own block (Documents tab empty)\n"
-)
-
-
-def test_a_w2_fallback_pass_prints_one_info_line(serve, guard, folder, capsys):
-    served = serve(company=TABLE_COMPANY, tasks=TASKS, tab_error="no_document")
-
-    assert run_book(served, guard, proceed_for(TABLE_COMPANY), folder) == NEW_TASK
-    assert capsys.readouterr().out == FALLBACK_LINE
-
-
-def test_a_normal_w2_pass_prints_nothing(serve, guard, folder, capsys):
+def test_a_w2_pass_prints_nothing(serve, guard, folder, capsys):
     served = serve(company=TABLE_COMPANY, tasks=TASKS)
 
     assert run_book(served, guard, proceed_for(TABLE_COMPANY), folder) == NEW_TASK
     assert capsys.readouterr().out == ""
-
-
-def test_w2_s_fallback_takes_the_filed_as_name(serve, guard, folder):
-    served = serve(
-        company=TABLE_COMPANY, tasks=TASKS, filed=FILED, tab_error="no_document"
-    )
-
-    assert run_book(served, guard, proceed_for(TABLE_COMPANY), folder) == NEW_TASK
 
 
 @pytest.mark.parametrize(
@@ -1067,13 +965,12 @@ def test_w2_s_fallback_takes_the_filed_as_name(serve, guard, folder):
     [(), (FILE, FILE), ("PO_123456-020-01-READY.pdf",)],
     ids=["no-row", "two-rows", "wrong-file"],
 )
-def test_w2_s_fallback_is_an_accuracy_breach_unless_one_row_has_the_pdf(
+def test_w2_is_an_accuracy_breach_unless_one_row_has_the_pdf(
     task_docs, serve, guard, folder
 ):
     served = serve(
         company=TABLE_COMPANY,
         tasks=TASKS,
-        tab_error="no_document",
         task_docs=task_docs,
     )
 
@@ -1081,46 +978,7 @@ def test_w2_s_fallback_is_an_accuracy_breach_unless_one_row_has_the_pdf(
         run_book(served, guard, proceed_for(TABLE_COMPANY), folder)
 
     assert (stopped.value.field, stopped.value.step) == ("documents", "W2")
-    assert "open_project_tasks" not in actions(guard)
-
-
-def test_w2_s_fallback_needs_no_document_found_on_the_tab(serve, guard, folder):
-    # The tab's section with an empty table and no "No Document Found" is
-    # not the shape issue 268 saw: the task's block does not pass it.
-    served = serve(company=TABLE_COMPANY, tasks=TASKS, tab_error="empty_table")
-
-    with pytest.raises(AccuracyBreach) as stopped:
-        run_book(served, guard, proceed_for(TABLE_COMPANY), folder)
-
-    assert (stopped.value.field, stopped.value.step) == ("documents", "W2")
-
-
-def test_w2_s_fallback_needs_every_read_of_the_tab_empty(serve, guard, folder):
-    # Two rows on an early read, "No Document Found" after: one read that
-    # counted had rows, so the task's block does not pass it (PR review).
-    served = serve(company=TABLE_COMPANY, tasks=TASKS, tab_error="rows_then_none")
-
-    with pytest.raises(AccuracyBreach) as stopped:
-        run_book(served, guard, proceed_for(TABLE_COMPANY), folder)
-
-    assert (stopped.value.field, stopped.value.step) == ("documents", "W2")
-
-
-def test_a_tab_row_with_another_file_is_a_breach_whatever_the_task_block_shows(
-    serve, guard, folder
-):
-    # One row on the tab is read as now: the task's block never overrides it.
-    served = serve(
-        company=TABLE_COMPANY,
-        tasks=TASKS,
-        doc_file="PO_123456-020-01-READY.pdf",
-        task_docs=(FILE,),
-    )
-
-    with pytest.raises(AccuracyBreach) as stopped:
-        run_book(served, guard, proceed_for(TABLE_COMPANY), folder)
-
-    assert (stopped.value.field, stopped.value.step) == ("document_file", "W2")
+    assert actions(guard)[-1] == "open_new_task_detail"
 
 
 # --- the command: `run --client summit` books up to its cap -------------------

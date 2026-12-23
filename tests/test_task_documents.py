@@ -1,6 +1,6 @@
 """`booking.task_documents_shown`: the new task's own Client Documents block
-on its detail screen (row 19), read with no click (issue 268; decisions,
-6 Dec 2026).
+on its detail screen (row 19), read with no click: W2's only check of the
+PDF (Joey, 23 Dec 2026; before that its fallback, issue 268).
 
 Headless Chromium on a local fake of the task detail screen as the live
 read-only look saw it on 4 Dec 2026 (shapes only, values fake): an upload

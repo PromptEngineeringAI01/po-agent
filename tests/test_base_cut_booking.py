@@ -98,8 +98,6 @@ SUBMIT = [
     "submit_task",
     "open_new_task_detail",
     "back_to_project",
-    "open_project_documents",
-    "open_project_tasks",
 ]
 HOLD = ["open_hold", "set_hold_note", "confirm_hold"]
 CLOSE = '<div><span title="Close">close</span></div>'
@@ -130,6 +128,7 @@ def mysys(
     form_without: str | None = None,
     related_ticked: str | None = None,
     hold_lost: str | None = None,
+    no_file: str | None = None,
 ) -> str:
     """base_url after login, holding `tasks`. A new Base Cut's row shows
     `base_cut_status`. Only the first `detail_opens` clicks open a task's
@@ -138,6 +137,7 @@ def mysys(
     too. `form_without`: the id of a Create New Task control that isn't
     there. `related_ticked`: the task whose Hold dialog opens with a related
     job ticked; `hold_lost`: the one whose Hold leaves it as it was.
+    `no_file`: the task whose own screen lists no file.
     `opens`: the task screen clicks made before this load. The body's
     `data-tasks` holds every task MySys has, `data-opens` the clicks."""
     data = json.dumps(
@@ -152,6 +152,7 @@ def mysys(
             "formWithout": form_without,
             "relatedTicked": related_ticked,
             "holdLost": hold_lost,
+            "noFile": no_file,
         }
     )
     return f"""<!doctype html><meta charset="utf-8"><body>
@@ -170,6 +171,7 @@ def mysys(
 <div id="project" hidden><div>
   <h3 id="heading">{PLN} Fake Builder Lot 1 Fake Street</h3>
   <select id="task_select" onchange="if (this.selectedIndex === 0) showProject()"></select>
+  <div><h3><b>{PLN}</b></h3></div>
   <ul><li><strong>Client Internal No.:</strong> <span>{CLIENT_REF}</span></li>
     <li><strong>Address:</strong> <span>Lot 1 Fake Street Fakeville 6000 WA</span></li></ul>
   <h3>Client</h3><ul><li><strong><span>Project Creator:</span></strong> <a href="#">Fake Project Creator</a></li></ul>
@@ -217,9 +219,6 @@ function tab(view) {{
   byId('tasks').hidden = view !== 'tasks';
   byId('create').hidden = view !== 'tasks';
   byId('documents').hidden = view !== 'documents';
-  const section = (no, body) => '<div><div><h3>' + no + '</h3></div>' + body + '</div>';
-  byId('documents').innerHTML = section('{PLN}', '<div>No Document Found</div>') + TASKS.map((t) => section(t.no,
-    '<table><thead><tr><th></th><th>Type</th><th>File</th></tr></thead><tbody><tr><td></td><td>Client Documents</td><td>' + t.file + '</td></tr></tbody></table>')).join('');
 }}
 function openForm() {{
   const line = (label, control) => '<div><div>' + label + '</div>' + control + '</div>';
@@ -266,7 +265,8 @@ function openTask(no) {{
     + '<div><div><h3>' + no + ' [' + t.name + ']</h3></div><div><ul><li><strong>Lodged By:</strong> <span>' + t.lodged + '</span></li>'
     + '<li><strong>PO Number:</strong> <span>' + t.po + '</span></li></ul><div><hr><strong>Notes</strong><span id="notes"></span></div></div></div>'
     + '<div><div><h3>Client</h3></div><div><ul><li><strong>Task Creator:</strong> <a href="#">' + t.creator + '</a></li></ul></div></div>'
-    + '<div><h4>Client Documents (1)</h4><table><tr><td><a href="#">' + t.file + '</a></td></tr></table></div>';
+    + (FAKE.noFile === t.name ? '<div><h4>Client Documents (0)</h4><table></table></div>'
+      : '<div><h4>Client Documents (1)</h4><table><tr><td><a href="#">' + t.file + '</a></td></tr></table></div>');
   byId('notes').innerText = t.note;
   byId('project_tabs').hidden = true;
   byId('tasks').hidden = true;
@@ -543,6 +543,16 @@ def test_both_tasks_are_made_and_held_one_after_the_other(serve, guard, folder, 
         assert made_task["file"] == FILE
 
 
+def test_a_base_cut_without_its_pdf_stops_at_c2(serve, guard, folder, monkeypatch):
+    # The base cut's own block, not the compaction's, which holds the PDF.
+    monkeypatch.setattr(wait, "LOAD_TIMEOUT_MS", 3000)  # the block is read to the end
+
+    with pytest.raises(AccuracyBreach) as caught:
+        book(serve(no_file=BASE_CUT), guard, folder)
+
+    assert (caught.value.step, caught.value.field) == ("C2", "documents")
+
+
 def test_only_a_base_cut_is_made_and_held_in_w1_to_w3(
     serve, guard, folder, monkeypatch
 ):
@@ -780,20 +790,20 @@ def test_a_base_cut_not_held_is_a_partial_write(
 def test_the_kill_switch_before_the_base_cut_s_hold_is_a_partial_write(
     items, step, serve, guard, folder, monkeypatch, switch_off
 ):
-    real = booking.check_project_document
+    real = booking.check_task_detail
 
     def then_off(*args, **kwargs):
         if kwargs["name"] == BASE_CUT:
             switch_off()
         return real(*args, **kwargs)
 
-    monkeypatch.setattr(booking, "check_project_document", then_off)
+    monkeypatch.setattr(booking, "check_task_detail", then_off)
 
     with pytest.raises(PartialWrite) as caught:
         book(serve(), guard, folder, items)
 
     assert caught.value.step == step
-    assert actions(guard)[-1] == "open_project_tasks"
+    assert actions(guard)[-1] == "back_to_project"
 
 
 def test_a_guard_refusal_at_the_base_cut_s_hold_stops_the_run(
