@@ -22,7 +22,8 @@ project_document_type = "Client Documents"         # W2 Type, to confirm (S4)
 # "previous_task": the Task Creator of the project's highest task number,
 # Variations included, Cancelled and Agent 2's own left out; the Project
 # Creator when none names anyone (Joey, 23 Dec 2026). The title's, the PDF's
-# and the project's names need not name one row: the site address decides (Joey, 10 Dec 2026; SPEC.md -> Client 2, Decision checks).
+# and the project's names need not name one row: the site address decides
+# (Joey, 10 Dec 2026; SPEC.md -> Client 2, Decision checks).
 
 [[company]]
 name = "Summit Easystart"
