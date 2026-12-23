@@ -1456,7 +1456,9 @@ def creator_rows(window: Locator) -> tuple[CreatorRow, ...] | None:
     a settled table: two equal reads in a row whose numbers are exactly those
     the task select lists. None when that doesn't come in time: a task the
     table didn't give could be the previous one (Joey, 23 Dec 2026). No task
-    at all is () only when the list has surely loaded (`_no_task_loaded`)."""
+    at all is () only when the list has loaded (`_no_task_loaded`). Call it
+    after `settled_project_tasks`, as `_lookup_and_window` does: with no such
+    task that waits its full 15 s, the main protection against a slow list."""
 
     def read() -> tuple[CreatorRow, ...] | None:
         try:
@@ -1473,10 +1475,10 @@ def creator_rows(window: Locator) -> tuple[CreatorRow, ...] | None:
 
 
 def _no_task_loaded(window: Locator) -> bool:
-    """The task list has loaded and is empty (row 10): MySys sends the table
-    with its row template in the body and replaces that by the tasks' rows,
-    so a body with no row has been filled, with none. Exactly one such table,
-    and nothing but the placeholder in the task select."""
+    """The task list has loaded and is empty (row 10): by the page's source,
+    the body holds a row template until the tasks' rows replace it, so a body
+    with no row has been filled, with none. Exactly one such table, and
+    nothing but the placeholder in the task select."""
     tables = [
         table
         for table in window.locator("table").all()
