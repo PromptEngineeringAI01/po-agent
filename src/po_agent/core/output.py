@@ -46,8 +46,6 @@ InfoMessage = Literal[
     "older copies ignored from now on: {count}",
     "hold re-check: {checked} checked, {lost} not on hold",
     "hold re-check cap reached: {left} tasks not checked",
-    # W2 passed on the task's own block (issue 268; decisions, 7 Dec 2026).
-    "W2: document read on the task's own block (Documents tab empty)",
     "demo: note found",
     "demo: note taken",
     "demo: attachment downloaded",

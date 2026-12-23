@@ -1093,9 +1093,9 @@ def task_documents_shown(
     (`documents_block`; live 4 Dec 2026, issue 268). True only once two
     reads in a row are equal and show the PDF once (`one_document`, by the
     PDF's file name or one of `filed_as`); else False after
-    LOAD_TIMEOUT_MS. Nothing is clicked and it never raises: W2's fallback
-    when the project's Documents tab shows nothing (check_project_document;
-    decisions, 6 Dec 2026)."""
+    LOAD_TIMEOUT_MS. Nothing is clicked and it never raises. W2's only read
+    of the PDF: the project's Documents tab fails on MySys's side for some
+    projects (Joey, 23 Dec 2026)."""
     read = documents_block(page, window, document_type)
     names = tuple(filed_as) if filed_as else (file_name,)
     try:
@@ -1108,126 +1108,37 @@ def task_documents_shown(
 
 
 def back_to_project(
-    guard: ActionGuard, page: Page, window: Locator, pln: str
+    guard: ActionGuard,
+    page: Page,
+    window: Locator,
+    pln: str,
+    *,
+    task_no: str | None = None,
+    name: str = COMPACTION_TEST,
 ) -> Locator:
-    """Chooses "-- Select Task --" in the window's select: the project again."""
+    """Chooses "-- Select Task --" in the window's select: the project again,
+    on its Tasks tab. With `task_no`, the row of that task, called `name`,
+    must show too (W2, before the Hold)."""
     placeholder = page.locator("option").filter(has_text=_exact(driver.SELECT_TASK))
     select = window.locator("select").filter(has=placeholder)
     guard.act("back_to_project", window, select, driver.SELECT_TASK)
     project = project_window(page, pln)
     if not _shows(project, wait.LOAD_TIMEOUT_MS):
         raise PartialWrite("project window did not come back")
+    if task_no is not None and not _shows(
+        _task_header(project, task_no, name), wait.LOAD_TIMEOUT_MS
+    ):
+        raise PartialWrite("task table did not come back")
     return project
-
-
-# A section of the project's Documents tab is headed by a task or project
-# number (row 19).
-_SECTION_HEADING = re.compile(r"^(tsk|pln)_\d+$", re.IGNORECASE)
 
 
 def project_tabs_window(page: Page, pln: str) -> Locator:
     """The project window on any of its tabs: Create New Task shows on the
-    Tasks tab only (seam 2, 4 Nov 2026), so the Documents tab is found by the
-    heading and the Tasks button."""
+    Tasks tab only (seam 2, 4 Nov 2026), so another tab (the Log) is found by
+    the heading and the Tasks button."""
     heading = page.get_by_role("heading", name=re.compile(rf"^{re.escape(pln)} "))
     tasks = page.get_by_role("button", name="Tasks", exact=True)
     return _innermost(page, heading, tasks)
-
-
-def check_project_document(
-    guard: ActionGuard,
-    page: Page,
-    pln: str,
-    task_no: str,
-    file_name: str,
-    document_type: str,
-    *,
-    filed_as: Sequence[str] | None = None,
-    task_documents: bool = False,
-    name: str = COMPACTION_TEST,
-) -> bool:
-    """Row 19: the project's Documents tab, the section headed by the new
-    task number (older tasks have their own copies): exactly one row, Type
-    `document_type` (the profile's: Client Documents on both sites, the
-    Documents block's Type; decisions, 12 Nov 2026), File starting with the
-    PDF's file name, or with one of `filed_as` when given (the Proceed's
-    `document_names`, task 9.14). The rows count once settled (issue
-    256). No section -> PartialWrite; "No Document Found" or any other row
-    -> AccuracyBreach. One pass path besides (issue 268; decisions, 6 Dec
-    2026): with `task_documents` (the task's own block showed the one row,
-    task_documents_shown), a tab that showed no row and "No Document Found"
-    in the task's section and under every section heading on every read
-    that counted (MySys's server error on the tab) passes.
-    Then the Tasks button, back to the task table for W3; returns True
-    only when W2 passed on that pass path (the booker's INFO line)."""
-    window = project_tabs_window(page, pln)
-    documents = window.get_by_role("button", name="Documents", exact=True)
-    guard.act("open_project_documents", window, documents)
-    none = page.get_by_text("No Document Found", exact=True)
-    section = _section(
-        window,
-        page.get_by_role("heading", name=task_no, exact=True),
-        page.locator("table").or_(none),
-    )
-    if not _shows(section, wait.LOAD_TIMEOUT_MS):
-        raise PartialWrite("project documents not as mapped")
-    readable = False
-    tab_empty = True  # every read that counted: the issue 268 shape
-
-    def read() -> tuple[tuple[str, ...], ...] | None:
-        """The section's rows; None while it is not the task's own section
-        (one task or project heading: until the task's rows render, the
-        innermost match is the container of every section) or not readable."""
-        nonlocal readable, tab_empty
-        try:
-            if section.get_by_role("heading", name=_SECTION_HEADING).count() != 1:
-                return None
-            rows = section.locator("tr").filter(has=page.locator("td")).all()
-            read_rows = tuple(
-                tuple(c.strip() for c in row.locator("td").all_inner_texts())
-                for row in rows
-            )
-            headings = window.get_by_role("heading", name=_SECTION_HEADING).count()
-            empty = (
-                not read_rows
-                and section.get_by_text("No Document Found", exact=True).count() == 1
-                and window.get_by_text("No Document Found", exact=True).visible.count()
-                == headings
-            )
-        except PlaywrightError:
-            return None
-        readable = True
-        tab_empty = tab_empty and empty
-        return read_rows
-
-    # Live 3 Dec 2026 (issue 256): read once, the tab showed the section
-    # before its one row. Exactly one row, the same on two reads in a row,
-    # within LOAD_TIMEOUT_MS; none or several -> AccuracyBreach, never
-    # readable as the task's own section -> UnexpectedScreen.
-    settled = wait.settled(wait.within(page), read, lambda rows: len(rows) == 1)
-    if settled is None:
-        if not readable:
-            raise UnexpectedScreen("project documents not readable")
-        # Live 4 Dec 2026 (issue 268): the tab failed server-side and showed
-        # "No Document Found" everywhere; the task's own block showed the
-        # one row. Only that shape and that block pass; never "at least one".
-        if not (tab_empty and task_documents):
-            raise AccuracyBreach("document not as booked", field="documents")
-        fallback = True
-    else:
-        fallback = False
-        (cells,) = settled
-        if len(cells) < 3 or cells[1] != document_type:
-            raise AccuracyBreach("document not as booked", field="document_type")
-        names = tuple(filed_as) if filed_as else (file_name,)
-        if not any(cells[2].startswith(filed) for filed in names):
-            raise AccuracyBreach("document not as booked", field="document_file")
-    tasks = window.get_by_role("button", name="Tasks", exact=True)
-    guard.act("open_project_tasks", window, tasks)
-    project = project_window(page, pln)
-    if not _shows(_task_header(project, task_no, name), wait.LOAD_TIMEOUT_MS):
-        raise PartialWrite("task table did not come back")
-    return fallback
 
 
 # Hold (rows 11-12)
