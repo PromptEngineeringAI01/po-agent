@@ -9,6 +9,7 @@ from collections.abc import Iterator, Mapping, Sequence
 from po_agent.core.errors import PartialWrite, UnexpectedScreen
 from po_agent.core.models import (
     COMPACTION_TEST,
+    CreatorRow,
     ProjectTask,
     TaskWithVariations,
     VariationSubRow,
@@ -30,6 +31,10 @@ CANCELLED = "Cancelled"
 # a Notes table row (row 34, also read by `task_rows`) holding such a number
 # in its text is not one.
 _VARIATION_HEADER = re.compile(r"(?:↳ ?)?(?:Variation )?\((tsk_[0-9]+) Variation\)")
+# Any task's header cell, whitespace collapsed: as `_TASK_HEADER`, or with a
+# Task Name before the bar, "(tsk_200001) <task name> | <name>" (row 35; live
+# Summit Renovations projects, 23 Dec 2026), which `_TASK_HEADER` never matches.
+_ANY_TASK_HEADER = re.compile(r"\((tsk_[0-9]+)\) (?:.* )?\| ")
 # The task header buttons mapped on live and the test site (rows 07, 35).
 _BUTTON_LABELS = "Undo Cancellation|Un-Hold|Unassign|Variation|Cancel|Hold"
 _BUTTON_RUN = re.compile(rf"(?:\s*(?:{_BUTTON_LABELS}))*\s*$")
@@ -156,6 +161,28 @@ def _sub_rows(
                 task_no=match.group(1),
                 lodged_by=details[0].strip() if details else "",
                 task_creator=details[1].strip() if details else "",
+            )
+        )
+    return tuple(found)
+
+
+def creator_rows(rows: Sequence[Sequence[str]]) -> tuple[CreatorRow, ...]:
+    """Every task, with or without a Task Name, and every Variation in table
+    order, for Summit's previous-task rule (Joey, 23 Dec 2026). A details row
+    missing or not in a mapped layout leaves its cells empty (unknown)."""
+    found = []
+    for index, cells in enumerate(rows):
+        header = " ".join(cells[0].split()) if cells else ""
+        match = _ANY_TASK_HEADER.match(header) or _VARIATION_HEADER.match(header)
+        if match is None:
+            continue
+        details = _mapped(_details(rows, index))
+        found.append(
+            CreatorRow(
+                task_no=match.group(1),
+                lodged_by=details[0].strip() if details else "",
+                task_creator=details[1].strip() if details else "",
+                status=details[-1].strip() if details else "",
             )
         )
     return tuple(found)

@@ -73,7 +73,9 @@ class SummitClient:
         return OneIframeBody()
 
     def project_rule(self) -> ProjectRule:
-        return decision.SummitProjectRule.agent_2(self.profile.company)
+        return decision.SummitProjectRule.agent_2(
+            self.profile.company, self.profile.agent_user_name
+        )
 
     def decide(
         self,
@@ -97,6 +99,7 @@ class SummitClient:
             texts,
             lookup,
             companies=self.profile.company,
+            agent=self.profile.agent_user_name,
         )
 
     def document_type(self) -> str:

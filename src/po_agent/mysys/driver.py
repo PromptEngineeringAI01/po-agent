@@ -43,6 +43,7 @@ from po_agent.core.errors import (
 from po_agent.core.models import (
     COMPACTION_TEST,
     BodyRule,
+    CreatorRow,
     MySysLookup,
     NewTask,
     NotePoolFilters,
@@ -1356,6 +1357,8 @@ def note_downloads(page: Page, folder: Path) -> Iterator[None]:
 
 SELECT_TASK = "-- Select Task --"
 NAMED_TASK_OPTION = re.compile(r"^\((tsk_\d+)\) \[(.+)\]$")  # any name (row 35)
+# Any task's option, its Task Name and a Variation's included (row 35).
+_ANY_TASK_OPTION = re.compile(r"(?:↳ ?)?\((tsk_\d+)(?: Variation)?\) ")
 
 
 def task_rows(window: Locator) -> list[list[str]]:
@@ -1430,16 +1433,40 @@ def _named_task_options(window: Locator, names: Sequence[str]) -> set[str]:
     """The numbers of the top-level tasks named one of `names` in the
     window's "-- Select Task --" select (row 35: `(tsk_<n>) [<task>]`; a
     Variation's `↳ (tsk_<n> Variation) [<task>]` never matches)."""
+    options = set()
+    for text in _task_options(window):
+        match = NAMED_TASK_OPTION.fullmatch(text)
+        if match and match.group(2) in names:
+            options.add(match.group(1))
+    return options
+
+
+def _task_options(window: Locator) -> list[str]:
+    """The "-- Select Task --" select's option texts, whitespace collapsed."""
     placeholder = window.page.locator("option").filter(has_text=_exact(SELECT_TASK))
     select = window.locator("select").filter(has=placeholder)
     if select.count() != 1:
         raise UnexpectedScreen("task select not found once")
-    options = set()
-    for text in select.locator("option").all_inner_texts():
-        match = NAMED_TASK_OPTION.fullmatch(" ".join(text.split()))
-        if match and match.group(2) in names:
-            options.add(match.group(1))
-    return options
+    options = select.locator("option").all_inner_texts()
+    return [" ".join(text.split()) for text in options]
+
+
+def creator_rows(window: Locator) -> tuple[CreatorRow, ...] | None:
+    """Every task and Variation with its creator (`tasks.creator_rows`) from
+    a settled table: two equal reads in a row whose numbers are exactly those
+    the task select lists. None when that doesn't come in time: a task the
+    table didn't give could be the previous one (Joey, 23 Dec 2026)."""
+
+    def read() -> tuple[CreatorRow, ...] | None:
+        try:
+            found = task_table.creator_rows(task_rows(window))
+            options = map(_ANY_TASK_OPTION.match, _task_options(window))
+            listed = {match.group(1) for match in options if match}
+        except (UnexpectedScreen, PlaywrightError):
+            return None  # a half-rendered row
+        return found if {row.task_no for row in found} == listed else None
+
+    return wait.settled(wait.within(window.page), read, lambda _: True)
 
 
 VariationRead = tuple[tuple[ProjectTask, ...], tuple[TaskWithVariations, ...]]
@@ -1566,8 +1593,8 @@ def reopen_project(
     again for a rule that `reads_task_pos`: a person may have corrected one
     to this PO, or put a Variation under it; then the task numbers once
     more, as those reads take seconds), and the rule's recheck passes
-    (Summit: a Project Creator row's Project Creator unchanged, decisions 4
-    Dec 2026). Any mismatch -> WriteNotStarted."""
+    (Summit: a previous-task row's creator unchanged, decisions 23 Dec 2026).
+    Any mismatch -> WriteNotStarted."""
     from po_agent.mysys import task_po  # it imports this module
 
     task = task or proceed.new_tasks[0]
@@ -1759,11 +1786,12 @@ def _lookup_and_window(
         project_tasks = settled_project_tasks(project, settle_names)
     project_internal_no = booking.client_internal_no(project)
     address = _labelled(project, "Address:")
-    # Row 07's Client block, only for a rule that takes its creator from it
-    # (Summit's Agent 2; decisions, 4 Dec 2026).
-    project_creator = (
-        _labelled(project, "Project Creator:") if rule.reads_project_creator else ""
-    )
+    # Row 07's Client block and every task's creator, only for a rule that
+    # takes its creator from them (Summit's Agent 2; decisions, 23 Dec 2026).
+    project_creator, creators = "", None
+    if rule.reads_project_creator:
+        project_creator = _labelled(project, "Project Creator:")
+        creators = creator_rows(project)
     certified_by: tuple[StageCertifier, ...] = ()
     if certifiers:  # Agent 3's peek: read only (Joey, 14 Dec 2026)
         live = [
@@ -1787,6 +1815,7 @@ def _lookup_and_window(
         project_internal_no=project_internal_no,
         address=address,
         project_creator=project_creator,
+        creator_rows=creators,
         project_tasks=project_tasks,
         task_pos=task_pos,
         variation_tasks=variation_tasks,

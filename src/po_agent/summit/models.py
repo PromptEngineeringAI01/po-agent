@@ -24,8 +24,9 @@ def filed_names(file_name: str) -> tuple[str, ...]:
 class SummitProceed(Proceed):
     """Summit's step 11: the shared `Proceed` with Summit's PO checked again,
     the Note's original assignee (the take's recheck and the return, 9.13)
-    and, for a Project Creator row, the Project Creator (W1's recheck;
-    decisions, 4 Dec 2026), so a malformed decision can't reach a write.
+    and whether the creator was read from the project (a previous-task row:
+    W1 reads it again; decisions, 23 Dec 2026), so a malformed decision can't
+    reach a write.
 
     `compaction` and `base_cut` say which tasks to make (Joey, 17 Dec 2026;
     SPEC.md -> Client 2, Base Cut Inspection): an item the PO doesn't order,
@@ -35,7 +36,7 @@ class SummitProceed(Proceed):
     po_number: str = Field(pattern=PO_PATTERN)
     pdf_file_name: str = Field(pattern=r"^.+\.(?i:pdf)$")
     original_assignee: str = Field(min_length=1)
-    project_creator: str | None = None
+    creator_from_project: bool = False
     compaction: bool = True
     base_cut: NewTask | None = None
 
@@ -66,8 +67,6 @@ class SummitProceed(Proceed):
             raise ValueError("blank original assignee")
         if self.creator.strip() in ("", "---"):
             raise ValueError("creator names nobody")
-        if self.project_creator not in (None, self.creator):
-            raise ValueError("creator is not the Project Creator")
         if not self.new_tasks:
             raise ValueError("no task to make")
         if self.base_cut is not None and self.base_cut.name != BASE_CUT:
