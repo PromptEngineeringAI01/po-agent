@@ -17,7 +17,7 @@ import pytest
 from playwright.sync_api import Browser, Locator, Page
 
 from po_agent.core.errors import UnexpectedScreen
-from po_agent.core.models import ProjectTask
+from po_agent.core.models import CreatorRow, ProjectTask
 from po_agent.mysys import booking, driver, tasks, wait
 
 AGENT = "Agent 1 (MySys Only)"
@@ -280,3 +280,75 @@ def test_a_compaction_task_after_other_tasks_is_still_waited_for(page):
         "tsk_200001": "Cancelled",
         "tsk_200002": "New Project",
     }
+
+
+# --- the creator read (Joey, 23 Dec 2026): the select says it is whole ---------
+
+
+def creator_page(options: tuple[str, ...], *, status: str = "Certification Passed"):
+    def cells(creator: str, shown: str) -> str:
+        middle = "<td>x</td>" * 7
+        return f"<tr><td>---</td><td>{creator}</td>{middle}<td>{shown}</td></tr>"
+
+    rows = (
+        "<tr><td><div><span>(tsk_300001) 123456 FAKE JOB | Letter</span></div></td></tr>"
+        + cells("Fake Creator A", "Certification Passed")
+        + "<tr><td><div><span>↳</span> <span>Variation</span> <span>(tsk_300002 Variation)</span></div></td></tr>"
+        + cells("Fake Creator B", status)
+    )
+    choices = "".join(f"<option>{text}</option>" for text in options)
+    page = project_page(options=(), rows=rows, late_ms=0)
+    return page.replace(
+        "-- Select Task --</option>", f"-- Select Task --</option>{choices}"
+    )
+
+
+TASK_OPTION = "(tsk_300001) 123456 FAKE JOB [Letter]"
+VARIATION_OPTION = "&nbsp;&nbsp;↳ (tsk_300002 Variation) [Letter]"
+
+
+def read_creators(page, html: str):
+    page.set_content(html)
+    return driver.creator_rows(booking.project_window(page, "pln_10001"))
+
+
+def test_the_creator_read_is_every_task_the_select_lists(page):
+    found = read_creators(page, creator_page((TASK_OPTION, VARIATION_OPTION)))
+
+    assert found is not None
+    assert [(row.task_no, row.task_creator) for row in found] == [
+        ("tsk_300001", "Fake Creator A"),
+        ("tsk_300002", "Fake Creator B"),
+    ]
+    assert found[1] == CreatorRow(
+        task_no="tsk_300002",
+        lodged_by="---",
+        task_creator="Fake Creator B",
+        status="Certification Passed",
+    )
+
+
+@pytest.mark.usefixtures("short_waits")
+@pytest.mark.parametrize(
+    "options",
+    [
+        (TASK_OPTION, VARIATION_OPTION, "(tsk_300003) FAKE [Letter]"),
+        (TASK_OPTION,),
+    ],
+    ids=["a-task-the-table-did-not-give", "a-task-the-select-does-not-list"],
+)
+def test_the_creator_read_is_none_when_the_select_and_table_differ(options, page):
+    assert read_creators(page, creator_page(options)) is None
+
+
+def test_a_variation_status_that_fills_in_late_is_read_settled(page):
+    late = """<script>setTimeout(() => {
+      const cells = [...document.querySelectorAll('#tasks td')];
+      cells.find(cell => cell.textContent === 'Loading').textContent = 'Cancelled';
+    }, 150)</script>"""
+    html = creator_page((TASK_OPTION, VARIATION_OPTION), status="Loading") + late
+
+    found = read_creators(page, html)
+
+    assert found is not None
+    assert found[1].status == "Cancelled"

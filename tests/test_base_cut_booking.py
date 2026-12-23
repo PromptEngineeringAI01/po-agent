@@ -392,7 +392,9 @@ def search(monkeypatch) -> FakeSearch:
 
 
 def rule() -> SummitProjectRule:
-    return SummitProjectRule.agent_2(load_client("summit", "live", CONFIG_DIR).company)
+    return SummitProjectRule.agent_2(
+        load_client("summit", "live", CONFIG_DIR).company, AGENT
+    )
 
 
 def peek(served, guard, items=BOTH) -> Skip | SummitProceed:
@@ -414,6 +416,7 @@ def peek(served, guard, items=BOTH) -> Skip | SummitProceed:
             guard, page, *login, CLIENT_REF, rule(), task_names=task_names
         ),
         companies=load_client("summit", "live", CONFIG_DIR).company,
+        agent=AGENT,
     )
 
 

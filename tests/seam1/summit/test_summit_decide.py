@@ -24,6 +24,7 @@ from po_agent.core.config import load_client
 from po_agent.core.models import (
     BASE_CUT,
     COMPACTION_TEST,
+    CreatorRow,
     MySysLookup,
     NoteSnapshot,
     ProjectTask,
@@ -39,7 +40,8 @@ HERE = Path(__file__).parent
 PO = tomllib.loads((HERE / "reader_cases.toml").read_text(encoding="utf-8"))["po"]
 _RAW = tomllib.loads((HERE / "decide_cases.toml").read_text(encoding="utf-8"))
 CASES: list[dict[str, Any]] = _RAW["case"]
-COMPANIES = load_client("summit", "live").company
+PROFILE = load_client("summit", "live")
+COMPANIES, AGENT = PROFILE.company, PROFILE.agent_user_name
 PDF_BYTES = b"%PDF-stand-in"
 ORIGINAL_ASSIGNEE = "Fake Admin One"
 # SPEC's rows decided before the one project lookup (cheap first).
@@ -94,18 +96,34 @@ def lookup_of(case: dict[str, Any]) -> MySysLookup:
         if "project_creator" in case
         else {}
     )
+    tasks = case.get("project_tasks", base["project_tasks"])
+    # Every task and Variation, for the creator (Joey, 23 Dec 2026).
+    creator_rows = case.get(
+        "creator_rows",
+        [
+            {
+                "task_no": task["task_no"],
+                "lodged_by": "Fake Admin",
+                "task_creator": task["task_creator"],
+                "status": task["status"],
+            }
+            for task in tasks
+        ],
+    )
     return MySysLookup(
         **read,
+        creator_rows=(
+            None
+            if case.get("creator_rows_not_read")
+            else tuple(CreatorRow(**row) for row in creator_rows)
+        ),
         search_rows=tuple(
             SearchRow(**row) for row in case.get("search_rows", base["search_rows"])
         ),
         more_pages=case.get("more_pages", base["more_pages"]),
         project_internal_no=case.get("internal_no", base["internal_no"]),
         address=case.get("address", base["address"]),
-        project_tasks=tuple(
-            ProjectTask(**task)
-            for task in case.get("project_tasks", base["project_tasks"])
-        ),
+        project_tasks=tuple(ProjectTask(**task) for task in tasks),
         task_pos=tuple(TaskPo(**shown) for shown in case.get("task_pos", ())),
     )
 
@@ -132,6 +150,7 @@ def run(case: dict[str, Any]) -> tuple[Skip | SummitProceed, FakeLookup]:
         texts_of(case),
         lookup,
         companies=COMPANIES,
+        agent=AGENT,
     )
     return result, lookup
 
@@ -149,9 +168,7 @@ def test_summit_decide_case(case: dict[str, Any]) -> None:
     assert result.creator == case["expect_creator"]
     assert result.existing_task_nos == tuple(case.get("expect_task_nos", []))
     assert result.other_po_task_nos == tuple(case.get("expect_other_po_nos", []))
-    assert result.project_creator == (
-        case["expect_creator"] if case.get("expect_project_creator") else None
-    )
+    assert result.creator_from_project is case.get("expect_creator_from_project", False)
     # The tasks to make, in order (Joey, 17 Dec 2026: the compaction first).
     made = case.get("expect_new_tasks", [COMPACTION_TEST])
     assert [task.name for task in result.new_tasks] == made

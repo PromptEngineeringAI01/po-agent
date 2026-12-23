@@ -24,6 +24,7 @@ import pytest
 from seam1_cases import text_pdf
 from summit_real_pos import SeamRun, evaluate_cases, false_proceeds, seam_report_lines
 
+from po_agent.core.models import Skip, SkipReason
 from po_agent.summit.models import SummitProceed
 
 SUMMIT = Path(__file__).resolve().parent
@@ -218,23 +219,36 @@ def test_a_skip_the_case_doesnt_expect_is_reported_not_judged(tmp_path) -> None:
     assert "false PROCEED: 0" in lines
 
 
-def test_a_project_creator_row_proceeds_with_the_lookups_project_creator(
-    tmp_path,
-) -> None:
-    """SPEC (Real-PO seam): the lookup carries the Project Creator for a
-    Project Creator row (Summit Projects: decisions, 4 Dec 2026)."""
-    project_creator_row = (
+CREATOR_ROWS = """
+[[case.lookup.creator_rows]]
+task_no = "tsk_300001"
+lodged_by = "---"
+task_creator = "Fake Staff Two"
+status = "Complete"
+"""
+
+
+@pytest.mark.parametrize("read", [True, False], ids=["read", "left-out"])
+def test_a_previous_task_row_needs_the_lookups_creator_rows(read, tmp_path) -> None:
+    """SPEC (Real-PO seam): the lookup carries every task's and Variation's
+    creator for a previous-task row (Summit Projects: decisions, 23 Dec
+    2026); left out, the case skips, never a false PROCEED."""
+    previous_task_row = (
         CLEAN.replace('company = "Summit Homes Group"', 'company = "Summit Projects"')
         .replace('expect_creator = "Compactions"', 'expect_creator = "Fake Staff Two"')
         .replace(
             'project_internal_no = "123456"',
-            'project_internal_no = "123456"\nproject_creator = "Fake Staff Two"',
+            'project_internal_no = "123456"\nproject_creator = "Fake Staff One"',
         )
     )
-    run = evaluate_cases(fake_private(tmp_path, project_creator_row, (NAME_1,)))
+    text = previous_task_row + (CREATOR_ROWS if read else "")
+    run = evaluate_cases(fake_private(tmp_path, text, (NAME_1,)))
     result = run.cases[0].result
-    assert isinstance(result, SummitProceed)
-    assert result.creator == "Fake Staff Two"
+    if read:
+        assert isinstance(result, SummitProceed)
+        assert result.creator == "Fake Staff Two"
+    else:
+        assert result == Skip(reason=SkipReason.CREATOR_UNKNOWN)
     assert "false PROCEED: 0" in seam_report_lines(run)
 
 

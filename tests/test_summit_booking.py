@@ -9,7 +9,7 @@ and the advisor's 26 Nov 2026 decisions:
   local HTML file that is base_url, as tests/test_booker_offline.py): W1's
   reopen and Create New Task, W2's Submit and read-backs, with a Summit
   Proceed from Summit's own decision engine (never built by hand). The
-  decided creator, from the table or the Project Creator, reaches the
+  decided creator, from the table or the previous task, reaches the
   form and every read-back; the Creator options are read before anything
   is selected and the creator must be exactly one of them, surrounding
   whitespace stripped, case-sensitive, else WRITE_NOT_STARTED /
@@ -63,6 +63,7 @@ from po_agent.core import controls, run, secrets, trace
 from po_agent.core.config import CONFIG_DIR, load_client
 from po_agent.core.errors import AccuracyBreach, GuardRefusal, WriteNotStarted
 from po_agent.core.models import (
+    CreatorRow,
     MySysLookup,
     NoteSnapshot,
     ProjectTask,
@@ -148,13 +149,31 @@ W2 = [
 CLOSE = '<div><span title="Close">close</span></div>'
 
 
+def header_of(task_no: str, name: str) -> str:
+    if name == "Variation":
+        return f"↳ Variation ({task_no} Variation)"
+    return f"({task_no}) {name}" if " | " in name else f"({task_no}) | {name}"
+
+
+def option_of(task_no: str, name: str) -> str:
+    """The task select's option (rows 10, 35)."""
+    if name == "Variation":
+        return f"<option>&nbsp;&nbsp;↳ ({task_no} Variation) [Letter]</option>"
+    title, _, kind = name.rpartition(" | ")
+    return f"<option>({task_no}) {title + ' ' if title else ''}[{kind}]</option>"
+
+
 def task_rows(tasks) -> str:
+    """Each task's header and details row, the ten cells live shows (row 35).
+    `name` may hold a Task Name before a bar ("FAKE JOB | Letter"), and
+    "Variation" is a Variation sub-row; a fifth value is its Lodged By."""
     rows = ""
-    for task_no, name, creator, status in tasks:
+    for task_no, name, creator, status, *lodged in tasks:
         buttons = "<button>Undo Cancellation</button>" if status == "Cancelled" else ""
         rows += (
-            f"<tr><td><div><span>({task_no}) | {name}</span>{buttons}</div></td></tr>"
-            f"<tr><td>Fake Lodger</td><td onclick=\"openTask('{task_no}')\">{creator}</td><td>{status}</td></tr>"
+            f"<tr><td><div><span>{header_of(task_no, name)}</span>{buttons}</div></td></tr>"
+            f"<tr><td>{lodged[0] if lodged else 'Fake Lodger'}</td><td onclick=\"openTask('{task_no}')\">{creator}</td>"
+            f"{'<td>x</td>' * 7}<td>{status}</td></tr>"
         )
     return rows
 
@@ -207,10 +226,7 @@ def summit_mysys(
     2 s, then "No Document Found" everywhere.
 
     An older task's detail screen shows its PO Number from `older_pos`."""
-    compaction = [t for t in tasks if t[1] == "Compaction Test"]
-    options = "".join(
-        f"<option>({task_no}) [Compaction Test]</option>" for task_no, *_ in compaction
-    )
+    options = "".join(option_of(task_no, name) for task_no, name, *_ in tasks)
     creator_options = "".join(f"<option>{text}</option>" for text in creators)
     data = json.dumps(
         {
@@ -476,24 +492,30 @@ def search(monkeypatch):
     monkeypatch.setattr(driver, "search_note", fake)
 
 
-def lookup_of(company: str, tasks, project_creator: str | None = None) -> MySysLookup:
-    read = {} if project_creator is None else {"project_creator": project_creator}
+def lookup_of(company: str, tasks) -> MySysLookup:
     return MySysLookup(
-        **read,
         search_rows=(SearchRow(pln=PLN, client_ref_no=CLIENT_REF, company=company),),
         more_pages=False,
         project_internal_no=CLIENT_REF,
         address=SUMMIT_ADDRESS,  # summit_pdf's site address (10 Dec 2026)
         project_tasks=tuple(
             ProjectTask(task_no=n, name=name, task_creator=c, status=s)
-            for n, name, c, s in tasks
+            for n, name, c, s, *_ in tasks
+            if name != "Variation" and " | " not in name
+        ),
+        creator_rows=tuple(
+            CreatorRow(
+                task_no=n,
+                lodged_by=lodged[0] if lodged else "Fake Lodger",
+                task_creator=c,
+                status=s,
+            )
+            for n, _, c, s, *lodged in tasks
         ),
     )
 
 
-def proceed_for(
-    company: str, tasks=TASKS, project_creator: str | None = None
-) -> SummitProceed:
+def proceed_for(company: str, tasks=TASKS) -> SummitProceed:
     """Summit's decision engine on a fake Note, PDF and project lookup (the
     peek's reads), with the committed creator table."""
     snapshot = NoteSnapshot(
@@ -508,8 +530,9 @@ def proceed_for(
         snapshot,
         "---",
         readers.read(summit_pdf(PO, company)),
-        lambda: lookup_of(company, tasks, project_creator),
+        lambda: lookup_of(company, tasks),
         companies=load_client("summit", "live", CONFIG_DIR).company,
+        agent=AGENT,
     )
     assert isinstance(decision, SummitProceed)
     return decision
@@ -532,7 +555,7 @@ def run_book(served, guard, proceed, folder, stop_after="W2") -> str | None:
         controls=gate,
         agent=AGENT,
         project_rule=SummitProjectRule.agent_2(
-            load_client("summit", "live", CONFIG_DIR).company
+            load_client("summit", "live", CONFIG_DIR).company, AGENT
         ),
         document_type="Client Documents",
         stop_after=stop_after,
@@ -555,7 +578,7 @@ def booked(page: Page) -> dict:
 def test_the_decided_creator_reaches_the_w1_form_and_every_read_back(
     serve, guard, folder
 ):
-    # The Project Creator's row: test_the_project_creator_reaches_the_w1_form_and_every_read_back.
+    # The previous-task rows: test_the_previous_task_s_creator_reaches_the_w1_form_and_every_read_back.
     company, creator = TABLE_COMPANY, TABLE_CREATOR
     served = serve(company=company, tasks=TASKS)
     page = served[0]
@@ -632,35 +655,68 @@ def test_a_creator_not_exactly_one_option_is_write_not_started_with_nothing_sele
     assert page.is_closed()
 
 
-# --- Joey's rules of 4 Dec 2026: the Project Creator, a Cancelled twin ----------
+# --- the previous task's creator (Joey, 23 Dec 2026) --------------------------
 
-# Summit Projects: its creator is the project window's Project Creator.
-PROJECT_COMPANY, PROJECT_CREATOR = "Summit Projects", "Fake Project Creator"
+# Summit Renovations: the Task Creator of the highest task number.
+PROJECT_COMPANY, PROJECT_CREATOR = "Summit Renovations", "Fake Project Creator"
+# As live shows such a project (23 Dec 2026): a Task Name in the header, a
+# Variation, and a compaction Agent 2 booked under the old rule.
+NAMED = ("tsk_300003", "123456 FAKE JOB | Letter", "Fake Staff One", "Complete")
+VARIATION = ("tsk_300009", "Variation", "Fake Staff Two", "Certification Passed")
+OWN = ("tsk_300010", "Compaction Test", "Compactions", "Cancelled", AGENT)
 
 
-def test_the_project_creator_reaches_the_w1_form_and_every_read_back(
+def test_the_previous_task_s_creator_reaches_the_w1_form_and_every_read_back(
     serve, guard, folder
 ):
-    served = serve(company=PROJECT_COMPANY, tasks=TASKS)
+    served = serve(company=PROJECT_COMPANY, tasks=[NAMED, VARIATION, SITE_START, OWN])
     page = served[0]
-    proceed = proceed_for(PROJECT_COMPANY, project_creator=PROJECT_CREATOR)
-    assert (proceed.creator, proceed.project_creator) == (PROJECT_CREATOR,) * 2
+    proceed = peek(served, guard, PROJECT_COMPANY)
+    assert isinstance(proceed, SummitProceed)
+    assert (proceed.creator, proceed.creator_from_project) == ("Fake Staff Two", True)
+    guard.history = []
 
     task_no = run_book(served, guard, proceed, folder)
 
     assert task_no == NEW_TASK
     assert actions(guard) == REOPEN + FILL + W2
-    assert booked(page)["creator"] == PROJECT_CREATOR
+    assert booked(page)["creator"] == "Fake Staff Two"
+
+
+def test_a_project_whose_only_task_has_a_task_name_is_not_skipped(serve, guard):
+    # The Summit Renovations PO of 30 Nov 2026: CREATOR_UNKNOWN every run,
+    # as no header with a Task Name was read.
+    served = serve(company=PROJECT_COMPANY, tasks=[NAMED])
+
+    proceed = peek(served, guard, PROJECT_COMPANY)
+
+    assert isinstance(proceed, SummitProceed)
+    assert proceed.creator == "Fake Staff One"
+
+
+def test_a_project_with_no_task_takes_the_project_creator(serve, guard, folder):
+    served = serve(company=PROJECT_COMPANY, tasks=[])
+    proceed = peek(served, guard, PROJECT_COMPANY)
+    assert isinstance(proceed, SummitProceed)
+
+    run_book(served, guard, proceed, folder)
+
+    assert booked(served[0])["creator"] == PROJECT_CREATOR
 
 
 @pytest.mark.parametrize(
-    "now", ["Fake Other Creator", "", "---"], ids=["changed", "empty", "dashes"]
+    "later",
+    [
+        ("tsk_300011", "Retaining Wall", "Fake Staff Three", "Active"),
+        ("tsk_300011", "Variation", "Fake Staff Three", "Active"),
+    ],
+    ids=["task", "variation"],
 )
-def test_a_project_creator_changed_since_the_peek_is_write_not_started_before_the_form(
-    now, serve, guard, folder
+def test_a_newer_task_by_someone_else_since_the_peek_is_write_not_started(
+    later, serve, guard, folder
 ):
-    served = serve(company=PROJECT_COMPANY, tasks=TASKS, project_creator=now)
-    proceed = proceed_for(PROJECT_COMPANY, project_creator=PROJECT_CREATOR)
+    served = serve(company=PROJECT_COMPANY, tasks=[*TASKS, later])
+    proceed = proceed_for(PROJECT_COMPANY)
 
     with pytest.raises(WriteNotStarted) as stopped:
         run_book(served, guard, proceed, folder)
@@ -670,19 +726,13 @@ def test_a_project_creator_changed_since_the_peek_is_write_not_started_before_th
     assert actions(guard) == REOPEN  # Create New Task never opened
 
 
-def test_a_later_task_does_not_matter_to_a_project_creator_row(serve, guard, folder):
-    later = ("tsk_300003", "Retaining Wall", "Fake Staff Three", "Active")
+def test_a_newer_task_by_the_same_creator_does_not_stop_w1(serve, guard, folder):
+    later = ("tsk_300011", "Retaining Wall", "Fake Staff Two", "Active")
     served = serve(company=PROJECT_COMPANY, tasks=[*TASKS, later])
-    page = served[0]
 
-    run_book(
-        served,
-        guard,
-        proceed_for(PROJECT_COMPANY, project_creator=PROJECT_CREATOR),
-        folder,
-    )
+    run_book(served, guard, proceed_for(PROJECT_COMPANY), folder)
 
-    assert booked(page)["creator"] == PROJECT_CREATOR
+    assert booked(served[0])["creator"] == "Fake Staff Two"
 
 
 # --- a second compaction on one project (decisions, 15 Dec 2026) --------------
@@ -695,27 +745,30 @@ OLDER = ("tsk_200000", "Compaction Test", "Compactions", "Certification Passed")
 READ_ONE = ["open_new_task_detail", "back_to_project"]
 
 
-def peek(served, guard: ActionGuard) -> Skip | SummitProceed:
+def peek(
+    served, guard: ActionGuard, company: str = TABLE_COMPANY
+) -> Skip | SummitProceed:
     """The project read by the driver under Summit's rule, judged by
     Summit's decision engine."""
     page, login = served
     companies = load_client("summit", "live", CONFIG_DIR).company
     lookup = driver.project_lookup(
-        guard, page, *login, CLIENT_REF, SummitProjectRule.agent_2(companies)
+        guard, page, *login, CLIENT_REF, SummitProjectRule.agent_2(companies, AGENT)
     )
     return decide(
         NoteSnapshot(
             note_id=NOTE_ID,
-            title=summit_titled(PO, TABLE_COMPANY),
+            title=summit_titled(PO, company),
             body=LONG_BODY,
             attachment_names=(FILE,),
             project_linked=False,
             assignee="---",
         ),
         "---",
-        readers.read(summit_pdf(PO, TABLE_COMPANY)),
+        readers.read(summit_pdf(PO, company)),
         lambda: lookup,
         companies=companies,
+        agent=AGENT,
     )
 
 
