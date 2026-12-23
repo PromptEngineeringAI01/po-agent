@@ -37,8 +37,6 @@ W2_W3 = [
     "submit_task",
     "open_new_task_detail",
     "back_to_project",
-    "open_project_documents",
-    "open_project_tasks",
     "open_hold",
     "set_hold_note",
     "confirm_hold",

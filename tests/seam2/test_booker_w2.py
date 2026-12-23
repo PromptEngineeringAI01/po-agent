@@ -38,8 +38,6 @@ W2 = [
     "submit_task",
     "open_new_task_detail",
     "back_to_project",
-    "open_project_documents",
-    "open_project_tasks",
 ]
 
 

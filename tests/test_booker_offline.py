@@ -90,7 +90,7 @@ from po_agent.core.models import (
 )
 from po_agent.core.runlog import RunLog
 from po_agent.mysys import booker, booking, driver, task_po
-from po_agent.mysys.guard import ActionGuard, Refusal
+from po_agent.mysys.guard import ActionGuard, Refusal, Refused
 
 # Local fakes: every MySys wait short, the page waits BOOKING_LOAD_MS
 # (tests/fakes/browser.py).
@@ -226,12 +226,8 @@ def fake_mysys(
     form_closes: bool = True,
     opens_as: str | None = None,
     detail: dict[str, str] | None = None,
-    documents: tuple[tuple[str, str], ...] | None = (DOC_ROW,),
-    documents_buttons: int = 1,
+    documents: tuple[tuple[str, str], ...] = (DOC_ROW,),
     hold: dict[str, object] | None = None,
-    tab_error: bool = False,
-    variation: tuple[tuple[str, str], ...] | None = None,
-    task_docs: tuple[str, ...] | None = None,
     older_pos: dict[str, str] | None = None,
     tasks_on_return: list[tuple[str, str]] | None = None,
 ) -> str:
@@ -242,23 +238,16 @@ def fake_mysys(
     300 ms later, a header and details row and a select option per task in
     `new_tasks`. A details-row cell opens that task's detail screen in the
     project window (`opens_as`: another task number instead); "-- Select
-    Task --" goes back. Documents lists a section per task: an older task's
-    holds its own copy of the PDF; the first new task's holds `documents`
-    (None: no section); Create New Task is then hidden, as live (it shows
-    on the Tasks tab only). Every task's detail screen shows the same values,
+    Task --" goes back. Create New Task shows on the Tasks tab only, as live.
+    Every task's detail screen shows the same values,
     so only the task number tells them apart, but for the PO Number of the
     tasks in `older_pos`. `tasks_on_return`: the project's tasks from the
     first "-- Select Task --" on (a person changed them meanwhile). The
     detail screen also shows
     the task's own Client Documents block (issue 268, 4 Dec 2026): heading
     "Client Documents (<n>)" over a row per file, a nameless download link
-    and a link named by the file; `task_docs` are its files (None: the Files
-    of `documents`' Client Documents rows). `tab_error`: the Documents tab
-    shows "No Document Found" in every section, as issue 268 saw live. The
-    card on the left of the window is headed by the project's number too, on
-    every tab, as live (issue 357, 23 Dec 2026): not a Documents section.
-    `variation`: the rows of a Variation's own section, headed "tsk_<n>
-    Variation" as live shows it (None: the project has no Variation).
+    and a link named by the file: the Client Documents rows of `documents`
+    (Type, File).
 
     `mangle`: the form changes that one field after the agent sets it
     (creator, po_number, note), adds a second file to Documents
@@ -279,13 +268,9 @@ def fake_mysys(
             "opensAs": opens_as,
             "detail": {**DETAIL, **(detail or {})},
             "documents": documents,
-            "olderFile": FILE,
             "agent": AGENT,
             "hold": {**HOLD_DIALOG, **(hold or {})},
             "mangle": mangle,
-            "tabError": tab_error,
-            "variation": variation,
-            "taskDocs": task_docs,
             "olderPos": older_pos or {},
             "onReturn": tasks_on_return
             and {
@@ -294,7 +279,6 @@ def fake_mysys(
             },
         }
     )
-    documents_button = "<button onclick=\"show('documents')\">Documents</button>"
     return f"""
 <ul><li><span onclick="document.getElementById('sub').hidden = false">Project</span>
   <ul id="sub" hidden><li>Note Pool</li><li onclick="showProjects()">Projects</li></ul></li></ul>
@@ -320,11 +304,11 @@ def fake_mysys(
     <li><strong>Address:</strong> <span>Lot 123 (#45) Sample Lane Sampleville 6000 WA</span></li></ul>
   <div id="task_view" hidden></div>
   <div id="project_tabs">
-    <button onclick="show('tasks')">Tasks</button>{documents_button * documents_buttons}<button>Notes</button>
+    <button onclick="show('tasks')">Tasks</button><button onclick="show('documents')">Documents</button><button>Notes</button>
     <button id="create" onclick="document.getElementById('form').hidden = false">Create New Task</button>
   </div>
   <div id="tasks"><table><tbody id="task_rows">{task_rows(tasks)}</tbody></table></div>
-  <div id="documents" hidden></div>
+  <div id="documents" hidden>No Document Found</div>
 </div>{CLOSE}</div>
 <div id="form" hidden><div>
   <h3>Create New Task</h3>
@@ -423,7 +407,7 @@ function openTask(clicked) {{
     + '<div><div><h3>Client</h3></div><div><ul><li><strong>Project Company:</strong> <a href="#">B1 Homes</a></li></ul>'
     + '<hr><ul><li><strong><span>Task Creator:</span></strong> <a href="#">' + d.task_creator + '</a></li></ul></div></div>'
     + '<div><button>Certify Form</button><button>Documents</button><button>Save</button></div>'
-    + taskDocs(FAKE.taskDocs || (FAKE.documents || [])
+    + taskDocs(FAKE.documents
       .filter(([type]) => type === 'Client Documents').map(([, file]) => file));
   document.getElementById('notes').textContent = d.notes;
   projectView(false);
@@ -448,39 +432,14 @@ function choose(value) {{
       + FAKE.onReturn.options.map((text) => '<option>' + text + '</option>').join('');
   }}
   projectView(true);
-}}
-function docSection(task, rows) {{
-  const body = rows.length === 0 ? '<div>No Document Found</div>'
-    : '<table><thead><tr><th></th><th>Type</th><th>File</th><th>Document</th><th>Creator</th><th></th></tr></thead><tbody>'
-      + rows.map(([type, file]) => '<tr><td><input type="checkbox"></td><td>' + type + '</td><td>' + file
-        + ' <a href="#">file_download 1 KB</a></td><td>' + type + '</td><td>' + FAKE.agent
-        + '</td><td><span title="Delete">close</span></td></tr>').join('')
-      + '</tbody></table>';
-  return '<div><div><h3>' + task + '</h3><div>Document Actions</div></div>' + body + '</div>';
+  // Tells the kill-switch test that W2 has ended (back on the project).
+  console.log('back on the project');
 }}
 function show(view) {{
-  // Tells the kill-switch test that W2 has ended (its Tasks click).
-  if (view === 'tasks') console.log('tasks tab');
   document.getElementById('tasks').hidden = view !== 'tasks';
   // Live (seam 2, 4 Nov 2026): Create New Task shows on the Tasks tab only.
   document.getElementById('create').hidden = view !== 'tasks';
-  const docs = document.getElementById('documents');
-  docs.hidden = view !== 'documents';
-  if (view !== 'documents') return;
-  let html = docSection('{PLN}', []);
-  for (const option of document.getElementById('task_select').options) {{
-    const match = option.textContent.match(/^\\((tsk_\\d+)\\)/);
-    if (!match) continue;
-    if (FAKE.tabError) {{
-      html += docSection(match[1], []);
-    }} else if (match[1] !== FAKE.newTasks[0]) {{
-      html += docSection(match[1], [['Purchase Order', FAKE.olderFile]]);
-    }} else if (FAKE.documents !== null) {{
-      html += docSection(match[1], FAKE.documents);
-    }}
-  }}
-  if (FAKE.variation !== null) html += docSection('tsk_200900 Variation', FAKE.variation);
-  docs.innerHTML = html;
+  document.getElementById('documents').hidden = view !== 'documents';
 }}
 function box(id, label) {{
   const ticked = FAKE.hold.ticked.includes(id) ? ' checked' : '';
@@ -744,15 +703,14 @@ def test_a_task_cancelled_at_step_10_and_live_again_is_write_not_started(
     assert "open_create_new_task" not in actions(guard)
 
 
-# W2 (task 4.2): Submit, then the read-back on the task detail screen and the
-# project's Documents tab (row 19).
+# W2 (task 4.2): Submit, then the read-back on the task detail screen (row 19),
+# its own Client Documents block included; never the project's Documents tab
+# (Joey, 23 Dec 2026).
 
 W2 = [
     "submit_task",
     "open_new_task_detail",
     "back_to_project",
-    "open_project_documents",
-    "open_project_tasks",
 ]
 
 
@@ -845,10 +803,8 @@ def test_mysys_holds_no_creator() -> None:
         {"form_closes": False},
         # The detail screen names another task (one with the same values).
         {"opens_as": CANCELLED[0]},
-        # The project's Documents tab has no section for the new task.
-        {"documents": None},
     ],
-    ids=["no-new-task", "two-new-tasks", "form-open", "other-task", "no-section"],
+    ids=["no-new-task", "two-new-tasks", "form-open", "other-task"],
 )
 def test_after_submit_a_screen_not_as_mapped_is_a_partial_write(
     serve, guard, search, monkeypatch, fake
@@ -870,10 +826,10 @@ def test_after_submit_a_screen_not_as_mapped_is_a_partial_write(
         {"detail": {"lodged_by": "Someone Else"}},
         {"detail": {"notes": "Please find attached another file"}},
         {"detail": {"task_creator": "Someone Else"}},
-        # "No Document Found": the PDF is missing.
+        # The task's own block: no PDF.
         {"documents": ()},
         {"documents": (DOC_ROW, DOC_ROW)},
-        # The PO Documents block's Type: the PDF is not in Client Documents.
+        # The PDF is not in Client Documents.
         {"documents": (PO_ROW,)},
         {"documents": (("Client Documents", "2600009B_048_1.pdf"),)},
     ],
@@ -904,7 +860,7 @@ def test_after_submit_a_wrong_value_is_an_accuracy_breach(
 @pytest.mark.parametrize(
     ("document_type", "documents", "passes"),
     [
-        # The Type is a profile value; any value other than the row's fails.
+        # The block's name is a profile value; any other block fails.
         # Both sites now expect Client Documents (decisions, 12 Nov 2026);
         # these cases keep testing the profile value.
         ("Client Documents", (("Client Documents", FILE),), True),
@@ -932,121 +888,43 @@ def test_w2_reads_back_the_profiles_document_type(
     else:
         with pytest.raises(AccuracyBreach) as caught:
             book()
-        assert caught.value.field == "document_type"
-
-
-def test_w2_books_on_the_tasks_own_block_when_the_documents_tab_shows_nothing(
-    serve, guard, search
-):
-    # Issue 268 (Summit, live 4 Dec 2026), on the shared booker: the tab
-    # showed "No Document Found" in every section; the task's own detail
-    # screen showed "Client Documents (1)" with the PDF.
-    served = serve(tasks=[CANCELLED], tab_error=True)
-
-    assert run_book(served, guard, proceed_for_p1(), stop_after="W2") == NEW_TASK
-    assert actions(guard)[-2:] == ["open_project_documents", "open_project_tasks"]
-
-
-def test_w2_s_fallback_counts_a_variation_s_empty_section(serve, guard, search):
-    # Live 23 Dec 2026: a Variation has its own section on the Documents tab.
-    served = serve(tasks=[CANCELLED], tab_error=True, variation=())
-
-    assert run_book(served, guard, proceed_for_p1(), stop_after="W2") == NEW_TASK
-
-
-def test_w2_s_fallback_never_passes_a_tab_with_a_row_under_a_variation(
-    serve, guard, search
-):
-    served = serve(tasks=[CANCELLED], tab_error=True, variation=(DOC_ROW,))
-
-    with pytest.raises(AccuracyBreach) as caught:
-        run_book(served, guard, proceed_for_p1(), stop_after="W2")
-
-    assert (caught.value.field, caught.value.reason) == ("documents", "DOCUMENTS_TAB")
-
-
-# The one run-output line for a fallback pass (PR 277 review, Nit 3;
-# decisions, 7 Dec 2026, SPEC.md W2 "Back and the document").
-FALLBACK_LINE = (
-    "INFO  W2: document read on the task's own block (Documents tab empty)\n"
-)
-
-
-def test_a_w2_fallback_pass_prints_one_info_line(serve, guard, search, capsys):
-    served = serve(tasks=[CANCELLED], tab_error=True)
-
-    assert run_book(served, guard, proceed_for_p1(), stop_after="W2") == NEW_TASK
-    assert capsys.readouterr().out == FALLBACK_LINE
+        assert caught.value.field == "documents"
 
 
 def test_a_normal_w2_pass_prints_nothing(serve, guard, search, capsys):
-    served = serve(tasks=[CANCELLED], task_docs=(FILE,))
+    served = serve(tasks=[CANCELLED])
 
     assert run_book(served, guard, proceed_for_p1(), stop_after="W2") == NEW_TASK
     assert capsys.readouterr().out == ""
 
 
-def test_a_w2_breach_prints_no_fallback_line(serve, guard, search, capsys):
-    served = serve(tasks=[CANCELLED], tab_error=True, task_docs=())
+@pytest.mark.parametrize(
+    "documents",
+    [(), (DOC_ROW, DOC_ROW), (("Client Documents", "2600001B_048_2.pdf"),)],
+    ids=["none", "two", "wrong-file"],
+)
+def test_w2_stops_on_the_task_s_screen_unless_its_block_shows_the_pdf_once(
+    serve, guard, search, documents
+):
+    served = serve(tasks=[CANCELLED], documents=documents)
 
     with pytest.raises(AccuracyBreach) as caught:
         run_book(served, guard, proceed_for_p1(), stop_after="W2")
 
     assert (caught.value.field, caught.value.step) == ("documents", "W2")
-    assert capsys.readouterr().out == ""
+    assert actions(guard)[-1] == "open_new_task_detail"
 
 
-@pytest.mark.parametrize(
-    "fake",
-    [
-        {"tab_error": True, "task_docs": ()},
-        {"tab_error": True, "task_docs": (FILE, FILE)},
-        {"tab_error": True, "task_docs": ("2600001B_048_2.pdf",)},
-        # No "No Document Found" for an older task: the PDF is missing on
-        # the tab, and the task's block does not pass it.
-        {"documents": (), "task_docs": (FILE,)},
-        # Two rows on the tab stay a breach whatever the block shows.
-        {"documents": (DOC_ROW, DOC_ROW), "task_docs": (FILE,)},
-    ],
-    ids=["block-0", "block-2", "block-wrong-file", "one-section-empty", "two-rows"],
-)
-def test_w2_s_fallback_is_an_accuracy_breach_unless_the_tab_is_all_empty_and_one_row(
-    serve, guard, search, fake
-):
-    served = serve(tasks=[CANCELLED], **fake)
+def test_a_guard_refusal_after_submit_keeps_its_type(serve, guard, search, monkeypatch):
+    real = guard.vet
 
-    with pytest.raises(AccuracyBreach) as caught:
-        run_book(served, guard, proceed_for_p1(), stop_after="W2")
+    def vet(action, *args):
+        if action == "back_to_project":
+            return Refused(Refusal.TARGET_AMBIGUOUS)
+        return real(action, *args)
 
-    assert (caught.value.field, caught.value.step) == ("documents", "W2")
-    assert "open_project_tasks" not in actions(guard)
-
-
-@pytest.mark.parametrize(
-    ("fake", "reason"),
-    [
-        ({"tab_error": True, "task_docs": ()}, "TASK_BLOCK"),
-        ({"documents": (DOC_ROW, DOC_ROW), "task_docs": (FILE,)}, "DOCUMENTS_TAB"),
-        ({"documents": (), "task_docs": ()}, "DOCUMENTS_TAB_AND_TASK_BLOCK"),
-    ],
-    ids=["block", "tab", "both"],
-)
-def test_a_documents_breach_names_the_part_that_did_not_pass(
-    serve, guard, search, fake, reason
-):
-    # Issue 357: the alert said only `field=documents`, and the trace was out
-    # of reach on the Mac Mini.
-    served = serve(tasks=[CANCELLED], **fake)
-
-    with pytest.raises(AccuracyBreach) as caught:
-        run_book(served, guard, proceed_for_p1(), stop_after="W2")
-
-    assert (caught.value.field, caught.value.reason) == ("documents", reason)
-
-
-def test_a_guard_refusal_after_submit_keeps_its_type(serve, guard, search):
-    # Two visible Documents buttons: the guard refuses the ambiguous target.
-    served = serve(tasks=[CANCELLED], documents_buttons=2)
+    monkeypatch.setattr(guard, "vet", vet)
+    served = serve(tasks=[CANCELLED])
 
     with pytest.raises(GuardRefusal) as caught:
         run_book(served, guard, proceed_for_p1(), stop_after="W2")
@@ -1365,7 +1243,7 @@ def test_after_the_hold_confirm_a_read_back_not_as_mapped_is_a_partial_write(
 def test_the_kill_switch_at_w3_is_a_partial_write_and_nothing_is_held(
     serve, guard, search, tmp_path
 ):
-    # The switch goes off as W2 ends (its Tasks click), before W3's check.
+    # The switch goes off as W2 ends (back on the project), before W3's check.
     config_dir = tmp_path / "config"
     config_dir.mkdir()
     toml = (CONFIG_DIR / "test.toml").read_text("utf-8")
@@ -1374,7 +1252,7 @@ def test_the_kill_switch_at_w3_is_a_partial_write_and_nothing_is_held(
     page = served[0]
 
     def switch_off(message: ConsoleMessage) -> None:
-        if message.text == "tasks tab":
+        if message.text == "back on the project":
             off = toml.replace("enabled = true", "enabled = false")
             (config_dir / "test.toml").write_text(off, "utf-8")
 
@@ -1386,7 +1264,7 @@ def test_the_kill_switch_at_w3_is_a_partial_write_and_nothing_is_held(
         )
 
     assert caught.value.step == "W3"
-    assert actions(guard)[-1] == "open_project_tasks"
+    assert actions(guard)[-1] == "back_to_project"
     assert "open_hold" not in actions(guard)
     assert page.is_closed()
 
