@@ -61,7 +61,12 @@ from po_agent import cli
 from po_agent.b1 import readers
 from po_agent.core import controls, run, secrets, trace
 from po_agent.core.config import CONFIG_DIR, load_client
-from po_agent.core.errors import AccuracyBreach, GuardRefusal, WriteNotStarted
+from po_agent.core.errors import (
+    AccuracyBreach,
+    GuardRefusal,
+    TaskFormDiffers,
+    WriteNotStarted,
+)
 from po_agent.core.models import (
     CreatorRow,
     MySysLookup,
@@ -71,7 +76,7 @@ from po_agent.core.models import (
     Skip,
     SkipReason,
 )
-from po_agent.mysys import booker, driver
+from po_agent.mysys import booker, driver, wait
 from po_agent.mysys.guard import ActionGuard
 from po_agent.summit.decision import SummitProjectRule, decide
 from po_agent.summit.models import SummitProceed
@@ -192,6 +197,7 @@ def summit_mysys(
     tab_error: str | None = None,
     task_docs: tuple[str, ...] | None = None,
     older_pos: dict[str, str] | None = None,
+    tasks_late_ms: int | None = None,
 ) -> str:
     """base_url after login: the Project menu, the Projects panel, the
     project window (rows 06-07, 26) and Create New Task (rows 08-09), laid
@@ -225,7 +231,9 @@ def summit_mysys(
     (not seen live); "rows_then_none" shows two rows under the new task for
     2 s, then "No Document Found" everywhere.
 
-    An older task's detail screen shows its PO Number from `older_pos`."""
+    An older task's detail screen shows its PO Number from `older_pos`.
+    With `tasks_late_ms` the task rows and the select's options arrive
+    together, that long after the project window shows."""
     options = "".join(option_of(task_no, name) for task_no, name, *_ in tasks)
     creator_options = "".join(f"<option>{text}</option>" for text in creators)
     data = json.dumps(
@@ -241,6 +249,7 @@ def summit_mysys(
             "tabError": tab_error,
             "taskDocs": task_docs,
             "olderPos": older_pos or {},
+            "tasksLateMs": tasks_late_ms,
         }
     )
     return f"""
@@ -300,6 +309,15 @@ def summit_mysys(
 const FAKE = {data};
 const byId = (id) => document.getElementById(id);
 const PROJECT_HEADING = '{PLN} Fake Builder Lot 1 Fake Street';
+if (FAKE.tasksLateMs !== null) {{
+  const parts = ['task_rows', 'task_select'].map((id) => [byId(id), byId(id).innerHTML]);
+  byId('task_rows').innerHTML = '';
+  byId('task_select').length = 1;  // "-- Select Task --"
+  new MutationObserver((_, seen) => {{
+    seen.disconnect();
+    setTimeout(() => parts.forEach(([part, html]) => {{ part.innerHTML = html; }}), FAKE.tasksLateMs);
+  }}).observe(byId('project'), {{attributes: true, attributeFilter: ['hidden']}});
+}}
 let shownName = null;
 function showProjects() {{
   byId('sub').hidden = true;
@@ -694,14 +712,72 @@ def test_a_project_whose_only_task_has_a_task_name_is_not_skipped(serve, guard):
     assert proceed.creator == "Fake Staff One"
 
 
-def test_a_project_with_no_task_takes_the_project_creator(serve, guard, folder):
-    served = serve(company=PROJECT_COMPANY, tasks=[])
+def test_a_project_with_only_tasks_left_out_takes_the_project_creator(
+    serve, guard, folder
+):
+    served = serve(company=PROJECT_COMPANY, tasks=[CANCELLED, OWN])
     proceed = peek(served, guard, PROJECT_COMPANY)
     assert isinstance(proceed, SummitProceed)
 
     run_book(served, guard, proceed, folder)
 
     assert booked(served[0])["creator"] == PROJECT_CREATOR
+
+
+@pytest.mark.parametrize("late_ms", [None, 6000], ids=["none", "slower-than-the-wait"])
+def test_a_task_table_still_empty_after_the_wait_is_creator_unknown(
+    late_ms, serve, guard, monkeypatch
+):
+    # A slow table looks like a project with no task: never the Project
+    # Creator, which could be the wrong name (decisions, 23 Dec 2026).
+    tasks = [SITE_START, ENGINEERING] if late_ms else []
+    served = serve(company=PROJECT_COMPANY, tasks=tasks, tasks_late_ms=late_ms)
+    monkeypatch.setattr(wait, "LOAD_TIMEOUT_MS", 1500)
+
+    assert peek(served, guard, PROJECT_COMPANY) == Skip(
+        reason=SkipReason.CREATOR_UNKNOWN
+    )
+    if late_ms:  # the tasks were there, only late
+        served[0].get_by_text("(tsk_300002) | Engineering").wait_for()
+
+
+# A previous task's creator may have left the company: not in the Creator
+# select, on a compaction-only PO (decisions, 23 Dec 2026).
+
+
+def test_a_previous_task_s_creator_not_in_the_select_is_task_form_differs(
+    serve, guard, folder
+):
+    served = serve(company=PROJECT_COMPANY, tasks=TASKS, creators=("Fake Staff One",))
+
+    with pytest.raises(TaskFormDiffers) as stopped:
+        run_book(served, guard, proceed_for(PROJECT_COMPANY), folder)
+
+    assert (stopped.value.reason, stopped.value.step) == ("CREATOR_UNKNOWN", "W1")
+    assert actions(guard) == [*REOPEN, "open_create_new_task"]  # nothing selected
+    assert served[0].is_closed()  # the form is abandoned
+
+
+def test_a_fixed_creator_not_in_the_select_still_stops_the_run(serve, guard, folder):
+    served = serve(company=TABLE_COMPANY, tasks=TASKS, creators=("Fake Staff One",))
+
+    with pytest.raises(WriteNotStarted) as stopped:
+        run_book(served, guard, proceed_for(TABLE_COMPANY), folder)
+
+    assert type(stopped.value) is WriteNotStarted
+
+
+def test_any_other_form_difference_on_a_previous_task_row_still_stops_the_run(
+    serve, guard, folder
+):
+    served = serve(company=PROJECT_COMPANY, tasks=TASKS, filed="Other.pdf")
+
+    with pytest.raises(WriteNotStarted) as stopped:
+        run_book(served, guard, proceed_for(PROJECT_COMPANY), folder)
+
+    assert type(stopped.value) is WriteNotStarted
+    assert stopped.value.field == "documents"
+    assert "submit_task" not in actions(guard)
 
 
 @pytest.mark.parametrize(
@@ -1339,6 +1415,73 @@ def test_a_creator_not_in_the_select_stops_and_returns_the_note(
     assert not [c for c in fake.calls if c.startswith("submit")]
 
 
+PREVIOUS_TASK_COMPANIES = (
+    "Summit Projects",
+    "Summit Renovations",
+    "Summit Homes Display",
+)
+
+
+def previous_task_note(company: str, *, items=("COMPACTION TEST",), **kwargs):
+    """A Note whose creator is its project's previous task's, Fake Staff One."""
+    return summit_note(
+        pdf=summit_pdf(PO, company, items=items),
+        lookup=summit_lookup(company=company),
+        **kwargs,
+    )
+
+
+@pytest.mark.parametrize("original", [UNASSIGNED, STAFF, POOL])
+@pytest.mark.parametrize("company", PREVIOUS_TASK_COMPANIES)
+def test_a_previous_task_s_creator_not_in_the_select_skips_only_its_note(
+    company, original, env, capsys, tmp_path
+):
+    # Someone who left: the same Note would stop every hourly run, and the
+    # Notes after it would never be booked (decisions, 23 Dec 2026).
+    note = previous_task_note(company, assignee=original)
+    other = summit_note("654321/020/01", assignee=original)
+    fake = fake_mysys(
+        env,
+        tmp_path,
+        {"462002": note, "462001": other},
+        creator_options=("Compactions",),
+    )
+
+    code, lines = run_summit(env, capsys, AT_0759_PERTH)
+
+    assert code == 0
+    assert note.assignee == original
+    assert [(n["note_id"], n["outcome"], n["reason"]) for n in notes_of(lines)] == [
+        ("462002", "skipped", "FORM_NOT_AS_EXPECTED"),
+        ("462001", "booked", None),
+    ]
+    ((kind, alert),) = alerts_of(lines)
+    assert (kind, alert["note_id"], alert["step"]) == (
+        "UNEXPECTED_SCREEN",
+        "462002",
+        "W1",
+    )
+    assert "reason=CREATOR_UNKNOWN" in alert["detail"]
+    assert submits(fake) == ["submit 462001"]
+
+
+def test_any_other_form_difference_on_a_previous_task_note_stops_the_run(
+    env, capsys, tmp_path
+):
+    note = previous_task_note("Summit Projects", fail_at="fill")
+    fake_mysys(
+        env,
+        tmp_path,
+        {NOTE_ID: note},
+    )
+
+    code, lines = run_summit(env, capsys, AT_1000_PERTH)
+
+    assert code == 1
+    assert note.assignee == UNASSIGNED
+    assert notes_of(lines) == []
+
+
 def test_a_dashes_original_stopped_at_w1_goes_back_by_the_assignee_unlink(
     env, capsys, tmp_path
 ):
@@ -1508,6 +1651,23 @@ def test_a_po_with_both_items_makes_both_tasks_and_one_note_line(env, capsys, tm
         ("booked", "tsk_200002", None),
         ("booked", "tsk_200003", "Base Cut Inspection"),
     ]
+
+
+def test_both_tasks_of_a_previous_task_company_get_that_creator(env, capsys, tmp_path):
+    note = previous_task_note("Summit Renovations", items=BOTH_ITEMS)
+    fake = fake_mysys(env, tmp_path, {"462001": note})
+
+    code, lines = run_summit(env, capsys, AT_1000_PERTH)
+
+    assert code == 0
+    assert notes_of(lines)[0]["task_id"] == "tsk_200002/tsk_200003"
+    assert set(fake.booked_names.values()) == {
+        "Compaction Test",
+        "Base Cut Inspection",
+    }
+    filled = [creator for step, creator in fake.creators if step == "fill"]
+    assert filled == ["Fake Staff One"] * 2
+    assert {creator for _, creator in fake.creators} == {"Fake Staff One"}
 
 
 def test_a_base_cut_only_po_books_one_task_held(env, capsys, tmp_path):

@@ -932,23 +932,21 @@ expect_creator = "Fake Staff Five"
 expect_creator_from_project = true
 
 [[case]]
-id = "project-creator-display-without-other-tasks"
+# A table still empty after the wait may only be slow (decisions, 23 Dec 2026).
+id = "project-with-no-task-shown-is-not-sure"
 title = "Summit Homes Display - Lot 1 Fake Street Fakeville - PO: 123456/020/01 - READY"
 pdf_replace = [["Summit Homes Group\nPurchase", "Summit Homes Display\nPurchase"]]
 search_rows = [{ pln = "pln_20001", client_ref_no = "123456", company = "Summit Homes Display" }]
 project_creator = "Fake Project Creator"
 project_tasks = []
-expect_pln = "pln_20001"
-expect_po = "123456/020/01"
-expect_creator = "Fake Project Creator"
-expect_creator_from_project = true
+expect_skip = "CREATOR_UNKNOWN"
 
 [[case]]
 id = "project-creator-trimmed"
 title = "Summit Homes Display - Lot 1 Fake Street Fakeville - PO: 123456/020/01 - READY"
 pdf_replace = [["Summit Homes Group\nPurchase", "Summit Homes Display\nPurchase"]]
 search_rows = [{ pln = "pln_20001", client_ref_no = "123456", company = "Summit Homes Display" }]
-project_tasks = []
+project_tasks = [{ task_no = "tsk_300001", name = "Site Start", status = "Cancelled", task_creator = "Fake Staff One" }]
 project_creator = "  Fake Project Creator  "
 expect_pln = "pln_20001"
 expect_po = "123456/020/01"
@@ -960,7 +958,7 @@ id = "project-creator-empty"
 title = "Summit Homes Display - Lot 1 Fake Street Fakeville - PO: 123456/020/01 - READY"
 pdf_replace = [["Summit Homes Group\nPurchase", "Summit Homes Display\nPurchase"]]
 search_rows = [{ pln = "pln_20001", client_ref_no = "123456", company = "Summit Homes Display" }]
-project_tasks = []
+project_tasks = [{ task_no = "tsk_300001", name = "Site Start", status = "Cancelled", task_creator = "Fake Staff One" }]
 project_creator = "   "
 expect_skip = "CREATOR_UNKNOWN"
 
@@ -969,7 +967,7 @@ id = "project-creator-dashes"
 title = "Summit Projects - Lot 1 Fake Street Fakeville - PO: 123456/020/01 - READY"
 pdf_replace = [["Summit Homes Group\nPurchase", "Summit Projects\nPurchase"]]
 search_rows = [{ pln = "pln_20001", client_ref_no = "123456", company = "Summit Projects" }]
-project_tasks = []
+project_tasks = [{ task_no = "tsk_300001", name = "Site Start", status = "Cancelled", task_creator = "Fake Staff One" }]
 project_creator = " --- "
 expect_skip = "CREATOR_UNKNOWN"
 
@@ -978,7 +976,7 @@ id = "project-creator-not-read"
 title = "Summit Renovations - Lot 1 Fake Street Fakeville - PO: 123456/020/01 - READY"
 pdf_replace = [["Summit Homes Group\nPurchase", "Summit Renovations\nPurchase"]]
 search_rows = [{ pln = "pln_20001", client_ref_no = "123456", company = "Summit Renovations" }]
-project_tasks = []
+project_tasks = [{ task_no = "tsk_300001", name = "Site Start", status = "Cancelled", task_creator = "Fake Staff One" }]
 expect_skip = "CREATOR_UNKNOWN"
 
 [[case]]
