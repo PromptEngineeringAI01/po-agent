@@ -559,6 +559,20 @@ def test_both_tasks_are_held_when_the_documents_tab_shows_nothing(
     assert capsys.readouterr().out.count("Documents tab empty") == 2
 
 
+def test_a_documents_breach_at_c2_names_the_part_that_did_not_pass(
+    serve, guard, folder, monkeypatch
+):
+    monkeypatch.setattr(wait, "LOAD_TIMEOUT_MS", 3000)  # the tab is read to the end
+    blocks = iter((True, False))  # the compaction's own block, the base cut's
+    monkeypatch.setattr(booking, "task_documents_shown", lambda *_, **__: next(blocks))
+
+    with pytest.raises(AccuracyBreach) as caught:
+        book(serve(tab_error=True), guard, folder)
+
+    error = caught.value
+    assert (error.step, error.field, error.reason) == ("C2", "documents", "TASK_BLOCK")
+
+
 def test_only_a_base_cut_is_made_and_held_in_w1_to_w3(
     serve, guard, folder, monkeypatch
 ):
