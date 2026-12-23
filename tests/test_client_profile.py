@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SUMMIT_TOML = ROOT / "config" / "clients" / "summit.toml"
 
 # SPEC.md -> Creator table, with Joey's corrections of 24, 25 and 26 Nov 2026
-# and 4 Dec 2026 (the Project Creator replaces the previous task):
+# and 23 Dec 2026 (the previous task replaces the Project Creator again):
 # (name, aliases, creator, creator_rule), in the table's order.
 SPEC_CREATOR_TABLE = [
     (
@@ -37,10 +37,10 @@ SPEC_CREATOR_TABLE = [
         "Summit Projects",
         ("Summit Developments", "Summit Project"),
         None,
-        "project_creator",
+        "previous_task",
     ),
-    ("Summit Renovations", (), None, "project_creator"),
-    ("Summit Homes Display", (), None, "project_creator"),
+    ("Summit Renovations", (), None, "previous_task"),
+    ("Summit Homes Display", (), None, "previous_task"),
 ]
 
 
@@ -126,7 +126,7 @@ def test_the_profile_is_frozen():
 
 
 def test_a_company_with_both_creator_and_creator_rule_is_refused():
-    error = refused(with_company(0, creator_rule="project_creator"))
+    error = refused(with_company(0, creator_rule="previous_task"))
 
     assert "company" in str(error)
 
@@ -137,9 +137,9 @@ def test_a_company_with_neither_creator_nor_creator_rule_is_refused():
     assert "company" in str(error)
 
 
-@pytest.mark.parametrize("rule", ["first_task", "previous_task"])
-def test_a_creator_rule_other_than_project_creator_is_refused(rule):
-    # previous_task was replaced by project_creator (decisions, 4 Dec 2026).
+@pytest.mark.parametrize("rule", ["first_task", "project_creator"])
+def test_a_creator_rule_other_than_previous_task_is_refused(rule):
+    # project_creator was replaced by previous_task (decisions, 23 Dec 2026).
     error = refused(with_company(5, creator_rule=rule))
 
     assert "company" in str(error)

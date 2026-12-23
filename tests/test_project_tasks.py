@@ -12,7 +12,7 @@ import pytest
 from pydantic import ValidationError
 
 from po_agent.core.errors import PartialWrite, UnexpectedScreen
-from po_agent.core.models import CompactionTask, MySysLookup, ProjectTask
+from po_agent.core.models import CompactionTask, CreatorRow, MySysLookup, ProjectTask
 from po_agent.mysys import tasks
 
 
@@ -212,3 +212,57 @@ def test_a_lookup_whose_compaction_tasks_disagree_with_every_task_is_refused():
 def test_a_project_task_number_must_be_a_task_number():
     with pytest.raises(ValidationError):
         task("300001", "Site Classification", "New Project", "X")
+
+
+# --- the creator read (Joey, 23 Dec 2026): every task and Variation ------------
+
+
+def lodged(by: str, creator: str, status: str) -> list[str]:
+    return [by, *details(creator, status)[1:]]
+
+
+# Live headers (read-only look, 23 Dec 2026): a Summit Renovations task has a
+# Task Name between its number and the bar, which `project_tasks` never reads;
+# a Variation is its own row under its task (row 35).
+CREATOR_ROWS = [
+    ["(tsk_300001) 123456 FAKE JOB | Upper Storey Extension\nVariation\nUnassign"],
+    lodged("---", "Fake Creator A", "Certification Passed"),
+    ["↳\nVariation\n(tsk_300009 Variation)\nUnassign"],
+    lodged("Fake Admin", "Fake Creator B", "Cancelled"),
+    [""],
+    ["(tsk_300002) | Compaction Test\nCancel\nUn-Hold"],
+    lodged("Agent 2 (Summit Homes)", "Fake Creator C", "On-hold\nNotes:"),
+    ["Fake Poster", "Fake note (tsk_300010) | x", "01 Dec 2026", "Resolved", ""],
+]
+
+
+def creator_row(task_no: str, by: str, creator: str, status: str) -> CreatorRow:
+    return CreatorRow(
+        task_no=task_no, lodged_by=by, task_creator=creator, status=status
+    )
+
+
+def test_the_creator_read_gives_named_tasks_and_variations():
+    assert tasks.creator_rows(CREATOR_ROWS) == (
+        creator_row("tsk_300001", "---", "Fake Creator A", "Certification Passed"),
+        creator_row("tsk_300009", "Fake Admin", "Fake Creator B", "Cancelled"),
+        creator_row(
+            "tsk_300002", "Agent 2 (Summit Homes)", "Fake Creator C", "On-hold\nNotes:"
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    "below",
+    [
+        [],
+        [[""]],
+        [["(tsk_300003) | Site Classification"]],
+        [["Fake Lodger", "Fake Creator A", "Certification Passed"]],
+    ],
+    ids=["last", "spacer", "another-header", "not-a-mapped-layout"],
+)
+def test_the_creator_read_keeps_a_row_without_its_details_unknown(below):
+    first, *_ = tasks.creator_rows([["(tsk_300009) | Energy Efficiency"], *below])
+
+    assert first == creator_row("tsk_300009", "", "", "")

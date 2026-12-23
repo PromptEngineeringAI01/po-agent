@@ -25,6 +25,7 @@ from po_agent.core import run
 from po_agent.core.errors import AccuracyBreach, UnexpectedScreen, WriteNotStarted
 from po_agent.core.models import (
     COMPACTION_TEST,
+    CreatorRow,
     MySysLookup,
     NotePoolFilters,
     NotePoolRow,
@@ -1017,6 +1018,7 @@ def summit_lookup(
     pln: str = "pln_20001",
     internal_no: str | None = None,
     address: str = SUMMIT_ADDRESS,
+    creator: str = "Fake Staff One",
 ) -> MySysLookup:
     # One project by Client Ref No. under a table company, its Client
     # Internal No., Address and tasks (screen-map rows 06, 07, 10).
@@ -1030,7 +1032,15 @@ def summit_lookup(
                 task_no="tsk_300001",
                 name="Site Start",
                 status="Complete",
-                task_creator="Fake Staff One",
+                task_creator=creator,
+            ),
+        ),
+        creator_rows=(
+            CreatorRow(
+                task_no="tsk_300001",
+                lodged_by="Fake Admin",
+                task_creator=creator,
+                status="Complete",
             ),
         ),
     )

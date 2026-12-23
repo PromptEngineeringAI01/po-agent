@@ -25,6 +25,7 @@ from po_agent.core.config import Company
 from po_agent.core.models import (
     BASE_CUT,
     COMPACTION_TEST,
+    CreatorRow,
     MySysLookup,
     NewTask,
     NoteSnapshot,
@@ -44,7 +45,7 @@ from po_agent.summit.models import PO_PATTERN, SummitProceed
 # The title shape <company> - <any text> - PO: <PO> - <any word>.
 _TITLE_COMPANY_END = " - "
 _TITLE_PO = re.compile(r"(?<![0-9A-Za-z])PO:\s*(\S*)")
-# A Project Creator that names nobody.
+# A Task Creator or Project Creator that names nobody.
 _NO_CREATOR = ("", "---")
 
 
@@ -98,21 +99,24 @@ class SummitProjectRule:
     peek's lookup, the hold re-check, W1's reopen; core.models.ProjectRule):
     `match_project` on the creator table, then the opened project's Client
     Internal No. equal to the Client Ref No. again. Agent 2's rule
-    (`agent_2`) also drops Cancelled search rows, reads the Project
-    Creator (decisions, 4 Dec 2026) and the live compaction tasks' PO
-    Numbers (decisions, 15 Dec 2026); Agent 3's keeps them off (safe side,
-    Joey to confirm)."""
+    (`agent_2`) also drops Cancelled search rows (decisions, 4 Dec 2026),
+    reads the creators (`read_creator`; `agent`: Agent 2's user name;
+    decisions, 23 Dec 2026) and the live compaction tasks' PO Numbers
+    (decisions, 15 Dec 2026); Agent 3's keeps them off (safe side, Joey to
+    confirm)."""
 
     companies: tuple[Company, ...]
+    agent: str = field(default="", kw_only=True)
     drop_cancelled: bool = field(default=False, kw_only=True)
     reads_project_creator: bool = field(default=False, kw_only=True)
     reads_task_pos: bool = field(default=False, kw_only=True)
 
     @classmethod
-    def agent_2(cls, companies: Sequence[Company]) -> "SummitProjectRule":
+    def agent_2(cls, companies: Sequence[Company], agent: str) -> "SummitProjectRule":
         """Summit Agent 2's rule (SPEC.md -> Client 2, Decision checks)."""
         return cls(
             tuple(companies),
+            agent=agent,
             drop_cancelled=True,
             reads_project_creator=True,
             reads_task_pos=True,
@@ -140,14 +144,40 @@ class SummitProjectRule:
 
     def recheck(self, lookup: MySysLookup, proceed: Proceed) -> bool:
         """W1's reopen (task 9.14; SPEC: The take and the booking): for a
-        Project Creator row, the Project Creator read now, trimmed, must be
-        the one decided (decisions, 4 Dec 2026). A fixed creator's row takes
-        nothing more from the project."""
+        previous-task row, the same rule on the project read now must give
+        the creator decided (decisions, 23 Dec 2026). A fixed creator's row
+        takes nothing more from the project."""
         if not isinstance(proceed, SummitProceed):
             return False
-        if proceed.project_creator is None:
+        if not proceed.creator_from_project:
             return True
-        return lookup.project_creator.strip() == proceed.project_creator
+        return read_creator(lookup, self.agent) == proceed.creator
+
+
+def read_creator(found: MySysLookup, agent: str) -> str | None:
+    """A previous-task row's creator (Joey, 23 Dec 2026): the Task Creator of
+    the highest task number, Variations included, leaving out Cancelled ones,
+    those Lodged By `agent` (Agent 2: its own may hold a wrong creator) and
+    those naming nobody; when none is left, the Project Creator. None
+    (CREATOR_UNKNOWN) when not sure: the tasks not read whole, none shown at
+    all (a table slower than the wait looks the same), one not readable or
+    shown twice differently before the creator is found, or no Project
+    Creator either."""
+    if not found.creator_rows:
+        return None
+    by_number: dict[int, set[CreatorRow]] = {}
+    for row in found.creator_rows:
+        by_number.setdefault(int(row.task_no.removeprefix("tsk_")), set()).add(row)
+    for _, rows in sorted(by_number.items(), reverse=True):
+        row, *others = rows
+        if others or not row.lodged_by.strip() or not row.status.strip():
+            return None
+        if row.status.strip() == CANCELLED or row.lodged_by.strip() == agent:
+            continue
+        if row.task_creator.strip() not in _NO_CREATOR:
+            return row.task_creator.strip()
+    project_creator = found.project_creator.strip()
+    return None if project_creator in _NO_CREATOR else project_creator
 
 
 def is_other_po(shown: str, po_number: str) -> bool:
@@ -226,12 +256,14 @@ def decide(
     lookup: ProjectLookup,
     *,
     companies: Sequence[Company],
+    agent: str,
 ) -> Skip | SummitProceed:
     """SPEC's Summit decision table in order on the Note window as read
     (its title too), the Note's original assignee, both readers' text of
-    its PDF, and the creator table. `lookup` is the read-only project read
-    in MySys, asked for the ordered items' tasks only: called once, and only
-    when every Note, PDF, PO and company check before it passes."""
+    its PDF, the creator table and Agent 2's user name. `lookup` is the
+    read-only project read in MySys, asked for the ordered items' tasks only:
+    called once, and only when every Note, PDF, PO and company check before
+    it passes."""
     if note.project_linked:
         return _skip(SkipReason.NOTE_ALREADY_LINKED)
     names = note.attachment_names
@@ -288,14 +320,11 @@ def decide(
         return _skip(SkipReason.DUPLICATE_TASK)
     compaction = to_make.get(COMPACTION_TEST)
 
-    project_creator: str | None = None
-    creator = project_row.creator
-    if project_row.creator_rule == "project_creator":
-        project_creator = found.project_creator.strip()
-        if project_creator in _NO_CREATOR:
-            return _skip(SkipReason.CREATOR_UNKNOWN)
-        creator = project_creator
-    if creator is None:  # the client file holds exactly one of the two
+    creator_from_project = project_row.creator_rule == "previous_task"
+    creator = (
+        read_creator(found, agent) if creator_from_project else project_row.creator
+    )
+    if creator is None:
         return _skip(SkipReason.CREATOR_UNKNOWN)
     return SummitProceed(
         note_id=note.note_id,
@@ -311,5 +340,5 @@ def decide(
         base_cut=to_make.get(BASE_CUT),
         creator=creator,
         original_assignee=original_assignee,
-        project_creator=project_creator,
+        creator_from_project=creator_from_project,
     )
