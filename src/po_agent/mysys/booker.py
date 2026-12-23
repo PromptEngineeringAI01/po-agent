@@ -18,8 +18,9 @@ Submit, M0b.2), and is WriteNotStarted.
 W2: `before_write(note_id, "W2")` (no assignee check, D7; a stop here closes
 the context, nothing submitted) -> Submit, the partial-write line -> the one
 new Compaction Test task (row 10) -> its detail screen, opened from its own
-details row and read back (row 19) -> back to the project, its Documents
-section for the new task -> Tasks. From the Submit click on, every error is
+details row and read back, its own Client Documents block included (row 19;
+never the project's Documents tab: Joey, 23 Dec 2026) -> back to the
+project's Tasks. From the Submit click on, every error is
 PartialWrite (a Ctrl+C or other BaseException too), except AccuracyBreach
 and GuardRefusal, which keep their type; each carries step W2. With one
 of those three types, step W2 tells the run loop the task may exist (4.5:
@@ -66,7 +67,6 @@ from typing import NoReturn
 
 from playwright.sync_api import Locator, Page
 
-from po_agent.core import output
 from po_agent.core.controls import Controls
 from po_agent.core.errors import (
     AccuracyBreach,
@@ -116,7 +116,7 @@ def book(
     task's number and name once W3 or C3 has read it back On Hold; an error
     in it is a PartialWrite at that step. `project_rule` is the client's
     project match rule for W1's and C1's reopen; `document_type` is W2's and
-    C2's expected Type in the project's Documents tab (from the profile). The
+    C2's block of the task's own documents (from the profile). The
     Creator and the expected Documents file name come from the Proceed."""
     if not isinstance(proceed, Proceed):
         raise TypeError("book() takes only a Proceed from decide()")
@@ -295,31 +295,17 @@ def _w2(
             creator=proceed.creator,
             name=task.name,
         )
-        # Read here, before leaving the task detail; it counts only if the
-        # project's Documents tab shows nothing (issue 268).
-        task_documents = booking.task_documents_shown(
+        if not booking.task_documents_shown(
             page,
             window,
             proceed.pdf_file_name,
             document_type,
             filed_as=proceed.document_names,
+        ):
+            raise AccuracyBreach("document not as booked", field="documents")
+        booking.back_to_project(
+            guard, page, window, proceed.pln, task_no=task_no, name=task.name
         )
-        booking.back_to_project(guard, page, window, proceed.pln)
-        fallback = booking.check_project_document(
-            guard,
-            page,
-            proceed.pln,
-            task_no,
-            proceed.pdf_file_name,
-            document_type,
-            filed_as=proceed.document_names,
-            task_documents=task_documents,
-            name=task.name,
-        )
-        if fallback:  # one line, no identifier (decisions, 7 Dec 2026)
-            output.info(
-                "W2: document read on the task's own block (Documents tab empty)"
-            )
         return task_no
     except GuardRefusal as error:
         raise GuardRefusal(
@@ -331,11 +317,7 @@ def _w2(
         ) from error
     except AccuracyBreach as error:
         raise AccuracyBreach(
-            "wrong value on read-back",
-            field=error.field,
-            reason=error.reason,
-            note_id=note_id,
-            step=step,
+            "wrong value on read-back", field=error.field, note_id=note_id, step=step
         ) from error
     except PoAgentError as error:
         raise PartialWrite(
@@ -418,11 +400,7 @@ def _stop_after_submit(
         ) from error
     if isinstance(error, AccuracyBreach):
         raise AccuracyBreach(
-            "wrong value on read-back",
-            field=error.field,
-            reason=error.reason,
-            note_id=note_id,
-            step=step,
+            "wrong value on read-back", field=error.field, note_id=note_id, step=step
         ) from error
     known = error if isinstance(error, PoAgentError) else None
     if step in ("C1", "C2"):

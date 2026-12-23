@@ -306,8 +306,8 @@ class Proceed(Frozen):
 
     @property
     def document_names(self) -> tuple[str, ...]:
-        """The names the Documents block (W1) and the Documents tab's File
-        (W2) may show the uploaded PDF as: its own name only. A client
+        """The names the Documents block (W1) and the task's own document
+        block (W2) may show the uploaded PDF as: its own name only. A client
         whose uploads MySys renames widens it (`SummitProceed`)."""
         return (self.pdf_file_name,)
 

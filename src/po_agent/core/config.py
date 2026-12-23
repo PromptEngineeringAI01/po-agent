@@ -93,8 +93,8 @@ class Config(_Section):
     # (live: 28 pages at All Users, and no agent in the Assigned User list;
     # decisions, 10 Nov 2026, My Notes).
     stale_read: Literal["note_pool", "my_notes"]
-    # W2's read-back: the Type of the new task's one row in the project's
-    # Documents tab ("Client Documents" on both sites; decisions, 12 Nov 2026).
+    # W2's read-back: the block of the new task's own documents that must hold
+    # the PDF ("Client Documents" on both sites; decisions, 12 Nov 2026).
     project_document_type: str = Field(min_length=1)
     # The safe trace's folder (7.3); "~" is the user's home. Written only
     # when its parent folder exists (core/trace.py).
