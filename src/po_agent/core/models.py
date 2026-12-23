@@ -286,6 +286,10 @@ class Proceed(Frozen):
     # (decisions, 15 Dec 2026). None for B1.
     other_pos: tuple[TaskPo, ...] = ()
     creator: str = Field(min_length=1)
+    # The creator is one the project showed, not the client file's (Summit's
+    # previous-task rows; B1: never). It may be someone who left, so W1 skips
+    # only this Note when the form doesn't offer it (decisions, 23 Dec 2026).
+    creator_from_project: bool = False
     # What the PDF's address differs in from the project's, for the run to
     # print (B1; decisions, 17 Dec 2026). Always empty for Summit.
     address_differs: tuple[AddressField, ...] = ()

@@ -82,6 +82,7 @@ from po_agent.core.models import (
     NewTask,
     Proceed,
     ProjectRule,
+    SkipReason,
     TaskName,
 )
 from po_agent.core.runlog import RunLog
@@ -214,7 +215,8 @@ def _w1(
     """W1 for `task`; C1 is the same for the second one. On a Note that
     makes a Base Cut Inspection a form not as expected is TaskFormDiffers,
     which skips only that Note (Joey, 17 Dec 2026; C1's becomes a partial
-    write in `book`)."""
+    write in `book`). On any other Note only a creator read from the project
+    that the form doesn't offer is (decisions, 23 Dec 2026)."""
     skips = any(each.name == BASE_CUT for each in proceed.new_tasks)
     note_id = proceed.note_id
     controls.before_write(note_id, step)
@@ -239,8 +241,13 @@ def _w1(
         _close_context(page)  # abandons the form: nothing is saved
         if isinstance(error, GuardRefusal):
             raise
-        if skips:
-            known = error if isinstance(error, PoAgentError) else None
+        known = error if isinstance(error, PoAgentError) else None
+        creator_gone = (
+            proceed.creator_from_project
+            and known is not None
+            and known.reason == SkipReason.CREATOR_UNKNOWN
+        )
+        if skips or creator_gone:
             raise TaskFormDiffers(
                 "task form not as expected, Note skipped",
                 action=known.action if known else None,

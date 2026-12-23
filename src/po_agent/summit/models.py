@@ -23,10 +23,10 @@ def filed_names(file_name: str) -> tuple[str, ...]:
 
 class SummitProceed(Proceed):
     """Summit's step 11: the shared `Proceed` with Summit's PO checked again,
-    the Note's original assignee (the take's recheck and the return, 9.13)
-    and whether the creator was read from the project (a previous-task row:
-    W1 reads it again; decisions, 23 Dec 2026), so a malformed decision can't
-    reach a write.
+    and the Note's original assignee (the take's recheck and the return,
+    9.13), so a malformed decision can't reach a write. With
+    `creator_from_project` (a previous-task row) W1 reads the creator again
+    (decisions, 23 Dec 2026).
 
     `compaction` and `base_cut` say which tasks to make (Joey, 17 Dec 2026;
     SPEC.md -> Client 2, Base Cut Inspection): an item the PO doesn't order,
@@ -36,7 +36,6 @@ class SummitProceed(Proceed):
     po_number: str = Field(pattern=PO_PATTERN)
     pdf_file_name: str = Field(pattern=r"^.+\.(?i:pdf)$")
     original_assignee: str = Field(min_length=1)
-    creator_from_project: bool = False
     compaction: bool = True
     base_cut: NewTask | None = None
 
