@@ -1,13 +1,13 @@
 # ruff: noqa: E501 - the fake page HTML and JS read better unwrapped
 """The booker's W1 (task 4.1), W2 (task 4.2) and W3 (task 4.3), offline:
 Create New Task filled and read back; then Submit and the read-back on the
-task detail screen and the project's Documents tab; then Hold.
+task detail screen, its own documents included; then Hold.
 
 Headless Chromium on a fake MySys, a local HTML file that is base_url (no
 site is touched): the Project menu, the Projects panel (Enter runs the search), the
 project window and the Create New Task form, as mapped in docs/screen-map.md
 rows 06-09, 24 and 26; after Submit the new task's rows (row 10), its detail
-screen in the same window and the project's Documents tab (row 19); the
+screen in the same window (row 19); the
 Hold Task dialog and the row after Hold (rows 11-12, laid out as the 16 Oct
 capture). The assignee check runs for real inside
 `Controls.before_write`; only `driver.search_note` (the Note Pool search) is
@@ -168,7 +168,7 @@ DETAIL = {
     "notes": CLEAN.note.body,
     "task_creator": "Perth Scheduling",
 }
-# The new task's row in the project's Documents tab: the Documents block's
+# The new task's own document, by block and file: the Documents block's
 # upload is filed as Client Documents (decisions, 12 Nov 2026).
 DOC_ROW = ("Client Documents", FILE)
 PO_ROW = ("Purchase Order", FILE)

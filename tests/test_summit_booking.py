@@ -511,7 +511,7 @@ def test_the_decided_creator_reaches_the_w1_form_and_every_read_back(
 
     task_no = run_book(served, guard, proceed, folder)
 
-    # W1's form and W2's new task row, detail and Documents tab read it back.
+    # W1's form and W2's new task row, detail and own documents read it back.
     assert task_no == NEW_TASK
     assert actions(guard) == REOPEN + FILL + W2
     assert booked(page) == {"creator": creator, "po": PO, "note": LONG_BODY}
