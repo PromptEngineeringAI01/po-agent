@@ -932,14 +932,18 @@ expect_creator = "Fake Staff Five"
 expect_creator_from_project = true
 
 [[case]]
-# A table still empty after the wait may only be slow (decisions, 23 Dec 2026).
-id = "project-with-no-task-shown-is-not-sure"
+# creator_rows = () is a list loaded and empty (Joey, 23 Dec 2026); one not
+# known to have loaded is creator_rows_not_read.
+id = "project-with-no-task-at-all"
 title = "Summit Homes Display - Lot 1 Fake Street Fakeville - PO: 123456/020/01 - READY"
 pdf_replace = [["Summit Homes Group\nPurchase", "Summit Homes Display\nPurchase"]]
 search_rows = [{ pln = "pln_20001", client_ref_no = "123456", company = "Summit Homes Display" }]
 project_creator = "Fake Project Creator"
 project_tasks = []
-expect_skip = "CREATOR_UNKNOWN"
+expect_pln = "pln_20001"
+expect_po = "123456/020/01"
+expect_creator = "Fake Project Creator"
+expect_creator_from_project = true
 
 [[case]]
 id = "project-creator-trimmed"

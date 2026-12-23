@@ -352,3 +352,55 @@ def test_a_variation_status_that_fills_in_late_is_read_settled(page):
 
     assert found is not None
     assert found[1].status == "Cancelled"
+
+
+# A project with no task (Joey, 23 Dec 2026: the Project Creator) against a
+# list not loaded. MySys sends the table's header, its body holding the row
+# template, and the tasks in one answer; reading them in replaces the
+# template, so a loaded, empty list is a body with no row (row 10).
+
+HEAD = """<thead><tr><th>Lodged By</th><th>Task Creator</th><th>Create</th>
+  <th>Office</th><th>Stage</th><th>Owner</th><th>Turn Around Time</th>
+  <th>Days to Complete</th><th>Due Date</th><th>Status</th></tr></thead>"""
+TEMPLATE = "<tr><td></td></tr><tr><td></td><td></td><td></td></tr>"
+NOTES = """<h4>Notes:</h4><table><thead><tr><th>Poster</th><th>Note</th>
+  <th>Date</th><th>Status</th><th>Control</th></tr></thead>
+  <tbody><tr><td>Fake Poster</td><td>Fake</td><td>x</td><td>Resolved</td>
+  <td></td></tr></tbody></table>"""
+
+
+def empty_page(*, head: str = HEAD, body: str = "", option: str = "", more: str = ""):
+    page = project_page(options=(), rows="", late_ms=None)
+    page = page.replace("</option>", f"</option>{option}", 1)
+    return page.replace(
+        '<table><tbody id="tasks"></tbody></table>',
+        f'<table>{head}<tbody id="tasks">{body}</tbody></table>{more}',
+    )
+
+
+@pytest.mark.parametrize("more", ["", NOTES], ids=["alone", "with-the-notes-table"])
+def test_a_loaded_list_with_no_task_reads_as_no_creator_row(more, page):
+    assert read_creators(page, empty_page(more=more)) == ()
+
+
+@pytest.mark.usefixtures("short_waits")
+@pytest.mark.parametrize(
+    "shown",
+    [
+        {"body": TEMPLATE},
+        {"head": ""},
+        {"head": HEAD.replace("Task Creator", "Other")},
+        {"option": "<option>Loading...</option>"},
+        {"more": f"<table>{HEAD}<tbody></tbody></table>"},
+    ],
+    ids=["template", "no-header", "other-header", "other-option", "two-tables"],
+)
+def test_an_empty_list_not_known_to_have_loaded_is_none(shown, page):
+    assert read_creators(page, empty_page(**shown)) is None
+
+
+@pytest.mark.usefixtures("short_waits")
+def test_an_empty_list_with_no_task_select_is_none(page):
+    html = empty_page().replace("-- Select Task --", "Other")
+
+    assert read_creators(page, html) is None
